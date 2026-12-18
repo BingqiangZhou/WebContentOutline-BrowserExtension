@@ -610,11 +610,33 @@ export function renderEdgeDock(options: EdgeDockOptions) {
   }
 
   function onDocumentPointerDown(e: PointerEvent): void {
-    lastInputWasKeyboard = false;
-    // e.target retargets to the shadow host for clicks inside our shadow tree,
-    // so test "inside the dock" via the composed path, not root.contains(target).
+    // When mounted inside a CLOSED shadow root, `e.composedPath()` on a
+    // `document` listener stops at the shadow host and never includes `root`.
+    // Closing here would hide `quickMenu` on pointerdown before a menu item's
+    // `click` event can fire! Defer events aimed at our shadow host to the
+    // shadow-root listener below, which runs inside the closed boundary where
+    // `composedPath()` sees `root`.
+    var sr = getTocShadowRootSync();
+    if (sr && sr.host) {
+      var hitsHost = e && e.target === sr.host;
+      if (!hitsHost) {
+        try { hitsHost = !!(e && e.composedPath && e.composedPath().indexOf(sr.host) >= 0); } catch (_) {}
+      }
+      if (hitsHost) return;
+    }
     var inside = false;
     try { inside = !!(e && e.composedPath && (e.composedPath().indexOf(root) >= 0)); } catch (_) {}
+    handleOutsidePointerDown(inside);
+  }
+
+  function onShadowPointerDown(e: PointerEvent): void {
+    var inside = false;
+    try { inside = !!(e && e.composedPath && (e.composedPath().indexOf(root) >= 0)); } catch (_) {}
+    handleOutsidePointerDown(inside);
+  }
+
+  function handleOutsidePointerDown(inside: boolean): void {
+    lastInputWasKeyboard = false;
     if (!quickMenu.hidden && !inside) closeMenu();
     if (
       lastPointerType === 'touch' &&
@@ -651,6 +673,10 @@ export function renderEdgeDock(options: EdgeDockOptions) {
   settingsButton.addEventListener('pointerenter', onSettingsPointerEnter, { signal: ac.signal });
   settingsButton.addEventListener('click', onSettingsClick, { signal: ac.signal });
   document.addEventListener('pointerdown', onDocumentPointerDown, { capture: true, signal: ac.signal });
+  var shadowRoot = getTocShadowRootSync();
+  if (shadowRoot && shadowRoot.addEventListener) {
+    shadowRoot.addEventListener('pointerdown', onShadowPointerDown as EventListener, { capture: true, signal: ac.signal });
+  }
   window.addEventListener('resize', onResize, { passive: true, signal: ac.signal });
 
   function destroy() {

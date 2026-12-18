@@ -102,19 +102,43 @@ export function findChatbotAdapter(hostname: string): ChatbotAdapter | null {
   return null;
 }
 
-/** Gemini ships two DOM generations; pick the one on the page. */
+/** Gemini 2026 selector set (React/StyleX <section data-test-id="user-query" | "model-response">). */
+var GEMINI_TESTID_SELECTORS: SelectorResult = {
+  userSelector: '[data-test-id="user-query"]',
+  assistantSelector: '[data-test-id="model-response"]',
+  sentinelSelector: '[data-test-id="user-query"], [data-test-id="model-response"], [data-model-response-turn-id]',
+  source: 'gemini-test-id',
+};
+
+/** Previous Gemini selector set (<user-query> / <model-response> Angular custom elements). */
+var GEMINI_MODERN_SELECTORS: SelectorResult = {
+  userSelector: 'user-query, user-query .query-text, user-query .query-text-line, user-query [data-test-id="user-query"], user-query .user-query-bubble-with-background',
+  assistantSelector: 'model-response, model-response message-content, structured-content-container.model-response-text, model-response .model-response-text',
+  sentinelSelector: 'user-query, model-response, conversation-turn, .conversation-container',
+  source: 'gemini-custom-elements',
+};
+
+/** Gemini has shipped three DOM generations; pick whichever is on the page. */
 function detectGemini(): SelectorResult | null {
-  // Modern Gemini: custom web components
+  // 2026 Gemini: React/StyleX <section data-test-id="user-query" | "model-response">
+  try {
+    var testIdUser = document.querySelectorAll('[data-test-id="user-query"]');
+    var testIdModel = document.querySelectorAll('[data-test-id="model-response"]');
+    if (testIdUser.length >= 1 && (testIdModel.length >= 1 || hostMatches(location.hostname || '', 'gemini.google.com'))) {
+      return GEMINI_TESTID_SELECTORS;
+    }
+  } catch (_) {}
+
+  // Previous Gemini: Angular custom web components (<user-query> / <model-response>).
+  // Allow user-query alone during the first turn while the model is still loading.
   try {
     var userQueries = document.querySelectorAll('user-query');
     var modelResponses = document.querySelectorAll('model-response');
-    if (userQueries.length >= 1 && modelResponses.length >= 1) {
-      return {
-        userSelector: 'user-query, user-query .query-text',
-        assistantSelector: 'model-response, model-response message-content, structured-content-container.model-response-text, model-response .model-response-text',
-        sentinelSelector: 'user-query, model-response, conversation-turn',
-        source: 'gemini-custom-elements',
-      };
+    if (userQueries.length >= 1 && (modelResponses.length >= 1 || document.querySelector('conversation-turn, .conversation-container'))) {
+      return GEMINI_MODERN_SELECTORS;
+    }
+    if (userQueries.length >= 1 && hostMatches(location.hostname || '', 'gemini.google.com')) {
+      return GEMINI_MODERN_SELECTORS;
     }
   } catch (_) {}
 
@@ -157,6 +181,26 @@ function detectDeepSeek(): SelectorResult | null {
  * specific selector knowledge out of chatbot-detector.ts.
  */
 export function detectKnownSignatures(): SelectorResult | null {
+  // 2026 Gemini: <section data-test-id="user-query" | "model-response">
+  try {
+    var testIdUser = document.querySelectorAll('[data-test-id="user-query"]');
+    var testIdModel = document.querySelectorAll('[data-test-id="model-response"]');
+    if (testIdUser.length >= 1 && testIdModel.length >= 1) {
+      return GEMINI_TESTID_SELECTORS;
+    }
+  } catch (_) {}
+
+  // Previous Gemini custom elements (<user-query> + <model-response>): detect
+  // ahead of generic class-pattern / alternation discovery so those fallbacks
+  // cannot hijack Gemini with partial or hidden-node selectors.
+  try {
+    var userQueries = document.querySelectorAll('user-query');
+    var modelResponses = document.querySelectorAll('model-response');
+    if (userQueries.length >= 1 && modelResponses.length >= 1) {
+      return GEMINI_MODERN_SELECTORS;
+    }
+  } catch (_) {}
+
   try {
     var msTurns = document.querySelectorAll('ms-chat-turn');
     if (msTurns.length >= 1) {
@@ -219,9 +263,9 @@ export var CHATBOT_ADAPTERS: ChatbotAdapter[] = [
     origins: ['https://gemini.google.com'],
     hosts: ['gemini.google.com'],
     detect: detectGemini,
-    userSelector: '.query-content, [data-turn-role="user"], .user-query-bubble-with-background, user-query .query-text',
-    assistantSelector: '.response-container, [data-turn-role="model"], .chat-turn-container.model, model-response message-content, structured-content-container.model-response-text',
-    sentinelSelector: '.query-content, .response-container, [data-turn-role], ms-chat-turn, .chat-turn-container, user-query, model-response',
+    userSelector: '[data-test-id="user-query"], .query-content, [data-turn-role="user"], .user-query-bubble-with-background, user-query .query-text',
+    assistantSelector: '[data-test-id="model-response"], .response-container, [data-turn-role="model"], .chat-turn-container.model, model-response message-content, structured-content-container.model-response-text',
+    sentinelSelector: '[data-test-id="user-query"], [data-test-id="model-response"], .query-content, .response-container, [data-turn-role], ms-chat-turn, .chat-turn-container, user-query, model-response',
   },
   {
     id: 'kimi',

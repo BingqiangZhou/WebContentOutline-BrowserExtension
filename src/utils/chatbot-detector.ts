@@ -163,6 +163,10 @@ var DATA_ATTR_SIGNALS = [
   '[data-testid^="conversation"]',
   '[data-turn-role]',
   'ms-chat-turn',
+  '[data-test-id="user-query"]',
+  '[data-test-id="model-response"]',
+  'user-query',
+  'model-response',
   '[data-testid*="chat-turn"]',
   '[data-testid*="message-turn"]',
   '[data-role="user"]',
@@ -401,11 +405,13 @@ function discoverByTestId(): SelectorResult | null {
     '[data-testid*="user-message"]',
     '[data-testid*="human-message"]',
     '[data-testid*="conversation-turn-user"]',
+    '[data-test-id="user-query"]',
   ];
   var assistantPatterns = [
     '[data-testid*="assistant-message"]',
     '[data-testid*="model-message"]',
     '[data-testid*="conversation-turn-assistant"]',
+    '[data-test-id="model-response"]',
   ];
 
   var userSel: string | null = null;

@@ -69,11 +69,29 @@ function extractUserText(el: HTMLElement): string {
       }
       return text;
     }
-    // Generic: find the most relevant text-containing child.
-    // Use getVisibleText to exclude visually hidden content (e.g. .cdk-visually-hidden
-    // screen-reader labels like "You said", "gemini said" which use clip-path, not display:none).
-    var textEl = el.querySelector('p, .whitespace-pre-wrap, [class*="text"]') || el;
-    text = getVisibleText(textEl);
+    // Prefer dedicated prompt-text wrappers first (e.g. Gemini's .query-text /
+    // .query-text-line or ChatGPT's .whitespace-pre-wrap). If the first matched
+    // node is empty or visually hidden (e.g. an attachment chip, icon button, or
+    // blank <p>), keep scanning candidates and finally fall back to `el` itself
+    // instead of returning "" and silently dropping the user turn.
+    var preferred = el.querySelectorAll
+      ? el.querySelectorAll('.query-text, [class*="query-text"], .whitespace-pre-wrap, [data-test-id="user-query"]')
+      : [];
+    for (var pi = 0; pi < preferred.length; pi++) {
+      var pText = getVisibleText(preferred[pi]);
+      if (pText) { text = pText; break; }
+    }
+    if (!text && el.querySelectorAll) {
+      var generic = el.querySelectorAll('p, [class*="text"]');
+      var limit = Math.min(generic.length, 12);
+      for (var gi = 0; gi < limit; gi++) {
+        var gText = getVisibleText(generic[gi]);
+        if (gText) { text = gText; break; }
+      }
+    }
+    if (!text) {
+      text = getVisibleText(el);
+    }
   } catch (_) {
     try { text = (el.textContent || '').trim(); } catch (_2) { text = ''; }
   }
@@ -85,21 +103,45 @@ function extractUserText(el: HTMLElement): string {
 }
 
 /**
+ * Return the element itself when it has a real layout box, or its first visible
+ * descendant when it is an inline / display:contents custom-element host (such
+ * as Angular's <user-query>) whose own offsetWidth/offsetHeight is 0 while its
+ * block children are painted on screen. Returns null when hidden.
+ */
+function resolveVisibleElement(el: HTMLElement): HTMLElement | null {
+  if (!el || !el.isConnected) return null;
+  try {
+    var style = window.getComputedStyle(el);
+    if (!style || style.display === 'none') return null;
+    if (style.visibility === 'hidden' || style.visibility === 'collapse') return null;
+    var opacity = parseFloat(style.opacity);
+    if (Number.isFinite(opacity) && opacity <= 0) return null;
+
+    if (el.offsetWidth > 0 && el.offsetHeight > 0) return el;
+
+    if (style.display === 'inline' || style.display === 'contents') {
+      var children = el.querySelectorAll ? el.querySelectorAll('*') : [];
+      var limit = Math.min(children.length, 24);
+      for (var i = 0; i < limit; i++) {
+        var child = children[i] as HTMLElement;
+        if (child && child.offsetWidth > 0 && child.offsetHeight > 0) {
+          var cs = window.getComputedStyle(child);
+          if (cs && cs.display !== 'none' && cs.visibility !== 'hidden' && cs.visibility !== 'collapse') {
+            var cop = parseFloat(cs.opacity);
+            if (!Number.isFinite(cop) || cop > 0) return child;
+          }
+        }
+      }
+    }
+  } catch (_) { return null; }
+  return null;
+}
+
+/**
  * Check if an element is visible (lightweight check).
  */
 function isVisible(el: HTMLElement): boolean {
-  if (!el || !el.isConnected) return false;
-  try {
-    var w = el.offsetWidth;
-    var h = el.offsetHeight;
-    if (w === 0 || h === 0) return false;
-    var style = window.getComputedStyle(el);
-    if (!style || style.display === 'none') return false;
-    if (style.visibility === 'hidden' || style.visibility === 'collapse') return false;
-    var opacity = parseFloat(style.opacity);
-    if (Number.isFinite(opacity) && opacity <= 0) return false;
-  } catch (_) { return false; }
-  return true;
+  return resolveVisibleElement(el) !== null;
 }
 
 /**
@@ -232,24 +274,28 @@ export function buildChatbotTocItems(profile: ChatbotProfile): ChatbotBuildResul
 
   for (var i = 0; i < userMessages.length && items.length < MAX_ITEMS; i++) {
     var userEl = userMessages[i];
-    if (!isVisible(userEl)) continue;
-    if (seenEls.has(userEl)) continue;
+    var visibleUserEl = resolveVisibleElement(userEl);
+    if (!visibleUserEl) continue;
+    if (seenEls.has(userEl) || seenEls.has(visibleUserEl)) continue;
 
     var promptText = extractUserText(userEl);
     if (!promptText) continue;
 
-    // Add user prompt as level-1 item. _pos enables position-aware mirror
-    // dedup: a wrapper + inner element matched by the same selector collapse
-    // (overlapping rects), while two turns with identical prompt text at
-    // different positions are both kept (text-only dedup used to merge them).
+    // Add user prompt as level-1 item. Point `el` at the resolved painted box
+    // (visibleUserEl) so click-to-scroll and IntersectionObserver work even
+    // when the matched custom element (<user-query>) is display:inline/contents.
+    // _pos enables position-aware mirror dedup: a wrapper + inner element
+    // matched by the same selector collapse (overlapping rects), while two
+    // turns with identical prompt text at different positions are both kept.
     seenEls.add(userEl);
+    seenEls.add(visibleUserEl);
     items.push({
       id: 'toc-item-' + (itemId++),
-      el: userEl,
+      el: visibleUserEl,
       text: promptText,
       level: 1,
       source: 'user',
-      _pos: readHeadingPos(userEl),
+      _pos: readHeadingPos(visibleUserEl),
     });
 
     // Find nearest following assistant message using forward cursor — O(N+M) total

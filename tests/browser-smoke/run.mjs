@@ -269,6 +269,7 @@ async function run() {
       'https://chatgpt.com/c/smoke': 'chatgpt.html',
       'https://claude.ai/chat/smoke': 'claude.html',
       'https://gemini.google.com/app/smoke': 'gemini.html',
+      'https://gemini.google.com/app/smoke-2026': 'gemini-2026.html',
       'https://chat.deepseek.com/a/chat/smoke': 'deepseek.html',
       'https://app.agnes-ai.com/chat': 'agnes.html',
     };
@@ -331,6 +332,50 @@ async function run() {
       await page.mouse.click(lastCenter.x, lastCenter.y);
       await waitFor(() => page.evaluate((y0) => window.scrollY > y0, beforeY), { label: 'page scroll after TOC click' });
 
+      // Quick-menu buttons inside the closed Shadow DOM must be clickable with a
+      // real mouse (a document-level pointerdown listener cannot see `root` in
+      // closed-shadow composedPath and used to close the menu before click fired).
+      const settingsBtn = await waitFor(async () => {
+        const res = await getExtensionShadowRoot(cdp);
+        return res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-edge-dock-settings'))[0];
+      }, { label: 'dock settings button' });
+      const gearPos = await nodeCenter(cdp, settingsBtn.nodeId);
+      await page.mouse.move(gearPos.x, gearPos.y);
+
+      const siteConfigBtn = await waitFor(async () => {
+        const res = await getExtensionShadowRoot(cdp);
+        const menu = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-edge-dock-menu') && !isHiddenNode(n))[0];
+        if (!menu) return null;
+        return findNodes(menu, (n) => hasClass(n, 'toc-edge-dock-menu-item'))[2] || null; // Site Config
+      }, { label: 'Site Config menu item' });
+      const cfgPos = await nodeCenter(cdp, siteConfigBtn.nodeId);
+      await page.mouse.click(cfgPos.x, cfgPos.y);
+
+      await waitFor(async () => {
+        const res = await getExtensionShadowRoot(cdp);
+        return res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-overlay'))[0];
+      }, { label: 'Site Config overlay dialog opened' });
+      await page.keyboard.press('Escape');
+      await waitFor(async () => {
+        const res = await getExtensionShadowRoot(cdp);
+        return res && res.shadow && !findNodes(res.shadow, (n) => hasClass(n, 'toc-overlay'))[0];
+      }, { label: 'Site Config overlay dialog closed' });
+
+      // Pick Element menu item starts the crosshair picker on the page.
+      await page.mouse.move(gearPos.x, gearPos.y);
+      const pickBtn = await waitFor(async () => {
+        const res = await getExtensionShadowRoot(cdp);
+        const menu = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-edge-dock-menu') && !isHiddenNode(n))[0];
+        if (!menu) return null;
+        return findNodes(menu, (n) => hasClass(n, 'toc-edge-dock-menu-item'))[1] || null; // Pick Element
+      }, { label: 'Pick Element menu item' });
+      const pickPos = await nodeCenter(cdp, pickBtn.nodeId);
+      await page.mouse.click(pickPos.x, pickPos.y);
+
+      await waitFor(() => page.evaluate(() => document.body.style.cursor === 'crosshair'), { label: 'element picker crosshair active' });
+      await page.keyboard.press('Escape');
+      await waitFor(() => page.evaluate(() => document.body.style.cursor !== 'crosshair'), { label: 'element picker canceled on Escape' });
+
       await page.close();
     });
 
@@ -370,6 +415,11 @@ async function run() {
         name: 'Gemini modern custom-element snapshot builds conversation outline',
         url: 'https://gemini.google.com/app/smoke',
         expected: ['Summarize circuit breaker design', 'Failure Threshold', 'Navigation Lock'],
+      },
+      {
+        name: 'Gemini 2026 data-test-id snapshot builds user + assistant outline',
+        url: 'https://gemini.google.com/app/smoke-2026',
+        expected: ['显示该帐号无法使用gemini', '常见原因', '排查与解决步骤', '如果是 Workspace 账号怎么处理', '管理员控制台开启方式'],
       },
       {
         name: 'DeepSeek snapshot builds user + .ds-markdown outline',
