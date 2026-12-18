@@ -7,10 +7,10 @@
 
 **[English](README.md)** | [中文](README_CN.md)
 
-A web table of contents generator that automatically creates interactive floating TOC for any website to enhance reading experience.
+An interactive, local-only floating table of contents for **AI chat conversations** (ChatGPT, Claude, Gemini, DeepSeek, Kimi, Perplexity, Grok, Mistral, NotebookLM, Qwen, Agnes) and **any long webpage** — zero telemetry, opt-in per site.
 
 <p align="left">
-  <img src="docs/brand/store-extension-intro-en.png" alt="Web TOC Assistant" width="800"/>
+  <img src="branding/assets/store-extension-intro-en.png" alt="Web TOC Assistant" width="800"/>
 </p>
 
 ## ✨ Key Features
@@ -37,6 +37,8 @@ A web table of contents generator that automatically creates interactive floatin
 - **Hover Preview**: Hover over the outline bars to expand the TOC inward; moving away restores the bars automatically
 - **Vertical Dragging**: Drag the dock up and down with mouse, touch, or stylus
 - **Position Memory**: Remembers dock side and vertical position per domain and constrains the dock after window resize
+- **Keyboard Shortcuts**: Toggle the TOC for the current site (`Alt+Shift+T`) or open the outline with search focused (`Alt+Shift+O`); customizable in browser extension shortcut settings
+- **Outline Search**: Built-in live filter box on longer outlines (8+ items) — especially useful in long AI conversations; `Escape` clears the query first and closes on the second press
 - **Smooth Scrolling**: Smooth scroll to content when clicking TOC items
 - **Empty-page Awareness**: The dock hides itself on pages with no outline content and no custom selectors, and returns as soon as headings appear
 
@@ -54,8 +56,9 @@ A web table of contents generator that automatically creates interactive floatin
 - **Multi-selector Support**: Configure multiple CSS/XPath selectors per site
 
 ### 🌐 Multi-site Control
-- **Per-site Opt-in**: The TOC is off by default; click the toolbar icon to enable it per website
-- **Options Page**: Review and undo per-site activation and selector configs globally (extension details → Extension options)
+- **Per-site Opt-in & First-Run Guide**: The TOC is off by default; a fresh install opens the Options page with a 3-step quick-start guide and one-click enablement for popular AI chat sites
+- **AI Chat Hint Badge**: Known AI chat sites that are not yet enabled display a subtle `+` badge on the toolbar icon so you know one click enables conversation outlines
+- **Options Page**: Review and undo per-site activation, one-click enable AI chat sites, and clear selector configs globally (extension details → Extension options)
 - **Icon Status Indicator**: The transparent white-document toolbar icon turns black when enabled and gray when disabled
 - **Cross-tab Sync**: Automatic state synchronization across tabs of the same site
 
@@ -73,11 +76,10 @@ A web table of contents generator that automatically creates interactive floatin
 #### Method 2: Load Unpacked Extension (Developer Mode)
 
 1. Download project files to your local machine
-2. Run `npm run build` from the project root
-3. Open Chrome browser and navigate to `chrome://extensions/` or Edge browser to `edge://extensions/`
-4. Enable "Developer Mode"
-5. Click "Load unpacked" and select the `.output/chrome-mv3` folder
-6. Visit any webpage and click the toolbar icon to enable the TOC for that site
+2. Run `npm run build` for Chrome/Edge (`.output/chrome-mv3`) or `npm run build:firefox` for Firefox (`.output/firefox-mv3`)
+3. Chrome/Edge: open `chrome://extensions/` or `edge://extensions/`, enable Developer Mode, click "Load unpacked", and select `.output/chrome-mv3`
+4. Firefox: open `about:debugging#/runtime/this-firefox`, click "Load Temporary Add-on…", and select `.output/firefox-mv3/manifest.json`
+5. Visit any webpage and click the toolbar icon (or use the Options page's one-click AI chat toggles) to enable the TOC for that site
 
 ### Basic Operations
 
@@ -234,12 +236,17 @@ For complex page structures, you can use XPath:
 │   │   ├── toc-enabled-*.png  # Enabled state icons
 │   │   └── toc-disabled-*.png # Disabled state icons
 │   └── svg/                   # SVG source files
-├── docs/brand/                # 1.0 brand assets and Chrome Web Store visuals
+├── branding/                  # Brand asset generators and store visual assets
+│   ├── scripts/               # SVG/PNG icon & promo generators
+│   └── assets/                # Brand marks, store promos, and screenshots
 ├── public/                    # WXT-packaged static assets (icons + _locales — single source)
 │   └── _locales/              # Internationalization messages (en, zh_CN)
+├── tests/browser-smoke/       # Real-browser Playwright/CDP smoke suite & HTML snapshots
 ├── src/
 │   ├── content.ts             # Content script bootstrap
 │   ├── utils/                 # Utility modules
+│   │   ├── chatbot-adapters.ts # Declarative per-site AI chat adapter registry
+│   │   ├── chatbot-detector.ts # Three-layer AI chat detection cascade & turn builder
 │   │   ├── constants.ts       # Storage keys, UI constants
 │   │   ├── core-utils.ts      # Type checks, i18n, validation
 │   │   ├── storage.ts         # Storage I/O and normalization
@@ -268,11 +275,11 @@ For complex page structures, you can use XPath:
 
 ### Brand Assets
 
-Run `npm run assets:brand` to regenerate the 1.0 transparent white-document icon set and bilingual Chrome Web Store visual assets. Runtime icon sources are written under `icons/` and mirrored into `public/icons/` for WXT packaging. The generated package also includes master SVG marks, 440×280 small promotional tiles, 1400×560 marquee tiles, and 1280×800 screenshot cover images under `docs/brand/`.
+Run `npm run assets:brand` to regenerate the 1.0 transparent white-document icon set and bilingual Chrome Web Store visual assets. Runtime icon sources are written under `icons/` and mirrored into `public/icons/` for WXT packaging. The generated package also includes master SVG marks, 440×280 small promotional tiles, 1400×560 marquee tiles, and 1280×800 screenshot cover images under `branding/assets/`.
 
 ### Core Technologies
 
-- **Runtime**: Edge/Chrome browser (Chromium-based)
+- **Runtime**: Chrome, Edge, and Firefox (Manifest V3)
 - **Extension Standard**: Manifest V3
 - **Language**: Vanilla TypeScript + CSS3 (built by WXT/Vite)
 - **Storage**: `browser.storage.local` / Chromium extension storage

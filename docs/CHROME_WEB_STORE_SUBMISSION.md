@@ -32,8 +32,8 @@ Due to the Host Permission, your extension may require an in-depth review which 
 The "storage" permission is used to persist user preferences locally in chrome.storage.local. Specifically, it stores three categories of data, all of which remain on the user's device and are never transmitted externally:
 
 1. tocSiteEnabledMap — per-site (origin) enable/disable state, so the extension remembers whether the user has activated the TOC for a given website.
-2. tocConfigs — per-site selector configurations (CSS/XPath expressions and display side), saved when users customize which elements to include in the TOC via the built-in element picker.
-3. tocBadgePosMap — per-host dock position, so the edge dock remembers where the user last dragged it.
+2. tocConfigs — per-site selector configurations (CSS/XPath expressions), saved when users customize which elements to include in the TOC via the built-in element picker or Site Configuration dialog.
+3. tocBadgePosMap — per-host dock position and edge side (`anchorX`), so the edge dock remembers where the user last dragged or moved it.
 
 All data is stored locally on the user's device. No data is sent to any external server or third party.
 ```
@@ -94,8 +94,8 @@ The extension stores only user preference data in chrome.storage.local on the us
 | Storage Key | Data Description | Purpose |
 |---|---|---|
 | `tocSiteEnabledMap` | Map of website origins to boolean (enabled/disabled) | Remember which sites the user has enabled the TOC for |
-| `tocConfigs` | Per-site CSS/XPath selector configurations and display side | Persist custom element selectors chosen via the element picker |
-| `tocBadgePosMap` | Map of hosts to {x, y} coordinates | Remember the dragged position of the edge dock per site |
+| `tocConfigs` | Per-site CSS/XPath selector configurations | Persist custom element selectors chosen via the element picker or Site Configuration dialog |
+| `tocBadgePosMap` | Map of hosts to `{x, y, anchorX}` coordinates | Remember the dragged vertical position and left/right side of the edge dock per site |
 
 ### Does your extension use analytics or tracking?
 
@@ -122,7 +122,15 @@ Generated with `npm run assets:brand`.
 | Asset | Path |
 |---|---|
 | Extension icons | `icons/png/toc-{enabled,disabled}-{16,32,48,128}.png` |
-| Brand mark SVGs | `docs/brand/web-toc-assistant-mark-{enabled,disabled}.svg` |
-| Small promotional tiles | `docs/brand/chrome-web-store-small-promo-{en,zh-CN}.png` |
-| Marquee promotional tiles | `docs/brand/chrome-web-store-marquee-{en,zh-CN}.png` |
-| Screenshot cover images | `docs/brand/store-screenshot-cover-{en,zh-CN}.png` |
+| Brand mark SVGs | `branding/assets/web-toc-assistant-mark-{enabled,disabled}.svg` |
+| Small promotional tiles | `branding/assets/chrome-web-store-small-promo-{en,zh-CN}.png` |
+| Marquee promotional tiles | `branding/assets/chrome-web-store-marquee-{en,zh-CN}.png` |
+| Screenshot cover images | `branding/assets/store-screenshot-cover-{en,zh-CN}.png` |
+
+---
+
+## Firefox Add-ons (AMO) Notes
+
+- Built with `npm run build:firefox` (`wxt build -b firefox`) and packaged with `npm run zip:firefox` into `.output/webtoc-assistant-v<version>-firefox.zip`.
+- Declares `browser_specific_settings.gecko` (`strict_min_version: "109.0"`) and `data_collection_permissions: { required: ["none"] }` to reflect zero data collection.
+- Strips Chromium-only `minimum_chrome_version` and `web_accessible_resources[].use_dynamic_url` automatically in `wxt.config.ts`.

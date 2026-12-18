@@ -505,8 +505,20 @@ export function renderEdgeDock(options: EdgeDockOptions) {
     cancelMenuClose();
   }
 
+  function searchHasFocus(): boolean {
+    try {
+      var active = (root.getRootNode() as ShadowRoot | Document).activeElement;
+      return !!(active && active.classList && active.classList.contains('toc-search'));
+    } catch (_) {
+      return false;
+    }
+  }
+
   function onRootPointerLeave(e: PointerEvent): void {
     if (e && e.relatedTarget && root.contains(e.relatedTarget as Node)) return;
+    // Typing in the outline's filter box: leaving with the pointer must not
+    // close the panel under the user's hands.
+    if (searchHasFocus()) return;
     if (lastPointerType !== 'touch') controller.scheduleCollapse();
     scheduleMenuClose();
   }

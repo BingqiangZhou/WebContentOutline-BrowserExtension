@@ -5,8 +5,8 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BRAND_DIR = path.join(ROOT, 'docs', 'brand');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const BRAND_DIR = path.join(ROOT, 'branding', 'assets');
 
 // ---------------------------------------------------------------------------
 // Color palette
@@ -745,9 +745,9 @@ async function renderPng(svg, relativePath) {
 async function generate() {
   await mkdir(BRAND_DIR, { recursive: true });
   console.log(`Generating store-extension-intro-en.png (${RENDER_WIDTH}px) ...`);
-  await renderPng(introSvg('en'), 'docs/brand/store-extension-intro-en.png');
+  await renderPng(introSvg('en'), 'branding/assets/store-extension-intro-en.png');
   console.log(`Generating store-extension-intro-zh-CN.png (${RENDER_WIDTH}px) ...`);
-  await renderPng(introSvg('zh'), 'docs/brand/store-extension-intro-zh-CN.png');
+  await renderPng(introSvg('zh'), 'branding/assets/store-extension-intro-zh-CN.png');
   console.log('Done.');
 }
 

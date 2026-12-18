@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>DeepSeek Conversation Snapshot</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; padding: 24px; max-width: 820px; }
+    .ds-message { margin: 18px 0; min-height: 120px; }
+  </style>
+</head>
+<body>
+  <main class="chat-container">
+    <div class="ds-message">Explain XPath validation safety rules</div>
+    <div class="ds-message">
+      <div class="ds-markdown ds-assistant-message-main-content">
+        <h2>Rejected Wildcards</h2>
+        <p>Block bare descendant wildcards like //* and body/* to avoid matching every node.</p>
+        <h2>Allowed Predicates</h2>
+        <p>Allow scoped expressions such as //*[@id="main"]//h2.</p>
+      </div>
+    </div>
+    <div class="ds-message">Why keep validator parity?</div>
+    <div class="ds-message">
+      <div class="ds-markdown ds-assistant-message-main-content">
+        <h2>Client and Background Parity</h2>
+        <p>Both sides refuse the same expressions so users get clear dialog feedback.</p>
+      </div>
+    </div>
+    <textarea placeholder="Message DeepSeek"></textarea>
+    <button type="button" aria-label="Send">Send</button>
+  </main>
+</body>
+</html>

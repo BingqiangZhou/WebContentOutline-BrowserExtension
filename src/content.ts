@@ -157,18 +157,20 @@ export function startTocContent(ctx: any) {
     disposeTocShadowRoot();
   }
 
-  async function applyExpandState(opts?: { expandPanel?: boolean }) {
+  async function applyExpandState(opts?: { expandPanel?: boolean; focus?: boolean }) {
     if (!appInstance) return;
     try {
       if (opts?.expandPanel) {
-        if (appInstance.expand) await appInstance.expand({ autoCollapse: true });
+        // Opened for the user to work in (shortcut): stay open and take focus.
+        // Otherwise a brief peek that closes itself.
+        if (appInstance.expand) await appInstance.expand(opts.focus ? { focus: true } : { autoCollapse: true });
       } else {
         if (appInstance.collapse) appInstance.collapse();
       }
     } catch (_) {}
   }
 
-  async function applyEnabledState(want: boolean, opts?: { expandPanel?: boolean }) {
+  async function applyEnabledState(want: boolean, opts?: { expandPanel?: boolean; focus?: boolean }) {
     if (want === currentEnabled) {
       if (want && opts?.expandPanel && appInstance) {
         await applyExpandState(opts);
@@ -250,7 +252,7 @@ export function startTocContent(ctx: any) {
           if (msgObj.type === TOC_MESSAGE.OPEN_PANEL) {
             (async function() {
               try {
-                await applyEnabledState(true, { expandPanel: true });
+                await applyEnabledState(true, { expandPanel: true, focus: true });
                 respondOnce({ ok: true });
               } catch (err) {
                 respondOnce({ ok: false, error: String(err) });

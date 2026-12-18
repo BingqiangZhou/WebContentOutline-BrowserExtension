@@ -252,5 +252,53 @@
   "dockDeactivate": {
     "message": "Close TOC",
     "description": "Quick settings action for disabling TOC for this site"
+  },
+  "searchPlaceholder": {
+    "message": "Filter this outline…",
+    "description": "Placeholder and accessible label of the TOC filter box"
+  },
+  "searchNoMatch": {
+    "message": "No matching items.",
+    "description": "Shown when the TOC filter matches nothing"
+  },
+  "titleSuggest": {
+    "message": "Web TOC: this looks like an AI chat site — click to enable",
+    "description": "Icon title on a known AI chat site where the TOC is not enabled yet"
+  },
+  "optionsHowToHeading": {
+    "message": "Getting started",
+    "description": "Heading of the quick-start section of the options page"
+  },
+  "optionsHowToStep1": {
+    "message": "Open a page you want a table of contents for.",
+    "description": "Quick-start step 1"
+  },
+  "optionsHowToStep2": {
+    "message": "Click the Web TOC toolbar icon to turn it on for that site. Click again to turn it off.",
+    "description": "Quick-start step 2"
+  },
+  "optionsHowToStep3": {
+    "message": "Hover the bar at the edge of the page to preview the outline, or press Alt+Shift+O to open it from the keyboard.",
+    "description": "Quick-start step 3"
+  },
+  "optionsQuickHeading": {
+    "message": "AI chat sites",
+    "description": "Heading of the one-click AI chat site section"
+  },
+  "optionsQuickDescription": {
+    "message": "Long conversations are hard to navigate. Turn the TOC on for the chat sites you use with one click.",
+    "description": "Explanation under the AI chat site section heading"
+  },
+  "optionsQuickEnable": {
+    "message": "Enable",
+    "description": "Button that enables the TOC for one AI chat site"
+  },
+  "commandTogglePanel": {
+    "message": "Open the TOC outline on this page",
+    "description": "Description of the keyboard shortcut that opens the outline"
+  },
+  "commandToggleSite": {
+    "message": "Turn the TOC on or off for this site",
+    "description": "Description of the keyboard shortcut that toggles the current site"
   }
 }

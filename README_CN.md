@@ -7,10 +7,10 @@
 
 **[English](README.md)** | [中文](README_CN.md)
 
-一个网页目录生成器，为任意网站自动创建可交互的浮动目录，提升阅读体验。
+为 **AI 长对话**（ChatGPT、Claude、Gemini、DeepSeek、Kimi、Perplexity、Grok、Mistral、NotebookLM、Qwen、Agnes 等）和**任意长网页**自动生成交互式浮动目录——纯本地运行、零数据上传、按站点手动开启。
 
 <p align="left">
-  <img src="docs/brand/store-extension-intro-zh-CN.png" alt="网页目录助手" width="800"/>
+  <img src="branding/assets/store-extension-intro-zh-CN.png" alt="网页目录助手" width="800"/>
 </p>
 
 ## ✨ 核心功能
@@ -37,6 +37,8 @@
 - **悬停预览**：桌面端悬停横线后向页面内侧展开目录，移开鼠标后自动恢复横线；触屏设备点击临时切换
 - **上下拖动**：支持鼠标、触摸屏和触控笔上下拖动整个工具条
 - **位置记忆**：按域名记住吸附侧边和竖直位置，窗口尺寸变化后自动约束到可见区域
+- **键盘快捷键**：按 `Alt+Shift+T` 为当前站点开启/关闭目录，按 `Alt+Shift+O` 直接展开目录并聚焦搜索框（可在浏览器扩展快捷键页自定义）
+- **目录内搜索**：目录项达到 8 条及以上时自动显示实时筛选框，特别适合检索 AI 长对话；按 `Escape` 首次清空关键词，再次按关闭面板
 - **平滑滚动**：点击目录项平滑滚动到对应位置
 - **空页面感知**：无目录内容且未配置自定义选择器的页面上工具条自动隐藏，出现标题后自动恢复
 
@@ -54,8 +56,9 @@
 - **多选择器支持**：同一站点可配置多个CSS/XPath选择器
 
 ### 🌐 多站点控制
-- **按站点手动开启**：目录默认不在任何站点运行，点击工具栏图标可为当前站点开启/关闭
-- **选项页**：全局审查与撤销各站点的启用状态和选择器配置（扩展详情 → 扩展选项）
+- **按站点手动开启与首次引导**：目录默认不在任何站点运行；首次安装自动打开选项页，提供 3 步快速上手和常见 AI 对话站点一键开启
+- **AI 对话站点提示**：访问尚未开启目录的已知 AI 对话站点时，工具栏图标显示 `+` 角标提示一键开启
+- **选项页**：全局审查与撤销各站点的启用状态、一键开启 AI 对话站点、管理选择器配置（扩展详情 → 扩展选项）
 - **图标状态指示**：透明背景的白色文档图标在启用时变为黑色，禁用时变为灰色
 - **跨标签同步**：同一站点的多个标签页自动同步状态
 
@@ -73,11 +76,10 @@
 #### 方法二：加载已解压的扩展程序（开发者模式）
 
 1. 下载项目文件到本地
-2. 在项目根目录运行 `npm run build`
-3. 打开 Chrome 浏览器访问 `chrome://extensions/` 或 Edge 浏览器访问 `edge://extensions/`
-4. 开启"开发人员模式"（Developer Mode）
-5. 点击"加载已解压的扩展程序"（Load unpacked），选择 `.output/chrome-mv3` 文件夹
-6. 安装完成后访问任意网页，点击工具栏中的"网页目录助手"图标即可为该站点开启目录
+2. 在项目根目录运行 `npm run build`（Chrome/Edge，输出 `.output/chrome-mv3`）或 `npm run build:firefox`（Firefox，输出 `.output/firefox-mv3`）
+3. Chrome/Edge：访问 `chrome://extensions/` 或 `edge://extensions/`，开启“开发人员模式”，点击“加载已解压的扩展程序”并选择 `.output/chrome-mv3`
+4. Firefox：访问 `about:debugging#/runtime/this-firefox`，点击“临时载入附加组件”并选择 `.output/firefox-mv3/manifest.json`
+5. 安装完成后访问任意网页，点击工具栏图标（或在选项页一键开启常见 AI 对话站点）即可使用
 
 ### 基本操作
 
@@ -213,13 +215,18 @@
 │   │   ├── toc-enabled-*.png  # 启用状态图标
 │   │   └── toc-disabled-*.png # 禁用状态图标
 │   └── svg/                   # SVG 源文件
-├── docs/brand/                # 1.0 品牌资产和 Chrome 网上应用店视觉素材
+├── branding/                  # 品牌资产生成脚本与应用商店视觉素材
+│   ├── scripts/               # SVG/PNG 图标与宣传图生成脚本
+│   └── assets/                # 品牌标志、商店宣传图与截图
 ├── public/                    # WXT 打包用静态资源（icons + _locales 单一来源）
 │   └── _locales/              # 国际化消息文件（en、zh_CN）
+├── tests/browser-smoke/       # Playwright/CDP 真实浏览器冒烟测试与 HTML 快照
 ├── package.json               # Node.js 元数据
 ├── src/
 │   ├── content.ts             # 内容脚本启动逻辑
 │   ├── utils/                 # 工具模块
+│   │   ├── chatbot-adapters.ts # 声明式 AI 对话站点适配器表
+│   │   ├── chatbot-detector.ts # 三层 AI 对话检测级联与轮次目录构建
 │   │   ├── constants.ts       # 存储键名、UI 常量
 │   │   ├── core-utils.ts      # 类型检查、国际化、验证
 │   │   ├── storage.ts         # 存储 I/O 和标准化
@@ -248,11 +255,11 @@
 
 ### 品牌资产
 
-运行 `npm run assets:brand` 可重新生成 1.0 透明背景白色文档图标和中英双语 Chrome 网上应用店视觉素材。运行时图标源文件写入 `icons/`，并同步到 WXT 打包使用的 `public/icons/`。生成内容还包括 SVG 主标志、440×280 小宣传图、1400×560 marquee 图，以及 `docs/brand/` 下的 1280×800 截图封面。
+运行 `npm run assets:brand` 可重新生成 1.0 透明背景白色文档图标和中英双语 Chrome 网上应用店视觉素材。运行时图标源文件写入 `icons/`，并同步到 WXT 打包使用的 `public/icons/`。生成内容还包括 SVG 主标志、440×280 小宣传图、1400×560 marquee 图，以及 `branding/assets/` 下的 1280×800 截图封面。
 
 ### 核心技术
 
-- **运行环境**：Edge/Chrome 浏览器（Chromium 内核）
+- **运行环境**：Chrome、Edge 与 Firefox（Manifest V3）
 - **扩展标准**：Manifest V3
 - **开发语言**：原生 TypeScript + CSS3（使用 WXT/Vite 构建）
 - **存储方案**：`browser.storage.local` / Chromium 扩展存储

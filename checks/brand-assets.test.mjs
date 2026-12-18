@@ -22,7 +22,7 @@ function sha256(buffer) {
 
 test('brand asset generation script is exposed through npm', async () => {
   const pkg = JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.scripts['assets:brand'], 'node scripts/generate-brand-assets.mjs');
+  assert.equal(pkg.scripts['assets:brand'], 'node branding/scripts/generate-brand-assets.mjs');
   assert.ok(pkg.devDependencies['@resvg/resvg-js']);
 });
 
@@ -48,22 +48,22 @@ test('extension SVG icons use black enabled foreground and gray transparent disa
 
 test('brand sources use black enabled foreground and gray transparent disabled mark', async () => {
   const files = [
-    'scripts/generate-brand-assets.mjs',
-    'docs/brand/README.md',
-    'docs/brand/web-toc-assistant-mark-enabled.svg',
-    'docs/brand/web-toc-assistant-mark-disabled.svg'
+    'branding/scripts/generate-brand-assets.mjs',
+    'branding/assets/README.md',
+    'branding/assets/web-toc-assistant-mark-enabled.svg',
+    'branding/assets/web-toc-assistant-mark-disabled.svg'
   ];
   for (const file of files) {
     const content = await readFile(path.join(ROOT, file), 'utf8');
     assert.doesNotMatch(content, /brandBlue|brandGreen|#2f6feb|#1d4ed8|#dbeafe|#eff6ff|#e0f2fe|#16a34a|#15803d|#dcfce7/i, `${file} should not use colored brand palettes`);
   }
 
-  const disabledMark = await readFile(path.join(ROOT, 'docs/brand/web-toc-assistant-mark-disabled.svg'), 'utf8');
+  const disabledMark = await readFile(path.join(ROOT, 'branding/assets/web-toc-assistant-mark-disabled.svg'), 'utf8');
   assert.match(disabledMark, /fill="transparent"/);
   assert.match(disabledMark, /#737373/i);
   assert.doesNotMatch(disabledMark, /#202124/i);
 
-  const generator = await readFile(path.join(ROOT, 'scripts/generate-brand-assets.mjs'), 'utf8');
+  const generator = await readFile(path.join(ROOT, 'branding/scripts/generate-brand-assets.mjs'), 'utf8');
   assert.doesNotMatch(generator, /renderPng\(screenshotSvg\('[^']+'\), 'docs\/descriptions\//);
 });
 
@@ -79,35 +79,35 @@ test('extension PNG icons have required Chrome toolbar and store sizes', async (
 
 test('bilingual brand package includes Chrome Web Store visual assets', async () => {
   const requiredFiles = [
-    'docs/brand/README.md',
-    'docs/brand/web-toc-assistant-mark-enabled.svg',
-    'docs/brand/web-toc-assistant-mark-disabled.svg',
-    'docs/brand/chrome-web-store-small-promo-en.png',
-    'docs/brand/chrome-web-store-small-promo-zh-CN.png',
-    'docs/brand/chrome-web-store-marquee-en.png',
-    'docs/brand/chrome-web-store-marquee-zh-CN.png',
-    'docs/brand/store-screenshot-cover-en.png',
-    'docs/brand/store-screenshot-cover-zh-CN.png',
-    'docs/brand/store-extension-intro-en.png',
-    'docs/brand/store-extension-intro-zh-CN.png'
+    'branding/assets/README.md',
+    'branding/assets/web-toc-assistant-mark-enabled.svg',
+    'branding/assets/web-toc-assistant-mark-disabled.svg',
+    'branding/assets/chrome-web-store-small-promo-en.png',
+    'branding/assets/chrome-web-store-small-promo-zh-CN.png',
+    'branding/assets/chrome-web-store-marquee-en.png',
+    'branding/assets/chrome-web-store-marquee-zh-CN.png',
+    'branding/assets/store-screenshot-cover-en.png',
+    'branding/assets/store-screenshot-cover-zh-CN.png',
+    'branding/assets/store-extension-intro-en.png',
+    'branding/assets/store-extension-intro-zh-CN.png'
   ];
 
   for (const file of requiredFiles) {
     assert.ok(existsSync(path.join(ROOT, file)), `${file} should exist`);
   }
 
-  assert.deepEqual(readPngSize(await readFile(path.join(ROOT, 'docs/brand/chrome-web-store-small-promo-en.png'))), { width: 440, height: 280 });
-  assert.deepEqual(readPngSize(await readFile(path.join(ROOT, 'docs/brand/chrome-web-store-small-promo-zh-CN.png'))), { width: 440, height: 280 });
-  assert.deepEqual(readPngSize(await readFile(path.join(ROOT, 'docs/brand/chrome-web-store-marquee-en.png'))), { width: 1400, height: 560 });
-  assert.deepEqual(readPngSize(await readFile(path.join(ROOT, 'docs/brand/chrome-web-store-marquee-zh-CN.png'))), { width: 1400, height: 560 });
-  assert.deepEqual(readPngSize(await readFile(path.join(ROOT, 'docs/brand/store-screenshot-cover-en.png'))), { width: 1280, height: 800 });
-  assert.deepEqual(readPngSize(await readFile(path.join(ROOT, 'docs/brand/store-screenshot-cover-zh-CN.png'))), { width: 1280, height: 800 });
-  assert.deepEqual(readPngSize(await readFile(path.join(ROOT, 'docs/brand/store-extension-intro-en.png'))), { width: 1280, height: 800 });
-  assert.deepEqual(readPngSize(await readFile(path.join(ROOT, 'docs/brand/store-extension-intro-zh-CN.png'))), { width: 1280, height: 800 });
+  assert.deepEqual(readPngSize(await readFile(path.join(ROOT, 'branding/assets/chrome-web-store-small-promo-en.png'))), { width: 440, height: 280 });
+  assert.deepEqual(readPngSize(await readFile(path.join(ROOT, 'branding/assets/chrome-web-store-small-promo-zh-CN.png'))), { width: 440, height: 280 });
+  assert.deepEqual(readPngSize(await readFile(path.join(ROOT, 'branding/assets/chrome-web-store-marquee-en.png'))), { width: 1400, height: 560 });
+  assert.deepEqual(readPngSize(await readFile(path.join(ROOT, 'branding/assets/chrome-web-store-marquee-zh-CN.png'))), { width: 1400, height: 560 });
+  assert.deepEqual(readPngSize(await readFile(path.join(ROOT, 'branding/assets/store-screenshot-cover-en.png'))), { width: 1280, height: 800 });
+  assert.deepEqual(readPngSize(await readFile(path.join(ROOT, 'branding/assets/store-screenshot-cover-zh-CN.png'))), { width: 1280, height: 800 });
+  assert.deepEqual(readPngSize(await readFile(path.join(ROOT, 'branding/assets/store-extension-intro-en.png'))), { width: 1280, height: 800 });
+  assert.deepEqual(readPngSize(await readFile(path.join(ROOT, 'branding/assets/store-extension-intro-zh-CN.png'))), { width: 1280, height: 800 });
 });
 
 test('brand generator syncs runtime icons into WXT public assets', async () => {
-  const generator = await readFile(path.join(ROOT, 'scripts/generate-brand-assets.mjs'), 'utf8');
+  const generator = await readFile(path.join(ROOT, 'branding/scripts/generate-brand-assets.mjs'), 'utf8');
   assert.match(generator, /PUBLIC_ICON_DIR/);
   assert.match(generator, /public[/\\]icons/);
 

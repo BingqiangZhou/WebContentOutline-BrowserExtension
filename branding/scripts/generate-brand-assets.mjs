@@ -5,11 +5,11 @@ import { cp, mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ICON_SVG_DIR = path.join(ROOT, 'icons', 'svg');
 const ICON_PNG_DIR = path.join(ROOT, 'icons', 'png');
 const PUBLIC_ICON_DIR = path.join(ROOT, 'public/icons');
-const BRAND_DIR = path.join(ROOT, 'docs', 'brand');
+const BRAND_DIR = path.join(ROOT, 'branding', 'assets');
 const ICON_SIZES = [16, 32, 48, 128];
 
 // ── Design tokens ─────────────────────────────────────────────────────────
@@ -505,20 +505,20 @@ async function generate() {
   }
   await syncRuntimeIconsToPublic();
 
-  await writeText('docs/brand/web-toc-assistant-mark-enabled.svg', standaloneMarkSvg('enabled'));
-  await writeText('docs/brand/web-toc-assistant-mark-disabled.svg', standaloneMarkSvg('disabled'));
+  await writeText('branding/assets/web-toc-assistant-mark-enabled.svg', standaloneMarkSvg('enabled'));
+  await writeText('branding/assets/web-toc-assistant-mark-disabled.svg', standaloneMarkSvg('disabled'));
 
   console.log('Generating small promo tiles (440×280)...');
-  await renderPng(smallPromoSvg('en'), 'docs/brand/chrome-web-store-small-promo-en.png', 440);
-  await renderPng(smallPromoSvg('zh'), 'docs/brand/chrome-web-store-small-promo-zh-CN.png', 440);
+  await renderPng(smallPromoSvg('en'), 'branding/assets/chrome-web-store-small-promo-en.png', 440);
+  await renderPng(smallPromoSvg('zh'), 'branding/assets/chrome-web-store-small-promo-zh-CN.png', 440);
 
   console.log('Generating marquee tiles (1400×560)...');
-  await renderPng(marqueeSvg('en'), 'docs/brand/chrome-web-store-marquee-en.png', 1400);
-  await renderPng(marqueeSvg('zh'), 'docs/brand/chrome-web-store-marquee-zh-CN.png', 1400);
+  await renderPng(marqueeSvg('en'), 'branding/assets/chrome-web-store-marquee-en.png', 1400);
+  await renderPng(marqueeSvg('zh'), 'branding/assets/chrome-web-store-marquee-zh-CN.png', 1400);
 
   console.log('Generating screenshot covers (1280×800)...');
-  await renderPng(screenshotCoverSvg('en'), 'docs/brand/store-screenshot-cover-en.png', 1280);
-  await renderPng(screenshotCoverSvg('zh'), 'docs/brand/store-screenshot-cover-zh-CN.png', 1280);
+  await renderPng(screenshotCoverSvg('en'), 'branding/assets/store-screenshot-cover-en.png', 1280);
+  await renderPng(screenshotCoverSvg('zh'), 'branding/assets/store-screenshot-cover-zh-CN.png', 1280);
 
   console.log('All brand assets generated.');
 }

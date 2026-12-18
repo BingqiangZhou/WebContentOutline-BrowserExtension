@@ -1,0 +1,227 @@
+'use strict';
+
+/**
+ * Per-site chatbot adapters — declarative data.
+ *
+ * Auto-detection (ARIA / data attributes / structure / selector discovery) in
+ * chatbot-detector.ts runs first; the adapters below are the last-resort
+ * fallback for sites whose DOM the cascade cannot read on its own. Adding or
+ * repairing a site is a data edit here: list the hosts and the selectors.
+ *
+ * A site whose markup needs real logic (several generations of DOM) may add a
+ * `detect()` that returns the selector set for the generation it finds.
+ *
+ * Each selector field is a comma-separated candidate list so that one class
+ * name breaking after a site update does not break the whole adapter.
+ */
+
+export interface SelectorSet {
+  userSelector: string;
+  assistantSelector: string;
+  sentinelSelector: string;
+}
+
+export interface SelectorResult extends SelectorSet {
+  source?: string;
+  _needsUserSelectorHint?: boolean;
+}
+
+export interface ChatbotAdapter extends SelectorSet {
+  /** Stable identifier, used in diagnostics and tests. */
+  id: string;
+  /** Display name (options page, quick-enable list). */
+  name: string;
+  /**
+   * Origins offered for one-click enabling and used to hint \"click to enable\"
+   * on the toolbar icon. Omit for sites that are not chat-only (a github.com
+   * page is usually not a chat).
+   */
+  origins?: string[];
+  /**
+   * Hostnames served by this adapter. A host matches itself and any
+   * subdomain of it (`chatgpt.com` matches `www.chatgpt.com`).
+   */
+  hosts: string[];
+  /** Custom detection that runs before the plain selectors. */
+  detect?: () => SelectorResult | null;
+}
+
+/**
+ * DeepSeek stable semantic selectors. Shared by the adapter table and the
+ * discovery strategy in chatbot-detector.ts so the class names live in one
+ * place.
+ */
+export var DEEPSEEK_SELECTORS: SelectorSet = {
+  userSelector: '.ds-message',
+  assistantSelector: '.ds-markdown.ds-assistant-message-main-content, .ds-markdown',
+  sentinelSelector: '.ds-message, .ds-markdown, .ds-think-content',
+};
+
+/** True when `hostname` is `host` or a subdomain of it. */
+export function hostMatches(hostname: string, host: string): boolean {
+  return hostname === host || hostname.endsWith('.' + host);
+}
+
+/** The adapter serving `hostname`, or null. First match wins. */
+export function findChatbotAdapter(hostname: string): ChatbotAdapter | null {
+  for (var i = 0; i < CHATBOT_ADAPTERS.length; i++) {
+    var hosts = CHATBOT_ADAPTERS[i].hosts;
+    for (var j = 0; j < hosts.length; j++) {
+      if (hostMatches(hostname, hosts[j])) return CHATBOT_ADAPTERS[i];
+    }
+  }
+  return null;
+}
+
+/** Gemini ships two DOM generations; pick the one on the page. */
+function detectGemini(): SelectorResult | null {
+  // Modern Gemini: custom web components
+  try {
+    var userQueries = document.querySelectorAll('user-query');
+    var modelResponses = document.querySelectorAll('model-response');
+    if (userQueries.length >= 1 && modelResponses.length >= 1) {
+      return {
+        userSelector: 'user-query, user-query .query-text',
+        assistantSelector: 'model-response, model-response message-content, structured-content-container.model-response-text, model-response .model-response-text',
+        sentinelSelector: 'user-query, model-response, conversation-turn',
+        source: 'gemini-custom-elements',
+      };
+    }
+  } catch (_) {}
+
+  // Legacy Gemini: ms-chat-turn + data-turn-role
+  try {
+    var msTurns = document.querySelectorAll('ms-chat-turn');
+    if (msTurns.length >= 1) {
+      return {
+        userSelector: '.chat-turn-container.user, .user-query-bubble-with-background, .query-content, [data-turn-role="user"]',
+        assistantSelector: '.chat-turn-container.model, .response-container, [data-turn-role="model"]',
+        sentinelSelector: 'ms-chat-turn, .chat-turn-container, [data-turn-role]',
+        source: 'gemini-legacy',
+      };
+    }
+  } catch (_) {}
+
+  return null;
+}
+
+export var CHATBOT_ADAPTERS: ChatbotAdapter[] = [
+  {
+    id: 'chatgpt',
+    name: 'ChatGPT',
+    origins: ['https://chatgpt.com'],
+    hosts: ['chatgpt.com', 'chat.openai.com'],
+    userSelector: '[data-message-author-role="user"]',
+    assistantSelector: '[data-message-author-role="assistant"], .agent-turn',
+    sentinelSelector: '[data-message-author-role], [data-testid^="conversation-turn-"], [data-message-id]',
+  },
+  {
+    // DeepSeek: .ds-message wraps both user and AI; user = no .ds-markdown child.
+    id: 'deepseek',
+    name: 'DeepSeek',
+    origins: ['https://chat.deepseek.com'],
+    hosts: ['chat.deepseek.com'],
+    userSelector: DEEPSEEK_SELECTORS.userSelector,
+    assistantSelector: DEEPSEEK_SELECTORS.assistantSelector,
+    sentinelSelector: DEEPSEEK_SELECTORS.sentinelSelector,
+  },
+  {
+    // Claude: uses data-testid="user-message" (not "human-message") as of 2026
+    id: 'claude',
+    name: 'Claude',
+    origins: ['https://claude.ai'],
+    hosts: ['claude.ai'],
+    userSelector: '[data-testid="user-message"], [data-testid="human-message"]',
+    assistantSelector: '[data-testid="assistant-message"], .row-start-2, .font-claude-response',
+    sentinelSelector: '[data-testid="user-message"], [data-testid="human-message"], [data-testid="assistant-message"], .row-start-2',
+  },
+  {
+    id: 'gemini',
+    name: 'Gemini',
+    origins: ['https://gemini.google.com'],
+    hosts: ['gemini.google.com'],
+    detect: detectGemini,
+    userSelector: '.query-content, [data-turn-role="user"], .user-query-bubble-with-background, user-query .query-text',
+    assistantSelector: '.response-container, [data-turn-role="model"], .chat-turn-container.model, model-response message-content, structured-content-container.model-response-text',
+    sentinelSelector: '.query-content, .response-container, [data-turn-role], ms-chat-turn, .chat-turn-container, user-query, model-response',
+  },
+  {
+    id: 'kimi',
+    name: 'Kimi',
+    origins: ['https://www.kimi.com', 'https://kimi.moonshot.cn'],
+    hosts: ['kimi.com', 'kimi.moonshot.cn', 'kimi.ai'],
+    userSelector: '.message-user, [class*="user-message"]',
+    assistantSelector: '.message-assistant, [class*="assistant-message"]',
+    sentinelSelector: '.message-user, .message-assistant',
+  },
+  {
+    id: 'perplexity',
+    name: 'Perplexity',
+    origins: ['https://www.perplexity.ai'],
+    hosts: ['perplexity.ai'],
+    userSelector: '[class*="user-query"], [class*="UserQuery"], div.query-user',
+    assistantSelector: '[class*="prose"], [class*="Perplexity"]',
+    sentinelSelector: '[class*="user-query"], [class*="prose"]',
+  },
+  {
+    // Grok (grok.com / x.ai)
+    id: 'grok',
+    name: 'Grok',
+    origins: ['https://grok.com'],
+    hosts: ['grok.com', 'x.ai'],
+    userSelector: '[class*="user-message"], [data-testid*="user"]',
+    assistantSelector: '[class*="assistant"], [class*="bot-message"], [data-testid*="assistant"]',
+    sentinelSelector: '[class*="user-message"], [class*="assistant"], [class*="bot-message"]',
+  },
+  {
+    id: 'mistral',
+    name: 'Mistral Le Chat',
+    origins: ['https://chat.mistral.ai'],
+    hosts: ['chat.mistral.ai'],
+    userSelector: '[class*="user-message"], [class*="human-message"]',
+    assistantSelector: '[class*="assistant-message"], [class*="bot-message"]',
+    sentinelSelector: '[class*="user-message"], [class*="assistant-message"]',
+  },
+  {
+    id: 'notebooklm',
+    name: 'NotebookLM',
+    origins: ['https://notebooklm.google.com'],
+    hosts: ['notebooklm.google.com'],
+    userSelector: '.from-user-message-inner-content, [class*="user-query"]',
+    assistantSelector: '.to-user-message-inner-content, [class*="response-container"]',
+    sentinelSelector: '.from-user-message-inner-content, .to-user-message-inner-content',
+  },
+  {
+    // Qwen / Tongyi
+    id: 'qwen',
+    name: 'Qwen',
+    origins: ['https://tongyi.aliyun.com', 'https://qianwen.aliyun.com'],
+    hosts: ['tongyi.aliyun.com', 'qianwen.aliyun.com'],
+    userSelector: '[class*="user-msg"], [class*="user-message"]',
+    assistantSelector: '[class*="bot-msg"], [class*="assistant-message"], [class*="ai-msg"]',
+    sentinelSelector: '[class*="user-msg"], [class*="bot-msg"], [class*="ai-msg"]',
+  },
+  {
+    // GitHub Copilot Chat (github.com with /copilot path)
+    id: 'github-copilot',
+    name: 'GitHub Copilot',
+    hosts: ['github.com'],
+    userSelector: '[class*="copilot-user"], [class*="CopilotUserMessage"]',
+    assistantSelector: '[class*="copilot-assistant"], [class*="CopilotAssistantMessage"], [class*="SuggestedAction"]',
+    sentinelSelector: '[class*="copilot-user"], [class*="copilot-assistant"], [class*="Copilot"]',
+  },
+  {
+    // Agnes AI: a Next.js + Ant Design chat app that renders turns as Tailwind
+    // utility-class divs — no headings, no role=log/feed, no data-message
+    // attributes — so the ARIA/data/structure cascade and selector discovery
+    // all miss it. User turns are right-aligned (justify-end); assistant turns
+    // are not. The outline is the list of user prompts.
+    id: 'agnes',
+    name: 'Agnes AI',
+    origins: ['https://app.agnes-ai.com'],
+    hosts: ['agnes-ai.com'],
+    userSelector: '.animate-message-in.group.justify-end',
+    assistantSelector: '.animate-message-in.group:not(.justify-end)',
+    sentinelSelector: '.animate-message-in.group',
+  },
+];

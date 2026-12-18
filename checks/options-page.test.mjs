@@ -18,10 +18,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'vitest';
 import vm from 'node:vm';
-import { moduleScript, loadTocMessage } from './test-helpers.mjs';
+import { moduleScript, loadTocMessage, loadChatbotAdapters } from './test-helpers.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TOC_MESSAGE = loadTocMessage();
+const { CHATBOT_ADAPTERS } = loadChatbotAdapters();
 const clone = (value) => structuredClone(value);
 
 // --- fake DOM ---------------------------------------------------------------------
@@ -77,7 +78,10 @@ function makeDocument() {
   const sitesEmpty = makeEl('p'); sitesEmpty.id = 'sites-empty'; sitesEmpty.className = 'empty'; sitesEmpty.hidden = true;
   const configsList = makeEl('ul'); configsList.id = 'configs-list'; configsList.className = 'card-list';
   const configsEmpty = makeEl('p'); configsEmpty.id = 'configs-empty'; configsEmpty.className = 'empty'; configsEmpty.hidden = true;
-  main.append(title, section('sites-heading', sitesNote, sitesList, sitesEmpty), section('configs-heading', configsList, configsEmpty));
+  const howtoSteps = makeEl('ol'); howtoSteps.id = 'howto-steps';
+  const quickNote = makeEl('p'); quickNote.id = 'quick-description'; quickNote.className = 'section-note';
+  const quickList = makeEl('ul'); quickList.id = 'quick-list'; quickList.className = 'card-list';
+  main.append(title, section('howto-heading', howtoSteps), section('quick-heading', quickNote, quickList), section('sites-heading', sitesNote, sitesList, sitesEmpty), section('configs-heading', configsList, configsEmpty));
   document.body.append(main);
   document.getElementById = (id) => descendants(document.body).find((el) => el._attrs.id === id) || null;
   document.querySelector = (selector) => descendants(document.body).find((el) => matches(el, selector)) || null;
@@ -219,6 +223,7 @@ function loadOptionsPage(stored) {
     chrome,
     // What the page imports from the shared module.
     TOC_MESSAGE,
+    CHATBOT_ADAPTERS,
     CSS: { escape: (value) => String(value).replace(/[^a-zA-Z0-9_-]/g, (c) => '\\' + c) },
     __exports: {}
   };
@@ -249,7 +254,10 @@ function loadOptionsPage(stored) {
       const row = document.querySelectorAll('#configs-list li').find((li) => li.querySelector('.config-pattern').textContent === urlPattern);
       return row ? row.querySelector('button[aria-label="optionsDeleteConfig"]') : null;
     },
+    stepCount: () => document.querySelectorAll('#howto-steps li').length,
     listedConfigPatterns: () => document.querySelectorAll('#configs-list .config-pattern').map((el) => el.textContent),
+    quickEnableButton: (id) => document.querySelector('#quick-list button[data-focus-key="' + id + '"]'),
+    quickNames: () => document.querySelectorAll('#quick-list .quick-name').map((el) => el.textContent),
     listedOrigins: () => document.querySelectorAll('#sites-list input[aria-label]').map((el) => el.getAttribute('aria-label')),
     // Error notes that a visitor could actually read: attached to the document.
     visibleErrors: () => descendants(document.body).filter((el) => el._classes.has('save-error')).map((el) => el.textContent),
@@ -432,4 +440,55 @@ test('a second failure within 3 seconds keeps the shared error note up for its o
 
   env.runAllTimers();                        // the second failure's own 3 seconds pass …
   assert.deepEqual(env.visibleErrors(), [], '… and the note goes');
+});
+
+test('the page explains how to start', async () => {
+  const env = loadOptionsPage({});
+  await settle();
+  assert.equal(document_steps(), 3);
+  function document_steps() {
+    return env.stepCount();
+  }
+});
+
+test('known AI chat sites can be enabled with one click, each through the background', async () => {
+  const env = loadOptionsPage({ tocSiteEnabledMap: {} });
+  await settle();
+  env.background((message) => {
+    if (message.type !== TOC_MESSAGE.PERSIST_ACTIVE_STATE) return { ok: false };
+    env.store.tocSiteEnabledMap[message.origin] = message.enabled;
+    env.fireStorageChange('tocSiteEnabledMap');
+    return { ok: true };
+  });
+
+  const offered = CHATBOT_ADAPTERS.filter((a) => a.origins && a.origins.length);
+  assert.deepEqual(Array.from(env.quickNames()), Array.from(offered, (a) => a.name));
+  assert.ok(!env.quickNames().includes('GitHub Copilot'), 'a site that is not chat-only is not offered');
+
+  const kimi = CHATBOT_ADAPTERS.find((a) => a.id === 'kimi');
+  assert.ok(kimi.origins.length > 1, 'fixture: this adapter has several origins');
+  env.quickEnableButton('kimi').click();
+  await settle();
+
+  assert.deepEqual(
+    env.sentMessages().map((m) => m.origin).sort(),
+    Array.from(kimi.origins).sort(),
+    'every origin of the site is enabled'
+  );
+  assert.ok(env.sentMessages().every((m) => m.type === TOC_MESSAGE.PERSIST_ACTIVE_STATE && m.enabled === true));
+  assert.equal(env.quickEnableButton('kimi'), null, 'an enabled site no longer offers the button');
+  assert.equal(env.directWrites(), 0);
+});
+
+test('a refused quick-enable stops and reports instead of pretending', async () => {
+  const env = loadOptionsPage({ tocSiteEnabledMap: {} });
+  await settle();
+  env.background(() => ({ ok: false }));
+
+  env.quickEnableButton('chatgpt').click();
+  await settle();
+
+  assert.equal(env.sentMessages().length, 1);
+  assert.ok(env.visibleErrors().length >= 1, 'the failure is shown');
+  assert.ok(env.quickEnableButton('chatgpt'), 'the button is still there to retry');
 });

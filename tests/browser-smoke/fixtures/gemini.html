@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Gemini Conversation Snapshot</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; padding: 24px; max-width: 820px; }
+    conversation-turn, user-query, model-response, message-content { display: block; margin: 12px 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="chat-history">
+      <conversation-turn>
+        <user-query><div class="query-text">Summarize circuit breaker design</div></user-query>
+        <model-response>
+          <message-content class="model-response-text">
+            <h2>Failure Threshold</h2>
+            <p>Trip open after five consecutive failures to protect host page responsiveness.</p>
+            <h2>Half-Open Recovery</h2>
+            <p>Probe once every 30 seconds and reset immediately on navigation.</p>
+          </message-content>
+        </model-response>
+      </conversation-turn>
+      <conversation-turn>
+        <user-query><div class="query-text">How is scroll lock handled?</div></user-query>
+        <model-response>
+          <message-content class="model-response-text">
+            <h2>Navigation Lock</h2>
+            <p>Suppress IntersectionObserver active updates for 1s after a user click.</p>
+          </message-content>
+        </model-response>
+      </conversation-turn>
+    </div>
+    <div contenteditable="true" aria-label="Enter a prompt here"></div>
+    <button type="button" aria-label="Send message">Send</button>
+  </main>
+</body>
+</html>

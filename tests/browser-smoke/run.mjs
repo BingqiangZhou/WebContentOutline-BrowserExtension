@@ -1,0 +1,470 @@
+// Real-browser smoke suite for Web TOC Assistant.
+// Loads the built `.output/chrome-mv3` extension into headless Chromium via
+// Playwright, inspects the real CLOSED Shadow DOM over CDP (`DOM.getDocument`
+// with `pierce: true`), and verifies:
+//   1. First-run onboarding opens options.html with quick-start & AI chat buttons
+//   2. Opt-in default (no DOM trace before the user enables a site)
+//   3. Article content-region & hidden filtering, closed-shadow isolation, scroll
+//   4. Chatbot snapshots (ChatGPT + streaming append, Claude, Gemini, DeepSeek, Agnes)
+//   5. In-panel search filtering, Escape clear-then-close, and live updates
+//   6. Disable / full shadow-host teardown
+//
+// Run: `npm run test:browser` (after `npm run build`).
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(__dirname, '..', '..');
+const fixturesDir = path.join(__dirname, 'fixtures');
+const extensionPath = path.join(repoRoot, '.output', 'chrome-mv3');
+
+const HOST_SELECTOR = '.toc-shadow-host[data-toc-owner="web-toc-assistant"]';
+
+// ---------------------------------------------------------------------------
+// Locate a Chromium binary that supports `--load-extension`
+// ---------------------------------------------------------------------------
+
+function resolveChromiumExecutable() {
+  if (process.env.CHROME_PATH && fs.existsSync(process.env.CHROME_PATH)) {
+    return process.env.CHROME_PATH;
+  }
+  try {
+    const def = chromium.executablePath();
+    if (def && fs.existsSync(def)) return def;
+  } catch (_) {}
+
+  // Fallback: any Playwright-managed Chromium revision already cached locally.
+  const cacheRoots = [
+    process.env.PLAYWRIGHT_BROWSERS_PATH,
+    process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'ms-playwright'),
+    process.env.HOME && path.join(process.env.HOME, '.cache', 'ms-playwright'),
+    process.env.HOME && path.join(process.env.HOME, 'Library', 'Caches', 'ms-playwright'),
+  ].filter(Boolean);
+
+  for (const root of cacheRoots) {
+    if (!fs.existsSync(root)) continue;
+    const dirs = fs.readdirSync(root)
+      .filter((d) => /^chromium-\d+$/.test(d))
+      .sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
+    for (const d of dirs) {
+      const candidates = [
+        path.join(root, d, 'chrome-win64', 'chrome.exe'),
+        path.join(root, d, 'chrome-win', 'chrome.exe'),
+        path.join(root, d, 'chrome-linux', 'chrome'),
+        path.join(root, d, 'chrome-linux64', 'chrome'),
+        path.join(root, d, 'chrome-mac', 'Chromium.app', 'Contents', 'MacOS', 'Chromium'),
+      ];
+      for (const c of candidates) {
+        if (fs.existsSync(c)) return c;
+      }
+    }
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Local static server for fixture pages
+// ---------------------------------------------------------------------------
+
+function startFixtureServer() {
+  return new Promise((resolve, reject) => {
+    const server = http.createServer((req, res) => {
+      const name = (req.url || '/').split('?')[0].replace(/^\/+/, '');
+      const file = path.join(fixturesDir, name);
+      if (!name || !file.startsWith(fixturesDir) || !fs.existsSync(file)) {
+        res.writeHead(404);
+        res.end('Not found');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end(fs.readFileSync(file));
+    });
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      resolve({ server, baseUrl: `http://127.0.0.1:${port}` });
+    });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// CDP helpers to inspect the real CLOSED Shadow DOM
+// ---------------------------------------------------------------------------
+
+function getAttr(node, name) {
+  const attrs = node.attributes || [];
+  for (let i = 0; i < attrs.length; i += 2) {
+    if (attrs[i] === name) return attrs[i + 1];
+  }
+  return null;
+}
+
+function hasClass(node, cls) {
+  const value = getAttr(node, 'class') || '';
+  return value.split(/\s+/).includes(cls);
+}
+
+function isHiddenNode(node) {
+  return getAttr(node, 'hidden') !== null;
+}
+
+function textOf(node) {
+  if (node.nodeType === 3) return node.nodeValue || '';
+  let out = '';
+  for (const c of node.children || []) out += textOf(c);
+  return out;
+}
+
+function findNodes(root, predicate, out = []) {
+  if (!root) return out;
+  if (predicate(root)) out.push(root);
+  for (const c of root.children || []) findNodes(c, predicate, out);
+  for (const sr of root.shadowRoots || []) findNodes(sr, predicate, out);
+  return out;
+}
+
+async function getExtensionShadowRoot(cdp) {
+  const { root } = await cdp.send('DOM.getDocument', { depth: -1, pierce: true });
+  const hosts = findNodes(
+    root,
+    (n) => n.nodeType === 1 && hasClass(n, 'toc-shadow-host') && getAttr(n, 'data-toc-owner') === 'web-toc-assistant'
+  );
+  if (!hosts.length) return null;
+  const shadow = (hosts[0].shadowRoots || [])[0] || null;
+  return { host: hosts[0], shadow };
+}
+
+async function waitFor(fn, { timeout = 6000, interval = 100, label = 'condition' } = {}) {
+  const deadline = Date.now() + timeout;
+  let lastErr = null;
+  while (Date.now() < deadline) {
+    try {
+      const val = await fn();
+      if (val) return val;
+    } catch (e) {
+      lastErr = e;
+    }
+    await new Promise((r) => setTimeout(r, interval));
+  }
+  throw new Error(`Timed out waiting for ${label}${lastErr ? `: ${lastErr.message}` : ''}`);
+}
+
+async function nodeCenter(cdp, nodeId) {
+  const { model } = await cdp.send('DOM.getBoxModel', { nodeId });
+  const q = model.border;
+  const x = (q[0] + q[2] + q[4] + q[6]) / 4;
+  const y = (q[1] + q[3] + q[5] + q[7]) / 4;
+  return { x, y };
+}
+
+async function expandDockAndReadItems(page, cdp) {
+  // Wait for the dock and at least one preview line to exist inside the closed shadow root.
+  const tocBtn = await waitFor(async () => {
+    const res = await getExtensionShadowRoot(cdp);
+    if (!res || !res.shadow) return null;
+    const dock = findNodes(res.shadow, (n) => hasClass(n, 'toc-edge-dock'))[0];
+    if (!dock || hasClass(dock, 'toc-dock-empty')) return null;
+    const btn = findNodes(res.shadow, (n) => hasClass(n, 'toc-edge-dock-toc'))[0];
+    const lines = findNodes(res.shadow, (n) => hasClass(n, 'toc-edge-dock-preview-line'));
+    return btn && lines.length > 0 ? btn : null;
+  }, { label: 'edge dock preview lines' });
+
+  const center = await nodeCenter(cdp, tocBtn.nodeId);
+  await page.mouse.move(center.x, center.y);
+
+  // Wait for floating panel items to mount inside the closed shadow root.
+  return await waitFor(async () => {
+    const res = await getExtensionShadowRoot(cdp);
+    if (!res || !res.shadow) return null;
+    const panel = findNodes(res.shadow, (n) => hasClass(n, 'toc-floating'))[0];
+    if (!panel || hasClass(panel, 'toc-floating-expand')) return null;
+    const items = findNodes(panel, (n) => hasClass(n, 'toc-item'));
+    if (!items.length) return null;
+    const searchWrap = findNodes(panel, (n) => hasClass(n, 'toc-search-wrap'))[0] || null;
+    const searchInput = findNodes(panel, (n) => hasClass(n, 'toc-search'))[0] || null;
+    return {
+      panel,
+      searchWrap,
+      searchInput,
+      items: items.map((n) => ({
+        nodeId: n.nodeId,
+        text: textOf(n).trim(),
+        level: Number(getAttr(n, 'data-level') || 2),
+        source: getAttr(n, 'data-source') || '',
+        hidden: isHiddenNode(n),
+      })),
+    };
+  }, { label: 'expanded TOC items' });
+}
+
+// ---------------------------------------------------------------------------
+// Test runner
+// ---------------------------------------------------------------------------
+
+async function run() {
+  if (!fs.existsSync(path.join(extensionPath, 'manifest.json'))) {
+    throw new Error(`Extension build not found at ${extensionPath}. Run "npm run build" first.`);
+  }
+  const executablePath = resolveChromiumExecutable();
+  if (!executablePath) {
+    throw new Error('No Playwright Chromium binary found. Install one with: npx playwright-core install chromium');
+  }
+
+  const { server, baseUrl } = await startFixtureServer();
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'webtoc-smoke-'));
+  let context;
+  let passed = 0;
+  const failures = [];
+
+  async function scenario(name, fn) {
+    try {
+      await fn();
+      passed++;
+      console.log(`  PASS  ${name}`);
+    } catch (err) {
+      failures.push({ name, err });
+      console.error(`  FAIL  ${name}\n        ${err.stack || err.message}`);
+    }
+  }
+
+  try {
+    context = await chromium.launchPersistentContext(userDataDir, {
+      executablePath,
+      headless: true,
+      viewport: { width: 1280, height: 800 },
+      args: [
+        '--headless=new',
+        `--disable-extensions-except=${extensionPath}`,
+        `--load-extension=${extensionPath}`,
+      ],
+    });
+
+    // Wait for the MV3 service worker to start.
+    let [sw] = context.serviceWorkers();
+    if (!sw) sw = await context.waitForEvent('serviceworker', { timeout: 10000 });
+    const extensionId = new URL(sw.url()).host;
+    const optionsUrl = `chrome-extension://${extensionId}/options.html`;
+
+    // Helper: enable/disable an origin through the REAL options page → background protocol.
+    let optionsPage;
+    async function setSiteEnabled(origin, enabled) {
+      const res = await optionsPage.evaluate(async ({ origin, enabled }) => {
+        return await chrome.runtime.sendMessage({
+          type: 'toc:persistActiveState',
+          enabled,
+          origin,
+        });
+      }, { origin, enabled });
+      assert.equal(res && res.ok, true, `background accepted state change for ${origin}`);
+    }
+
+    // Intercept virtual chatbot hosts so fixtures run under real hostnames offline.
+    const hostFixtures = {
+      'https://chatgpt.com/c/smoke': 'chatgpt.html',
+      'https://claude.ai/chat/smoke': 'claude.html',
+      'https://gemini.google.com/app/smoke': 'gemini.html',
+      'https://chat.deepseek.com/a/chat/smoke': 'deepseek.html',
+      'https://app.agnes-ai.com/chat': 'agnes.html',
+    };
+    for (const [url, file] of Object.entries(hostFixtures)) {
+      const html = fs.readFileSync(path.join(fixturesDir, file), 'utf8');
+      await context.route(url, (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
+    }
+
+    // 1. First-run onboarding: onInstalled opens options.html automatically.
+    await scenario('first-run install opens options page with quick-start and AI chat one-click buttons', async () => {
+      optionsPage = await waitFor(
+        () => context.pages().find((p) => p.url().startsWith(optionsUrl)),
+        { timeout: 6000, label: 'first-run options tab' }
+      );
+      await optionsPage.waitForSelector('#howto-steps li');
+      const stepCount = await optionsPage.locator('#howto-steps li').count();
+      assert.equal(stepCount, 3, 'three getting-started steps rendered');
+
+      const chatgptBtn = optionsPage.locator('#quick-list button[data-focus-key="chatgpt"]');
+      await chatgptBtn.waitFor({ state: 'visible' });
+      await chatgptBtn.click();
+
+      // Clicking "Enable" on ChatGPT persists https://chatgpt.com through the background.
+      await waitFor(async () => (await chatgptBtn.count()) === 0, { label: 'ChatGPT quick-enable button disappears' });
+      const stored = await optionsPage.evaluate(() => chrome.storage.local.get(['tocSiteEnabledMap']));
+      assert.equal(stored.tocSiteEnabledMap['https://chatgpt.com'], true);
+    });
+
+    // 2. Opt-in by default + article content-region filtering + closed shadow root + click-to-scroll.
+    await scenario('article page stays untouched until enabled, filters chrome/hidden headings, isolates closed Shadow DOM, and scrolls on click', async () => {
+      const page = await context.newPage();
+      const cdp = await context.newCDPSession(page);
+      await page.goto(`${baseUrl}/article.html`, { waitUntil: 'load' });
+      await page.waitForTimeout(300);
+
+      // Opt-in default: nothing injected before enabling.
+      const before = await page.evaluate((sel) => !!document.querySelector(sel), HOST_SELECTOR);
+      assert.equal(before, false, 'disabled site must have no extension DOM');
+
+      // Enable localhost origin through background.
+      await setSiteEnabled(baseUrl, true);
+
+      // Host exists AND its shadowRoot is null to page scripts (closed Shadow DOM).
+      await waitFor(() => page.evaluate((sel) => !!document.querySelector(sel), HOST_SELECTOR), { label: 'shadow host mounted' });
+      const exposedShadow = await page.evaluate((sel) => document.querySelector(sel).shadowRoot, HOST_SELECTOR);
+      assert.equal(exposedShadow, null, 'shadow root must stay closed to page scripts');
+
+      const { items } = await expandDockAndReadItems(page, cdp);
+      const texts = items.map((i) => i.text);
+      assert.deepEqual(texts, [
+        'Web Architecture Guide',
+        'Content Region Detection',
+        'Shadow DOM Isolation',
+        'Performance Budgets',
+      ], 'only visible <main><article> headings included; nav/aside/footer/hidden excluded');
+
+      // Clicking the last TOC item scrolls the page down.
+      const beforeY = await page.evaluate(() => window.scrollY);
+      const lastCenter = await nodeCenter(cdp, items[items.length - 1].nodeId);
+      await page.mouse.click(lastCenter.x, lastCenter.y);
+      await waitFor(() => page.evaluate((y0) => window.scrollY > y0, beforeY), { label: 'page scroll after TOC click' });
+
+      await page.close();
+    });
+
+    // 3. Chatbot snapshots: ChatGPT (plus live streaming append), Claude, Gemini, DeepSeek, Agnes.
+    await scenario('ChatGPT snapshot builds conversation outline and live-updates on streaming append', async () => {
+      // Already enabled in scenario 1 via the options page one-click button!
+      const page = await context.newPage();
+      const cdp = await context.newCDPSession(page);
+      await page.goto('https://chatgpt.com/c/smoke', { waitUntil: 'load' });
+
+      const { items } = await expandDockAndReadItems(page, cdp);
+      const texts = items.map((i) => i.text);
+      assert.ok(texts.some((t) => t.includes('Shadow DOM isolation')), `user turn 1 present: ${JSON.stringify(texts)}`);
+      assert.ok(texts.includes('Closed Shadow Root'), `assistant h2 present: ${JSON.stringify(texts)}`);
+      assert.ok(texts.includes('Append-Only Fast Path'), `assistant turn 2 heading present: ${JSON.stringify(texts)}`);
+
+      // Simulate a new streaming conversation turn and verify the live outline updates.
+      await page.evaluate(() => window.appendTurn('Explain browser smoke tests', 'Playwright CDP Verification'));
+      const updated = await waitFor(async () => {
+        const res = await getExtensionShadowRoot(cdp);
+        const panel = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-floating'))[0];
+        if (!panel) return null;
+        const list = findNodes(panel, (n) => hasClass(n, 'toc-item')).map((n) => textOf(n).trim());
+        return list.includes('Playwright CDP Verification') ? list : null;
+      }, { timeout: 6000, label: 'streamed turn in TOC' });
+      assert.ok(updated.some((t) => t.includes('Explain browser smoke tests')));
+      await page.close();
+    });
+
+    const chatCases = [
+      {
+        name: 'Claude snapshot builds user + assistant heading outline',
+        url: 'https://claude.ai/chat/smoke',
+        expected: ['Compare Manifest V3 on Chrome and Firefox', 'Background Lifecycle', 'Dynamic URLs'],
+      },
+      {
+        name: 'Gemini modern custom-element snapshot builds conversation outline',
+        url: 'https://gemini.google.com/app/smoke',
+        expected: ['Summarize circuit breaker design', 'Failure Threshold', 'Navigation Lock'],
+      },
+      {
+        name: 'DeepSeek snapshot builds user + .ds-markdown outline',
+        url: 'https://chat.deepseek.com/a/chat/smoke',
+        expected: ['Explain XPath validation safety rules', 'Rejected Wildcards', 'Client and Background Parity'],
+      },
+      {
+        name: 'Agnes AI snapshot uses per-site hostname adapter fallback',
+        url: 'https://app.agnes-ai.com/chat',
+        expected: ['First Agnes prompt about quarterly report', 'Second Agnes prompt about risk factors'],
+      },
+    ];
+
+    for (const tc of chatCases) {
+      await scenario(tc.name, async () => {
+        const origin = new URL(tc.url).origin;
+        await setSiteEnabled(origin, true);
+        const page = await context.newPage();
+        const cdp = await context.newCDPSession(page);
+        await page.goto(tc.url, { waitUntil: 'load' });
+        const { items } = await expandDockAndReadItems(page, cdp);
+        const texts = items.map((i) => i.text);
+        for (const want of tc.expected) {
+          assert.ok(texts.some((t) => t.includes(want)), `expected "${want}" in ${JSON.stringify(texts)}`);
+        }
+        await page.close();
+      });
+    }
+
+    // 4. In-panel search on a 12-heading outline + Escape clear-then-close.
+    await scenario('long outline shows filter box, filters live, and Escape clears before collapsing', async () => {
+      const page = await context.newPage();
+      const cdp = await context.newCDPSession(page);
+      await page.goto(`${baseUrl}/long-outline.html`, { waitUntil: 'load' });
+
+      const { searchWrap, searchInput, items } = await expandDockAndReadItems(page, cdp);
+      assert.equal(items.length, 12);
+      assert.ok(searchWrap && !isHiddenNode(searchWrap), 'search bar is visible for 12 items');
+      assert.ok(searchInput, 'search input exists');
+
+      const inputCenter = await nodeCenter(cdp, searchInput.nodeId);
+      await page.mouse.click(inputCenter.x, inputCenter.y);
+      await page.keyboard.type('auth');
+
+      const filtered = await waitFor(async () => {
+        const res = await getExtensionShadowRoot(cdp);
+        const panel = findNodes(res.shadow, (n) => hasClass(n, 'toc-floating'))[0];
+        const shown = findNodes(panel, (n) => hasClass(n, 'toc-item') && !isHiddenNode(n))
+          .map((n) => textOf(n).trim());
+        return shown.length === 2 ? shown : null;
+      }, { label: 'filtered TOC items' });
+      assert.deepEqual(filtered, ['Authentication Setup', 'Auth Token Rotation']);
+
+      // First Escape clears the query while keeping the panel open.
+      await page.keyboard.press('Escape');
+      await waitFor(async () => {
+        const res = await getExtensionShadowRoot(cdp);
+        const panel = findNodes(res.shadow, (n) => hasClass(n, 'toc-floating'))[0];
+        if (!panel) return false;
+        const shown = findNodes(panel, (n) => hasClass(n, 'toc-item') && !isHiddenNode(n));
+        return shown.length === 12;
+      }, { label: 'Escape clears filter' });
+
+      // Second Escape collapses the panel.
+      await page.keyboard.press('Escape');
+      await waitFor(async () => {
+        const res = await getExtensionShadowRoot(cdp);
+        const panel = findNodes(res.shadow, (n) => hasClass(n, 'toc-floating'))[0];
+        return !panel;
+      }, { label: 'second Escape closes panel' });
+
+      await page.close();
+    });
+
+    // 5. Disabling a site tears down the shadow host completely.
+    await scenario('disabling a site tears down the shadow host completely', async () => {
+      const page = await context.newPage();
+      await page.goto(`${baseUrl}/article.html`, { waitUntil: 'load' });
+      await waitFor(() => page.evaluate((sel) => !!document.querySelector(sel), HOST_SELECTOR), { label: 'shadow host before disable' });
+
+      await setSiteEnabled(baseUrl, false);
+      await waitFor(() => page.evaluate((sel) => !document.querySelector(sel), HOST_SELECTOR), { label: 'shadow host removed on disable' });
+      await page.close();
+    });
+  } finally {
+    if (context) await context.close().catch(() => {});
+    server.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  }
+
+  console.log(`\nBrowser smoke summary: ${passed} passed, ${failures.length} failed.`);
+  if (failures.length) process.exit(1);
+}
+
+run().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

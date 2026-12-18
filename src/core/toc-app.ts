@@ -368,7 +368,7 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
       panelInstance = null;
     }
 
-    function renderPanelCard(panelOpts?: { focusOnOpen?: boolean }) {
+    function renderPanelCard(panelOpts?: { focusOnOpen?: boolean; focusSearchOnOpen?: boolean }) {
       if (destroyed || panelInstance) return panelInstance;
       if (!dockInstance) return panelInstance;
       panelInstance = renderFloatingPanel({
@@ -384,6 +384,7 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
         activeIndex: activeIndex,
         onNavigate: function(_item, index) { syncActiveIndex(index); },
         focusOnOpen: !!(panelOpts && panelOpts.focusOnOpen),
+        focusSearchOnOpen: !!(panelOpts && panelOpts.focusSearchOnOpen),
       });
       return panelInstance;
     }
@@ -391,6 +392,7 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
     async function onDockModeChange(next: string, prev: string, info?: { keyboard?: boolean }) {
       try {
         if (next === 'collapsed') {
+          pendingFocusPanel = false;
           removePanelCard();
           return;
         }
@@ -398,9 +400,12 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
         // When expanded via keyboard, move focus into the panel (a11y). The dock
         // only sets info.keyboard=true for keyboard-driven expansion, never hover.
         var focusOnOpen = !!(info && info.keyboard);
+        // Opened by the keyboard shortcut: land in the filter box.
+        var focusSearchOnOpen = pendingFocusPanel;
+        pendingFocusPanel = false;
         await rebuild();
         if (!dockInstance || dockInstance.getMode() === 'collapsed') return;
-        if (!panelInstance) renderPanelCard({ focusOnOpen: focusOnOpen });
+        if (!panelInstance) renderPanelCard({ focusOnOpen: focusOnOpen, focusSearchOnOpen: focusSearchOnOpen });
       } catch (e) {
         if (!isContextInvalidatedError(e)) {
           debug('[toc] dock mode update failed:', e);
@@ -417,8 +422,17 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
       }
     }
 
-    async function expand(opts?: { autoCollapse?: boolean }) {
+    // Set by expand({ focus }) for the next panel the dock opens (see
+    // onDockModeChange); cleared when the dock collapses.
+    var pendingFocusPanel = false;
+
+    async function expand(opts?: { autoCollapse?: boolean; focus?: boolean }) {
       try {
+        if (opts && opts.focus) {
+          // Already open: focus now. Otherwise the panel that is about to render takes it.
+          if (panelInstance) panelInstance.focusSearch();
+          else pendingFocusPanel = true;
+        }
         if (dockInstance) dockInstance.peek(opts || {});
       } catch (e) {
         if (!isContextInvalidatedError(e)) {

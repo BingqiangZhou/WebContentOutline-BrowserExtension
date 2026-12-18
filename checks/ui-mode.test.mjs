@@ -87,8 +87,10 @@ test('using the element picker tells the host page nothing', async () => {
   app.destroy();
 });
 
-test('message protocol keeps no unused response type and labels OPEN_PANEL as reserved', () => {
+test('message protocol keeps no unused response type and background wires OPEN_PANEL', () => {
   const messages = read('src/shared/messages.ts');
+  const background = read('entrypoints/background.ts');
   assert.doesNotMatch(messages, /TocResponse/);
-  assert.match(messages, /Reserved trigger[\s\S]*?OPEN_PANEL/);
+  assert.match(messages, /OPEN_PANEL:\s*'toc:openPanel'/);
+  assert.match(background, /TOC_MESSAGE\.OPEN_PANEL/);
 });

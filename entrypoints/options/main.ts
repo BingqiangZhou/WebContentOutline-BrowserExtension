@@ -10,6 +10,7 @@
 
 import './style.css';
 import { TOC_MESSAGE, type TocRequest } from '../../src/shared/messages.js';
+import { CHATBOT_ADAPTERS } from '../../src/utils/chatbot-adapters.js';
 
 interface StoredConfig {
   urlPattern?: string;
@@ -36,6 +37,9 @@ function applyLocalizedText(id: string, key: string) {
 const dismissTimers = new WeakMap<Element, number>();
 
 applyLocalizedText('app-title', 'optionsTitle');
+applyLocalizedText('howto-heading', 'optionsHowToHeading');
+applyLocalizedText('quick-heading', 'optionsQuickHeading');
+applyLocalizedText('quick-description', 'optionsQuickDescription');
 applyLocalizedText('sites-heading', 'optionsSitesHeading');
 applyLocalizedText('sites-description', 'optionsSitesDescription');
 applyLocalizedText('sites-empty', 'optionsNoSites');
@@ -173,7 +177,7 @@ function renderSites(): Promise<void> {
   );
 }
 
-async function persistSiteEnabled(origin: string, enabled: boolean): Promise<void> {
+async function persistSiteEnabled(origin: string, enabled: boolean, errorListId = 'sites-list'): Promise<void> {
   // Persist through the background worker so icon updates and same-origin
   // tab broadcasts happen exactly as they do for the toolbar-icon toggle.
   let persisted = false;
@@ -192,9 +196,94 @@ async function persistSiteEnabled(origin: string, enabled: boolean): Promise<voi
   if (persisted) return;   // the write itself re-renders the list (storage.onChanged)
   // Look the section up NOW: the list may have been re-rendered by a storage
   // change while the message was in flight.
-  showMessage(elementById('sites-list')?.closest('section') ?? null, msg('optionsSaveFailed'));
+  showMessage(elementById(errorListId)?.closest('section') ?? null, msg('optionsSaveFailed'));
   // No storage event follows a refused write; put the toggle back by hand.
-  await renderSites();
+  await Promise.all([renderSites(), renderQuickList()]);
+}
+
+// --- Getting started ---
+
+function renderHowTo(): void {
+  const listEl = elementById<HTMLOListElement>('howto-steps');
+  if (!listEl) return;
+  for (const key of ['optionsHowToStep1', 'optionsHowToStep2', 'optionsHowToStep3']) {
+    const li = document.createElement('li');
+    li.textContent = msg(key);
+    listEl.appendChild(li);
+  }
+}
+
+// --- One-click AI chat sites ---
+// The opt-in model shows a new user nothing until they find the toolbar icon.
+// Long AI conversations are where an outline helps most, so the known chat
+// sites can be switched on from here with one click each.
+
+const quickListState: ListRenderState = { generation: 0, focusKey: null };
+
+function renderQuickList(): Promise<void> {
+  const listEl = elementById<HTMLUListElement>('quick-list');
+  if (!listEl) return Promise.resolve();
+
+  return renderList(
+    quickListState,
+    listEl,
+    () => readStorage<Record<string, boolean>>('tocSiteEnabledMap', {}),
+    (map) => {
+      for (const adapter of CHATBOT_ADAPTERS) {
+        const origins = adapter.origins || [];
+        if (!origins.length) continue;
+        const pending = origins.filter((origin) => (map || {})[origin] !== true);
+
+        const li = document.createElement('li');
+        const label = document.createElement('span');
+        label.className = 'quick-name';
+        label.textContent = adapter.name;
+        li.appendChild(label);
+
+        if (pending.length === 0) {
+          const done = document.createElement('span');
+          done.className = 'state-label';
+          done.textContent = msg('optionsEnabled');
+          li.appendChild(done);
+        } else {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'enable';
+          button.textContent = msg('optionsQuickEnable');
+          button.setAttribute('aria-label', msg('optionsQuickEnable') + ' ' + adapter.name);
+          button.dataset.focusKey = adapter.id;
+          button.addEventListener('click', () => {
+            void enableOrigins(pending);
+          });
+          li.appendChild(button);
+        }
+        listEl.appendChild(li);
+      }
+    }
+  );
+}
+
+async function enableOrigins(origins: string[]): Promise<void> {
+  // One at a time: each write goes through the background's serialized queue,
+  // and a refusal stops the rest instead of reporting a half-applied batch.
+  for (const origin of origins) {
+    let persisted = false;
+    try {
+      const res = (await chrome.runtime.sendMessage({
+        type: TOC_MESSAGE.PERSIST_ACTIVE_STATE,
+        enabled: true,
+        origin
+      } satisfies TocRequest)) as BackgroundResult;
+      persisted = !!res && !!res.ok;
+    } catch {
+      persisted = false;
+    }
+    if (!persisted) {
+      showMessage(elementById('quick-list')?.closest('section') ?? null, msg('optionsSaveFailed'));
+      await Promise.all([renderSites(), renderQuickList()]);
+      return;
+    }
+  }
 }
 
 // --- Selector configurations ---
@@ -268,8 +357,9 @@ async function deleteSiteConfig(urlPattern: string): Promise<void> {
 // while this page is open.
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== 'local') return;
-  if (changes.tocSiteEnabledMap) void renderSites();
+  if (changes.tocSiteEnabledMap) { void renderSites(); void renderQuickList(); }
   if (changes.tocConfigs) void renderConfigs();
 });
 
-void Promise.all([renderSites(), renderConfigs()]);
+renderHowTo();
+void Promise.all([renderSites(), renderConfigs(), renderQuickList()]);

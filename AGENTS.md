@@ -16,7 +16,7 @@ Web TOC Assistant (网页目录助手) is a Manifest V3 browser extension that a
 
 **Do not develop directly on `main`.** Use the `dev` branch for ongoing development, or create feature branches (e.g. `feature/foo`) from `dev` for isolated work. The `main` branch is reserved for releases only.
 
-**Build & packaging**: Run `npm run build` to typecheck, run Vitest, and build with WXT. For release packaging, use `npm run release:build` which also zips the extension into `.output/` (filename includes branch suffix for non-main branches). Load `.output/chrome-mv3` in Developer Mode; the project root contains source files and is not a runnable unpacked extension directory.
+**Build & packaging**: Run `npm run build` to typecheck, run Vitest, and build Chrome MV3 with WXT (`.output/chrome-mv3`). Run `npm run build:firefox` for Firefox MV3 (`.output/firefox-mv3`, stripping Chromium-only manifest keys automatically). For release packaging, use `npm run release:build` (Chrome) or `npm run zip:firefox` (Firefox) which zips the extension into `.output/` (filename includes browser and branch suffixes when applicable). Load `.output/chrome-mv3` in Developer Mode; the project root contains source files and is not a runnable unpacked extension directory.
 
 ### Loading the extension
 1. Open Edge/Chrome: `edge://extensions/` or `chrome://extensions/`
@@ -32,7 +32,7 @@ Web TOC Assistant (网页目录助手) is a Manifest V3 browser extension that a
 - Changes to `entrypoints/background.ts`: rebuild and reload the extension
 
 ### Testing
-Automated checks use Vitest: run `npm run test`. Suites live in `checks/**/*.test.mjs` (see `vitest.config.ts`) as plain `.mjs` files — static source assertions plus `node:vm` sandbox evaluation of production modules; shared helpers in `checks/test-helpers.mjs`. Prefer executing the real module in a sandbox over asserting on source text when both are possible. CI (`.github/workflows/ci.yml`) runs `npm run build` — typecheck, tests, WXT build — on every push to `dev`/`main` and on pull requests. Manual browser smoke testing is still required for extension behavior.
+Automated checks use Vitest: run `npm run test`. Suites live in `checks/**/*.test.mjs` (see `vitest.config.ts`) as plain `.mjs` files — static source assertions plus `node:vm` sandbox evaluation of production modules; shared helpers in `checks/test-helpers.mjs`. Prefer executing the real module in a sandbox over asserting on source text when both are possible. Real-browser regression smoke tests live in `tests/browser-smoke/run.mjs` (`npm run test:browser`, requires a built `.output/chrome-mv3` and Playwright Chromium): they load the real MV3 extension, inspect its closed Shadow DOM over CDP, and verify onboarding, article content-region filtering, 5 AI chatbot DOM snapshots (plus live streaming append), outline search, and teardown. CI (`.github/workflows/ci.yml`) runs `npm run build` and `wxt build -b firefox` on every push to `dev`/`main` and on pull requests.
 
 ## Architecture
 
@@ -49,7 +49,7 @@ entrypoints/toc.content/index.ts
   └── src/content.ts
       ├── utils/toc-utils.ts (barrel re-export)
       └── core/toc-app.ts (orchestrator)
-            ├── utils/toc-builder.ts → dom-utils.ts, content-region.ts, chatbot-detector.ts
+            ├── utils/toc-builder.ts → dom-utils.ts, content-region.ts, chatbot-detector.ts → chatbot-adapters.ts
             ├── ui/shadow-root.ts (single shared closed Shadow DOM root + CSS injection)
             ├── utils/dom-utils.ts → ui/shadow-root.ts (closed-root accessor for cleanupOwnedElements)
             ├── ui/edge-dock.ts, ui/element-picker.ts, ui/floating-panel.ts
@@ -63,10 +63,10 @@ entrypoints/toc.content/index.ts
 Background script and options page:
 ```
 entrypoints/background.ts
-  └── src/shared/primitives.ts, src/shared/messages.ts
+  └── src/shared/primitives.ts, src/shared/messages.ts, src/utils/chatbot-adapters.ts
 
 entrypoints/options/main.ts
-  └── src/shared/messages.ts
+  └── src/shared/messages.ts, src/utils/chatbot-adapters.ts
 ```
 
 ### Window Globals
@@ -83,14 +83,17 @@ Only a few window globals remain for compatibility/debugging:
 **`entrypoints/background.ts`** - Service worker
 - Uses WXT's `browser` wrapper and ESM imports for shared storage, config, and UI state mutation utilities
 - Manages per-site opt-in enable state in `chrome.storage.local` → `tocSiteEnabledMap` (only an explicit `true` entry enables a site; absent means disabled)
-- Updates extension icon (enabled=blue, disabled=gray)
+- Updates extension icon (enabled=blue, disabled=gray) and shows a `+` hint badge on known AI chat sites that are not yet enabled
+- Opens `options.html` on fresh install (`reason === 'install'`) for first-run onboarding
+- Handles keyboard shortcuts (`commands`: `_execute_action` toggles the current site, `toggle-panel` sends `OPEN_PANEL` to expand the outline and focus its filter box on enabled sites)
+- Uses the 2-argument Promise form of `browser.tabs.sendMessage` so both Chrome MV3 and Firefox MV3 work without callback signature errors
 - Injects `content-scripts/toc.js` via `browser.scripting` (only that file: the content script fetches `content-scripts/toc.css` itself — `cssInjectionMode: 'ui'`, web-accessible — into its shadow root)
 - Cross-tab synchronization for same origin
 - Message handling goes through the centralized `TOC_MESSAGE` protocol in `src/shared/messages.ts` (discriminated union with typed payloads — add new message types there, never as raw literals)
 - Binds every state-changing message to its sender: a content script may only change the state and the config of its own site; one of the extension's own pages (the options page) may name any. The distinction is `isFromExtensionPage()` — decided by the sender document's URL, never by `sender.tab`, which an options page opened in a tab has too
 
 **`entrypoints/options/`** - Options page (extension page)
-- Lists the per-site opt-in state from `tocSiteEnabledMap` and the selector configs from `tocConfigs`; site-level actions stay available via the toolbar icon on the page itself
+- Shows a 3-step getting-started guide, one-click enable buttons for known AI chat sites (`CHATBOT_ADAPTERS` entries with `origins`), the per-site opt-in state from `tocSiteEnabledMap`, and the selector configs from `tocConfigs`; site-level actions stay available via the toolbar icon on the page itself
 - Follows storage while open (`storage.onChanged` re-renders a list, returning keyboard focus to the same row) — the toolbar icon and the in-page config dialog change it behind the page's back. Each list renders under a generation: a render that is still awaiting storage gives way when a newer one starts, so overlapping renders (a storage event plus the page's own refresh) cannot duplicate rows
 - Writes only through the background (`PERSIST_ACTIVE_STATE`, `MUTATE_CONFIG` `clear-site`), so its changes are serialized with the in-page dialog's. A refused write is reported and the list is put back to the stored state
 
@@ -227,7 +230,7 @@ Split into three focused modules:
 Edit `utils/toc-builder.ts` - handles selector execution, filtering, and item mapping
 
 ### Modifying UI components
-- Floating panel: `ui/floating-panel.ts` (title-free TOC card rendering, inline helpers)
+- Floating panel: `ui/floating-panel.ts` (title-free TOC card rendering, live outline search/filter when 8+ items, inline helpers)
 - Edge dock: `ui/edge-dock.ts` (edge toolbar, live outline preview, hover preview, pinned state, vertical dragging)
 - Active item tracker: `core/active-item-tracker.ts` (shared reading-position observer for collapsed and expanded states)
 - Element picker: `ui/element-picker.ts` (hover highlighting, click selection)
@@ -245,6 +248,10 @@ Run `npm run build` to:
 3. Build the WXT chrome-mv3 extension
 
 For release packaging, run `npm run release:build` which also zips the extension into `.output/`.
+
+## Branding & Store Assets
+
+Brand icon/promo generators (`branding/scripts/`) and store visual assets (`branding/assets/`) are separated from runtime source and technical documentation. Run `npm run assets:brand` to regenerate icons (synced to `icons/` and `public/icons/`) and store visuals.
 
 ## Working Documents
 

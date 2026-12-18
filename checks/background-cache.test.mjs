@@ -11,7 +11,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { test } from 'vitest';
-import { stripTsSyntax, stripImportsAndExports, loadTocMessage } from './test-helpers.mjs';
+import { stripTsSyntax, stripImportsAndExports, loadTocMessage, loadChatbotAdapters } from './test-helpers.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -42,6 +42,9 @@ function loadBackground(initialMap, overrides, stored) {
   let nextTimerId = 1;
   const storageChangedListeners = [];
   let actionClickListener = null;
+  let commandListener = null;
+  let installedListener = null;
+  const createdTabs = [];
   let tabsUpdatedListener = null;
   let messageListener = null;
   let tabsList = [];
@@ -104,26 +107,32 @@ function loadBackground(initialMap, overrides, stored) {
         const t = tabsList.filter(function (x) { return x.id === tabId; })[0];
         return Object.assign({}, t || { id: tabId, url: 'https://a.example/x' });
       },
-      sendMessage: function (tabId, msg, cb) {
+      sendMessage: async function (tabId, msg) {
+        if (arguments.length > 2) {
+          throw new TypeError('tabs.sendMessage must use the 2-arg Promise form (Firefox compatibility)');
+        }
         sentMessages.push({ tabId: tabId, type: msg && msg.type, enabled: msg && msg.enabled });
-        try {
-          if (cb) cb(overrides.pingOk === false ? undefined : { ok: true });
-        } catch (_) {}
+        if (overrides.pingOk === false && msg && msg.type === 'toc:ping') {
+          throw new Error('Could not establish connection. Receiving end does not exist.');
+        }
+        return { ok: true };
       },
       onActivated: { addListener: function () {} },
       onUpdated: { addListener: function (fn) { tabsUpdatedListener = fn; } },
       onCreated: { addListener: function () {} },
-      onRemoved: { addListener: function () {} }
+      onRemoved: { addListener: function () {} },
+      create: async function (props) { createdTabs.push(props); }
     },
     runtime: {
       id: 'test-extension',
       lastError: null,
-      onInstalled: { addListener: function () {} },
+      onInstalled: { addListener: function (fn) { installedListener = fn; } },
       onStartup: { addListener: function () {} },
       onMessage: { addListener: function (fn) { messageListener = fn; } },
       // Realistic: an absolute extension URL (background.ts compares sender URLs against it).
       getURL: function (p) { return 'chrome-extension://test-extension/' + String(p); }
     },
+    commands: { onCommand: { addListener: function (fn) { commandListener = fn; } } },
     i18n: { getMessage: function (key) { return key; } },
     scripting: {
       executeScript: async function (opts) { injections.push(opts.target.tabId); }
@@ -132,6 +141,7 @@ function loadBackground(initialMap, overrides, stored) {
 
   const sandbox = {
     console: console,
+    URL: URL,
     browser: browser,
     defineBackground: function (fn) { sandbox.__bgInit = fn; },
     setTimeout: function (fn, delay) {
@@ -157,6 +167,7 @@ function loadBackground(initialMap, overrides, stored) {
     },
     MAP_MAX_KEYS: 400,
     TOC_MESSAGE: loadTocMessage(),
+    findChatbotAdapter: loadChatbotAdapters().findChatbotAdapter,
     __exports: {}
   };
   sandbox.globalThis = sandbox;
@@ -198,6 +209,16 @@ function loadBackground(initialMap, overrides, stored) {
       await this.flush();
       return payload;
     },
+    fireCommand: async function (command) {
+      assert.ok(commandListener, 'commands.onCommand listener should be registered');
+      await commandListener(command);
+      await this.flush();
+    },
+    fireInstalled: async function (details) {
+      assert.ok(installedListener, 'runtime.onInstalled listener should be registered');
+      await installedListener(details);
+    },
+    createdTabs: function () { return createdTabs.slice(); },
     setTabs: function (tabs) { tabsList = tabs; },
     storageReads: function () { return storageReadCount; },
     storedMap: function () { return store.tocSiteEnabledMap; },
@@ -387,4 +408,64 @@ test('a content script can only mutate the config of its own site; the options p
   const fromOptions = await env.fireMessage(clearB, OPTIONS_SENDERS[0].sender);   // the options page, in its own tab
   assert.equal(fromOptions && fromOptions.ok, true, 'the options page names the site it changes');
   assert.equal(env.storedConfigs().length, 0);
+});
+
+// --- first-run guidance, chat-site hint and shortcuts ------------------------------
+
+test('a fresh install opens the page that explains how to start; an update does not', async () => {
+  const fresh = loadBackground({});
+  await fresh.fireInstalled({ reason: 'install' });
+  assert.deepEqual(fresh.createdTabs().map((t) => t.url), ['chrome-extension://test-extension//options.html']);
+
+  const update = loadBackground({});
+  await update.fireInstalled({ reason: 'update' });
+  assert.equal(update.createdTabs().length, 0);
+});
+
+test('a known AI chat site that is still off gets a "+" hint; an ordinary site does not', async () => {
+  const env = loadBackground({});
+  env.setTabs([
+    { id: 1, url: 'https://chatgpt.com/c/abc' },
+    { id: 2, url: 'https://example.com/post' },
+    { id: 3, url: 'https://github.com/org/repo' }
+  ]);
+  await env.fireTabCompleted({ id: 1, url: 'https://chatgpt.com/c/abc' });
+  await env.fireTabCompleted({ id: 2, url: 'https://example.com/post' });
+  await env.fireTabCompleted({ id: 3, url: 'https://github.com/org/repo' });
+
+  const texts = (tabId) => env.badgeTexts().filter((b) => b.tabId === tabId).map((b) => b.text);
+  assert.deepEqual(texts(1), ['+']);
+  assert.ok(!texts(2).includes('+'), 'no hint on an ordinary site');
+  assert.ok(!texts(3).includes('+'), 'no hint on a site that is not chat-only');
+});
+
+test('enabling the chat site takes the hint away, disabling brings it back', async () => {
+  const env = loadBackground({});
+  const tab = { id: 1, url: 'https://chatgpt.com/c/abc' };
+  env.setTabs([tab]);
+  await env.fireTabCompleted(tab);
+  assert.equal(env.badgeTexts().filter((b) => b.tabId === 1).pop().text, '+');
+
+  await env.clickToolbarIcon(tab);              // enable
+  assert.equal(env.badgeTexts().filter((b) => b.tabId === 1).pop().text, '', 'hint gone once enabled');
+
+  await env.clickToolbarIcon(tab);              // disable
+  assert.equal(env.badgeTexts().filter((b) => b.tabId === 1).pop().text, '+', 'hint returns');
+});
+
+test('the open-outline shortcut reaches enabled sites only', async () => {
+  const on = loadBackground({ 'https://a.example': true });
+  on.setTabs([{ id: 1, url: 'https://a.example/x', active: true }]);
+  await on.fireCommand('toggle-panel');
+  assert.ok(on.sentMessages().some((m) => m.tabId === 1 && m.type === 'toc:openPanel'));
+
+  const off = loadBackground({ 'https://a.example': false });
+  off.setTabs([{ id: 1, url: 'https://a.example/x', active: true }]);
+  await off.fireCommand('toggle-panel');
+  assert.ok(!off.sentMessages().some((m) => m.type === 'toc:openPanel'), 'a disabled site is never forced on');
+
+  const other = loadBackground({ 'https://a.example': true });
+  other.setTabs([{ id: 1, url: 'https://a.example/x', active: true }]);
+  await other.fireCommand('some-other-command');
+  assert.equal(other.sentMessages().length, 0);
 });

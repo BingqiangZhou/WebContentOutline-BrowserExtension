@@ -2,6 +2,8 @@
 'use strict';
 
 import { dedupeMirrorItems, debug } from './core-utils.js';
+import { DEEPSEEK_SELECTORS, findChatbotAdapter } from './chatbot-adapters.js';
+import type { SelectorResult } from './chatbot-adapters.js';
 
 /**
  * Automatic chatbot page detection and conversation-aware TOC building.
@@ -13,7 +15,8 @@ import { dedupeMirrorItems, debug } from './core-utils.js';
  *   Layer 3: Structural heuristics (input + send + chat container + message blocks)
  *
  * Selector discovery dynamically extracts user/assistant selectors from detected elements.
- * A hint table provides fallback for known sites when auto-detection fails.
+ * The per-site adapters in chatbot-adapters.ts (declarative data) are the
+ * fallback for known sites when auto-detection fails.
  *
  * URL-aware cache: reuses detection result across DOM rebuilds on the same URL,
  * auto-invalidates on SPA navigation; negative verdicts also expire on a timer.
@@ -27,27 +30,6 @@ interface DetectionResult {
   container: HTMLElement | null;
   source: string;
   signalSelector?: string;
-}
-
-interface SelectorResult {
-  userSelector: string;
-  assistantSelector: string;
-  sentinelSelector: string;
-  source?: string;
-  _needsUserSelectorHint?: boolean;
-}
-
-/**
- * Adapter interface for per-site detection logic.
- * When a hint entry provides a detect() function, it runs custom
- * detection logic instead of simple selector matching.
- */
-interface ChatbotAdapter {
-  match: (hostname: string) => boolean;
-  detect?: () => SelectorResult | null;
-  userSelector: string;
-  assistantSelector: string;
-  sentinelSelector: string;
 }
 
 interface ChatbotProfile {
@@ -75,17 +57,6 @@ interface TocItem {
 
 /** Maximum number of conversation turns to process */
 var MAX_TURNS = 50;
-
-/**
- * DeepSeek stable semantic selectors. Shared by the hint table and the
- * discovery strategy so the class names live in one place (DeepSeek detection
- * logic otherwise gets duplicated across functions).
- */
-var DEEPSEEK_SELECTORS = {
-  userSelector: '.ds-message',
-  assistantSelector: '.ds-markdown.ds-assistant-message-main-content, .ds-markdown',
-  sentinelSelector: '.ds-message, .ds-markdown, .ds-think-content',
-};
 
 /** Maximum text length for user prompt items */
 var PROMPT_MAX_LEN = 120;
@@ -167,167 +138,6 @@ export function invalidateChatbotCache() {
   // even if the previous verdict on this URL was negative.
   _negativeCheckedAt = 0;
 }
-
-// ---------------------------------------------------------------------------
-// Hint table (fallback for known sites)
-// ---------------------------------------------------------------------------
-
-/**
- * Fallback hint table for sites where auto-detection may fail.
- * Auto-detection runs first; these are only used as a last resort.
- *
- * Each hint provides multiple candidate selectors (comma-separated) so that
- * if one breaks after a site update, others still work.
- */
-var CHATBOT_HINTS: ChatbotAdapter[] = [
-  {
-    match: function(hostname: string) {
-      return hostname === 'chatgpt.com' || hostname.endsWith('.chatgpt.com')
-        || hostname === 'chat.openai.com' || hostname.endsWith('.chat.openai.com');
-    },
-    userSelector: '[data-message-author-role="user"]',
-    assistantSelector: '[data-message-author-role="assistant"], .agent-turn',
-    sentinelSelector: '[data-message-author-role], [data-testid^="conversation-turn-"], [data-message-id]',
-  },
-  {
-    // DeepSeek: .ds-message wraps both user and AI; user = no .ds-markdown child.
-    // Hint entries are last-resort only.
-    match: function(hostname: string) {
-      return hostname === 'chat.deepseek.com' || hostname.endsWith('.chat.deepseek.com');
-    },
-    userSelector: DEEPSEEK_SELECTORS.userSelector,
-    assistantSelector: DEEPSEEK_SELECTORS.assistantSelector,
-    sentinelSelector: DEEPSEEK_SELECTORS.sentinelSelector,
-  },
-  {
-    // Claude: uses data-testid="user-message" (not "human-message") as of 2026
-    match: function(hostname: string) {
-      return hostname === 'claude.ai' || hostname.endsWith('.claude.ai');
-    },
-    userSelector: '[data-testid="user-message"], [data-testid="human-message"]',
-    assistantSelector: '[data-testid="assistant-message"], .row-start-2, .font-claude-response',
-    sentinelSelector: '[data-testid="user-message"], [data-testid="human-message"], [data-testid="assistant-message"], .row-start-2',
-  },
-  {
-    match: function(hostname: string) {
-      return hostname === 'gemini.google.com' || hostname.endsWith('.gemini.google.com');
-    },
-    // Custom detect for Gemini: handles both legacy (ms-chat-turn) and modern
-    // (<user-query>/<model-response> custom elements) DOM structures.
-    detect: function(): SelectorResult | null {
-      // Modern Gemini: custom web components
-      try {
-        var userQueries = document.querySelectorAll('user-query');
-        var modelResponses = document.querySelectorAll('model-response');
-        if (userQueries.length >= 1 && modelResponses.length >= 1) {
-          return {
-            userSelector: 'user-query, user-query .query-text',
-            assistantSelector: 'model-response, model-response message-content, structured-content-container.model-response-text, model-response .model-response-text',
-            sentinelSelector: 'user-query, model-response, conversation-turn',
-            source: 'gemini-custom-elements',
-          };
-        }
-      } catch (_) {}
-
-      // Legacy Gemini: ms-chat-turn + data-turn-role
-      try {
-        var msTurns = document.querySelectorAll('ms-chat-turn');
-        if (msTurns.length >= 1) {
-          return {
-            userSelector: '.chat-turn-container.user, .user-query-bubble-with-background, .query-content, [data-turn-role="user"]',
-            assistantSelector: '.chat-turn-container.model, .response-container, [data-turn-role="model"]',
-            sentinelSelector: 'ms-chat-turn, .chat-turn-container, [data-turn-role]',
-            source: 'gemini-legacy',
-          };
-        }
-      } catch (_) {}
-
-      return null;
-    },
-    userSelector: '.query-content, [data-turn-role="user"], .user-query-bubble-with-background, user-query .query-text',
-    assistantSelector: '.response-container, [data-turn-role="model"], .chat-turn-container.model, model-response message-content, structured-content-container.model-response-text',
-    sentinelSelector: '.query-content, .response-container, [data-turn-role], ms-chat-turn, .chat-turn-container, user-query, model-response',
-  },
-  {
-    match: function(hostname: string) {
-      return hostname === 'kimi.moonshot.cn' || hostname.endsWith('.kimi.moonshot.cn')
-        || hostname === 'kimi.ai' || hostname.endsWith('.kimi.ai');
-    },
-    userSelector: '.message-user, [class*="user-message"]',
-    assistantSelector: '.message-assistant, [class*="assistant-message"]',
-    sentinelSelector: '.message-user, .message-assistant',
-  },
-  // --- New platforms (Phase 1A) ---
-  {
-    // Perplexity
-    match: function(hostname: string) {
-      return hostname === 'perplexity.ai' || hostname.endsWith('.perplexity.ai');
-    },
-    userSelector: '[class*="user-query"], [class*="UserQuery"], div.query-user',
-    assistantSelector: '[class*="prose"], [class*="Perplexity"]',
-    sentinelSelector: '[class*="user-query"], [class*="prose"]',
-  },
-  {
-    // Grok (grok.com / x.ai)
-    match: function(hostname: string) {
-      return hostname === 'grok.com' || hostname.endsWith('.grok.com')
-        || hostname === 'x.ai' || hostname.endsWith('.x.ai');
-    },
-    userSelector: '[class*="user-message"], [data-testid*="user"]',
-    assistantSelector: '[class*="assistant"], [class*="bot-message"], [data-testid*="assistant"]',
-    sentinelSelector: '[class*="user-message"], [class*="assistant"], [class*="bot-message"]',
-  },
-  {
-    // Mistral (chat.mistral.ai)
-    match: function(hostname: string) {
-      return hostname === 'chat.mistral.ai' || hostname.endsWith('.chat.mistral.ai');
-    },
-    userSelector: '[class*="user-message"], [class*="human-message"]',
-    assistantSelector: '[class*="assistant-message"], [class*="bot-message"]',
-    sentinelSelector: '[class*="user-message"], [class*="assistant-message"]',
-  },
-  {
-    // NotebookLM (notebooklm.google.com)
-    match: function(hostname: string) {
-      return hostname === 'notebooklm.google.com' || hostname.endsWith('.notebooklm.google.com');
-    },
-    userSelector: '.from-user-message-inner-content, [class*="user-query"]',
-    assistantSelector: '.to-user-message-inner-content, [class*="response-container"]',
-    sentinelSelector: '.from-user-message-inner-content, .to-user-message-inner-content',
-  },
-  {
-    // Qwen / Tongyi (tongyi.aliyun.com, qianwen.aliyun.com)
-    match: function(hostname: string) {
-      return hostname === 'tongyi.aliyun.com' || hostname.endsWith('.tongyi.aliyun.com')
-        || hostname === 'qianwen.aliyun.com' || hostname.endsWith('.qianwen.aliyun.com');
-    },
-    userSelector: '[class*="user-msg"], [class*="user-message"]',
-    assistantSelector: '[class*="bot-msg"], [class*="assistant-message"], [class*="ai-msg"]',
-    sentinelSelector: '[class*="user-msg"], [class*="bot-msg"], [class*="ai-msg"]',
-  },
-  {
-    // GitHub Copilot Chat (github.com with /copilot path)
-    match: function(hostname: string) {
-      return hostname === 'github.com' || hostname.endsWith('.github.com');
-    },
-    userSelector: '[class*="copilot-user"], [class*="CopilotUserMessage"]',
-    assistantSelector: '[class*="copilot-assistant"], [class*="CopilotAssistantMessage"], [class*="SuggestedAction"]',
-    sentinelSelector: '[class*="copilot-user"], [class*="copilot-assistant"], [class*="Copilot"]',
-  },
-  {
-    // Agnes AI (app.agnes-ai.com): a Next.js + Ant Design chat app that renders
-    // turns as Tailwind utility-class divs — no headings, no role=log/feed, no
-    // data-message attributes — so the ARIA/data/structure cascade and selector
-    // discovery all miss it. User turns are right-aligned (justify-end); assistant
-    // turns are not. The outline is the list of user prompts.
-    match: function(hostname: string) {
-      return hostname === 'app.agnes-ai.com' || hostname.endsWith('.agnes-ai.com');
-    },
-    userSelector: '.animate-message-in.group.justify-end',
-    assistantSelector: '.animate-message-in.group:not(.justify-end)',
-    sentinelSelector: '.animate-message-in.group',
-  },
-];
 
 // ---------------------------------------------------------------------------
 // Generic heading container selector (no per-site customization needed)
@@ -1059,71 +869,56 @@ function discoverSelectors(): SelectorResult | null {
 }
 
 // ---------------------------------------------------------------------------
-// Hint table fallback
+// Per-site adapter fallback (data lives in chatbot-adapters.ts)
 // ---------------------------------------------------------------------------
 
 /**
- * Try to match current hostname against the hint table and validate selectors.
- * Only used when auto-detection fails or returns incomplete selectors.
+ * Match the current hostname against the adapter table and validate the
+ * selectors on the live page. Only used when auto-detection fails or returns
+ * incomplete selectors.
  */
 function tryHintFallback(needsUserSelectorOnly: boolean): SelectorResult | null {
   var hostname = '';
   try { hostname = location.hostname; } catch (_) { return null; }
 
-  for (var i = 0; i < CHATBOT_HINTS.length; i++) {
-    var hint = CHATBOT_HINTS[i];
-    try {
-      if (hint.match(hostname)) {
-        // Try custom detect() function first if available (per-site adapter pattern)
-        if (typeof hint.detect === 'function') {
-          var adapterResult = hint.detect();
-          if (adapterResult) {
-            return {
-              userSelector: adapterResult.userSelector,
-              assistantSelector: adapterResult.assistantSelector,
-              sentinelSelector: adapterResult.sentinelSelector,
-              source: adapterResult.source || 'hint-adapter',
-            };
-          }
-        }
+  try {
+    var hint = findChatbotAdapter(hostname);
+    if (!hint) return null;
 
-        // If we only need a user selector (DeepSeek case), validate differently
-        if (needsUserSelectorOnly) {
-          var testEl = document.querySelector(hint.userSelector);
-          if (testEl) {
-            return {
-              userSelector: hint.userSelector,
-              assistantSelector: hint.assistantSelector,
-              sentinelSelector: hint.sentinelSelector,
-              source: 'hint',
-            };
-          }
-        } else {
-          // Full validation: check that at least one user message exists
-          var testEl2 = document.querySelector(hint.userSelector);
-          if (testEl2) {
-          // Diagnostic: verify sentinel selector also produces results
-          try {
-            var sentinelCount = document.querySelectorAll(hint.sentinelSelector).length;
-            if (sentinelCount === 0) {
-              // Surface as a real warning (not gated debug): a hostname match
-              // with a dead sentinel means the site's DOM changed and the TOC
-              // may be silently broken — exactly the signal needed when a user
-              // reports a site regression.
-              console.warn('[toc] chatbot hint matched but sentinel found 0 elements — selectors may be stale:', hint.sentinelSelector);
-            }
-          } catch (_) {}
-            return {
-              userSelector: hint.userSelector,
-              assistantSelector: hint.assistantSelector,
-              sentinelSelector: hint.sentinelSelector,
-              source: 'hint',
-            };
-          }
-        }
+    // Custom detect() first, when the adapter has one (several DOM generations)
+    if (typeof hint.detect === 'function') {
+      var adapterResult = hint.detect();
+      if (adapterResult) {
+        return {
+          userSelector: adapterResult.userSelector,
+          assistantSelector: adapterResult.assistantSelector,
+          sentinelSelector: adapterResult.sentinelSelector,
+          source: adapterResult.source || 'hint-adapter',
+        };
       }
-    } catch (_) {}
-  }
+    }
+
+    // Validate: at least one user message must exist on the page
+    if (!document.querySelector(hint.userSelector)) return null;
+
+    // Diagnostic (full validation only): the sentinel must also match
+    if (!needsUserSelectorOnly) {
+      try {
+        if (document.querySelectorAll(hint.sentinelSelector).length === 0) {
+          // A real warning, not gated debug: a hostname match with a dead
+          // sentinel means the site's DOM changed and the TOC may be silently
+          // broken — exactly the signal needed when a user reports a regression.
+          console.warn('[toc] chatbot hint matched but sentinel found 0 elements — selectors may be stale:', hint.sentinelSelector);
+        }
+      } catch (_) {}
+    }
+    return {
+      userSelector: hint.userSelector,
+      assistantSelector: hint.assistantSelector,
+      sentinelSelector: hint.sentinelSelector,
+      source: 'hint',
+    };
+  } catch (_) {}
 
   return null;
 }

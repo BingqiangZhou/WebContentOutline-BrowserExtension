@@ -252,5 +252,53 @@
   "dockDeactivate": {
     "message": "关闭 TOC",
     "description": "快捷设置中停用当前站点目录的操作"
+  },
+  "searchPlaceholder": {
+    "message": "筛选目录…",
+    "description": "目录筛选框的占位文字与无障碍标签"
+  },
+  "searchNoMatch": {
+    "message": "没有匹配的目录项。",
+    "description": "目录筛选无结果时的提示"
+  },
+  "titleSuggest": {
+    "message": "Web TOC：检测到 AI 对话站点，点击开启目录",
+    "description": "已知 AI 对话站点且尚未启用目录时的图标标题"
+  },
+  "optionsHowToHeading": {
+    "message": "快速上手",
+    "description": "选项页快速上手分区的标题"
+  },
+  "optionsHowToStep1": {
+    "message": "打开一个想要生成目录的网页。",
+    "description": "快速上手第 1 步"
+  },
+  "optionsHowToStep2": {
+    "message": "点击浏览器工具栏中的 Web TOC 图标，为该站点开启目录；再次点击即可关闭。",
+    "description": "快速上手第 2 步"
+  },
+  "optionsHowToStep3": {
+    "message": "将鼠标移到页面边缘的目录条上预览目录，或按 Alt+Shift+O 用键盘展开。",
+    "description": "快速上手第 3 步"
+  },
+  "optionsQuickHeading": {
+    "message": "AI 对话站点",
+    "description": "一键开启 AI 对话站点分区的标题"
+  },
+  "optionsQuickDescription": {
+    "message": "长对话很难回顾。一键为你常用的对话站点开启目录。",
+    "description": "AI 对话站点分区标题下方的说明"
+  },
+  "optionsQuickEnable": {
+    "message": "开启",
+    "description": "为单个 AI 对话站点开启目录的按钮"
+  },
+  "commandTogglePanel": {
+    "message": "展开当前页面的目录",
+    "description": "展开目录的键盘快捷键说明"
+  },
+  "commandToggleSite": {
+    "message": "为当前站点开启或关闭目录",
+    "description": "切换当前站点开关的键盘快捷键说明"
   }
 }

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Typical Documentation Article</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; display: flex; flex-direction: column; }
+    nav, footer { padding: 16px; background: #eee; }
+    .layout { display: flex; }
+    aside { width: 220px; padding: 16px; background: #f8f8f8; }
+    main { flex: 1; padding: 24px; max-width: 760px; }
+    section { min-height: 500px; }
+  </style>
+</head>
+<body>
+  <nav>
+    <h2>Site Navigation</h2>
+    <a href="#intro">Home</a>
+    <a href="#arch">Docs</a>
+  </nav>
+  <div class="layout">
+    <aside>
+      <h2>Sidebar Related</h2>
+      <ul>
+        <li><a href="#">Other post 1</a></li>
+        <li><a href="#">Other post 2</a></li>
+      </ul>
+    </aside>
+    <main>
+      <article>
+        <section id="intro">
+          <h1>Web Architecture Guide</h1>
+          <p>This guide explains how modern browser extensions isolate styles, detect primary content regions, and keep DOM updates deterministic across single-page apps.</p>
+          <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation.</p>
+        </section>
+        <section id="arch">
+          <h2>Content Region Detection</h2>
+          <p>Finding the real article container avoids cluttering the outline with navigation bars, sidebars, related links, and footer boilerplate across arbitrary websites.</p>
+          <h2 style="display:none">Hidden Ghost Heading</h2>
+          <h3>Shadow DOM Isolation</h3>
+          <p>Mounting UI inside a closed shadow root ensures host page styles and scripts cannot interfere with the floating outline or read its internal state.</p>
+        </section>
+        <section id="perf">
+          <h2>Performance Budgets</h2>
+          <p>Debounced mutation handling, append-only updates during streaming, and circuit breakers keep CPU overhead low even on rapidly changing pages.</p>
+        </section>
+      </article>
+    </main>
+  </div>
+  <footer>
+    <h2>Footer Directory</h2>
+    <a href="#">Privacy</a>
+    <a href="#">Terms</a>
+  </footer>
+</body>
+</html>

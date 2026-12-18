@@ -33,8 +33,8 @@ export type TocRequest =
   | { type: typeof TOC_MESSAGE.PING }
   // Content → background: ask the SW to refresh this tab's action icon.
   | { type: typeof TOC_MESSAGE.ENSURE_ICON }
-  // Reserved trigger → content: open the TOC panel. No sender in this tree
-  // today; kept as the stable entry point for a future popup or command.
+  // Background → content: open the TOC outline and focus its filter box (the
+  // keyboard shortcut). Only ever sent for a site the user has enabled.
   | { type: typeof TOC_MESSAGE.OPEN_PANEL }
   // Background → content: broadcast the new per-origin enabled state (cross-tab).
   | { type: typeof TOC_MESSAGE.UPDATE_ENABLED; enabled: boolean }

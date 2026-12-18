@@ -23,6 +23,8 @@ import { getTocShadowRootSync } from './shadow-root.js';
     SCROLL_STOP_MS: 500,
     EXPAND_ANIM_MS: 300,
     PENDING_REBUILD_RECHECK_MS: 100,
+    /** The filter box shows once the outline is long enough to need it. */
+    SEARCH_MIN_ITEMS: 8,
   };
 
 interface TocItem {
@@ -56,6 +58,8 @@ interface FloatingPanelOpts {
   onNavigate?: (item: TocItem, index: number) => void;
   embedded?: boolean;
   focusOnOpen?: boolean;
+  /** Open with the keyboard in the filter box (falls back to the active item). */
+  focusSearchOnOpen?: boolean;
   navLock?: { lock: (durationMs?: number) => void; unlock: () => void; isLocked: () => boolean };
   [key: string]: any;
 }
@@ -78,6 +82,7 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     // steal focus from the page).
     var focusOnOpen = !!opts.focusOnOpen && !embedded;
     var navLock = opts.navLock;
+    var focusSearchOnOpen = !!opts.focusSearchOnOpen && !embedded;
 
     // Remove any existing panel to prevent duplicates
     if (!embedded) cleanupOwnedElements('.toc-floating[data-toc-owner="' + EXTENSION_OWNER + '"]');
@@ -155,6 +160,14 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     onPanelKeydown = function(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         e.preventDefault();
+        // In the filter box, Escape first clears the query; only an empty box
+        // lets it close the panel.
+        if (e.target === searchInput && searchInput.value) {
+          e.stopPropagation();
+          searchInput.value = '';
+          applyFilter();
+          return;
+        }
         onCollapse && onCollapse();
       }
     };
@@ -168,6 +181,63 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     list.setAttribute('role', 'listbox');
     list.setAttribute('aria-orientation', 'vertical');
     list.setAttribute('aria-label', msg('tocTitle'));
+
+    // --- Filter box ---
+    // Hides the items whose text does not contain the query. Items keep their
+    // data-index and their place in `items`, so navigation, the active state and
+    // the streaming append path are unaffected — only `hidden` toggles.
+    var searchWrap = document.createElement('div');
+    searchWrap.className = 'toc-search-wrap';
+    var searchInput = document.createElement('input');
+    searchInput.type = 'text';
+    searchInput.value = '';
+    searchInput.className = 'toc-search';
+    searchInput.setAttribute('autocomplete', 'off');
+    searchInput.spellcheck = false;
+    var searchLabel = msg('searchPlaceholder');
+    searchInput.placeholder = searchLabel;
+    searchInput.setAttribute('aria-label', searchLabel);
+    searchWrap.appendChild(searchInput);
+    var noMatch = document.createElement('div');
+    noMatch.className = 'toc-empty';
+    noMatch.setAttribute('role', 'status');
+    noMatch.textContent = msg('searchNoMatch');
+    noMatch.hidden = true;
+
+    function isItemShown(item: TocItem): boolean {
+      var q = String(searchInput.value || '').trim().toLowerCase();
+      return !q || String(item.text || '').toLowerCase().indexOf(q) >= 0;
+    }
+
+    function applyFilter(): void {
+      var q = String(searchInput.value || '').trim();
+      var shown = 0;
+      for (var i = 0; i < items.length; i++) {
+        var node = items[i]._node;
+        var hit = isItemShown(items[i]);
+        if (hit) shown++;
+        if (node) node.hidden = !hit;
+      }
+      // Stay visible while a query is typed even if updates shrink the list.
+      searchWrap.hidden = items.length < CFG.SEARCH_MIN_ITEMS && !q;
+      noMatch.hidden = !(q && items.length > 0 && shown === 0);
+    }
+
+    searchInput.addEventListener('input', applyFilter, { signal: listenersController.signal });
+    // Keystrokes in the box are typing, not page hotkeys: keep them away from
+    // the host page's own shortcut handlers (Escape still reaches the panel's
+    // capture handler above).
+    ['keydown', 'keyup', 'keypress'].forEach(function(type) {
+      searchInput.addEventListener(type, function(e: Event) { e.stopPropagation(); }, { signal: listenersController.signal });
+    });
+
+    // Next visible index from `from` in direction `dir` (-1/+1); -1 when none.
+    function nextVisibleIndex(from: number, dir: number): number {
+      for (var i = from + dir; i >= 0 && i < items.length; i += dir) {
+        if (isItemShown(items[i])) return i;
+      }
+      return -1;
+    }
 
     // --- Incremental update helpers ---
     var currentTocMeta = tocMeta || null;
@@ -205,6 +275,7 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
         empty.textContent = msg('emptyTocMessage');
         list.appendChild(empty);
       }
+      applyFilter();
     };
 
     var renderItemButtonsFrom = function(startIndex: number): void {
@@ -228,6 +299,7 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
         frag.appendChild(btn);
       });
       list.appendChild(frag);
+      applyFilter();
     };
 
     var renderItemButtons = function(): void {
@@ -278,6 +350,16 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       }
     };
 
+    // Focus the filter box when it is shown; otherwise the active item.
+    var focusSearch = function(): void {
+      if (embedded) return;
+      if (!searchWrap.hidden) {
+        try { searchInput.focus({ preventScroll: true }); } catch (_) {}
+        return;
+      }
+      focusActive();
+    };
+
     var handleItemClick = function(item: TocItem, node: HTMLElement, index: number, e: MouseEvent | KeyboardEvent) {
       e.preventDefault();
       // Same duration as the dock preview click (NAV_LOCK_MS) so both entry
@@ -320,11 +402,15 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Home' || key === 'End') {
         if (!items.length) return;
         e.preventDefault();
+        // Steps over the items a filter query hides.
         var nextIndex = currentIndex >= 0 ? currentIndex : 0;
-        if (key === 'ArrowDown') nextIndex = Math.min(items.length - 1, nextIndex + 1);
-        if (key === 'ArrowUp') nextIndex = Math.max(0, nextIndex - 1);
-        if (key === 'Home') nextIndex = 0;
-        if (key === 'End') nextIndex = items.length - 1;
+        var step = -1;
+        if (key === 'ArrowDown') step = nextVisibleIndex(nextIndex, 1);
+        else if (key === 'ArrowUp') step = nextVisibleIndex(nextIndex, -1);
+        else if (key === 'Home') step = isItemShown(items[0]) ? 0 : nextVisibleIndex(0, 1);
+        else step = isItemShown(items[items.length - 1]) ? items.length - 1 : nextVisibleIndex(items.length - 1, -1);
+        if (step < 0) return;
+        nextIndex = step;
         // Update tabIndex only for old and new items (not all items)
         setActiveIndex(nextIndex);
         var nextItem = items[nextIndex];
@@ -344,7 +430,10 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     };
     list.addEventListener('keydown', onListKeydown, { signal: listenersController.signal });
 
+    panel.appendChild(searchWrap);
+    panel.appendChild(noMatch);
     panel.appendChild(list);
+    applyFilter();
     (mountTarget || getTocShadowRootSync() || document.documentElement).appendChild(panel);
 
     // Show panel — optionally skip expand animation
@@ -353,7 +442,8 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       if (cleanedUp) return;
       if (!panel || !panel.isConnected) return;
       panel.style.removeProperty('visibility');
-      if (focusOnOpen) focusActive();
+      if (focusSearchOnOpen) focusSearch();
+      else if (focusOnOpen) focusActive();
       if (skipAnimation) {
         // no animation needed
       } else {
@@ -464,6 +554,7 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       remove() { panel.remove(); },
       setActiveIndex,
       updateItems,
-      focusActive
+      focusActive,
+      focusSearch
     };
   }

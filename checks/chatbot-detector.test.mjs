@@ -180,9 +180,13 @@ function addTextContent(el, text) {
 // extras: extra sandbox globals, e.g. a controllable `Date`.
 function loadModule(locMock, docMock, extras = {}) {
   const file = path.join(repoRoot, 'src/utils/chatbot-detector.ts');
-  const source = stripTsSyntax(fs.readFileSync(file, 'utf8')
+  const strip = (text) => stripTsSyntax(text
     .replace(/^import .+;\r?\n/gm, '')
     .replace(/^export /gm, ''));
+  // The per-site adapter table is its own module; the detector's imports are
+  // stripped, so evaluate the adapters ahead of it in the same sandbox.
+  const source = strip(fs.readFileSync(path.join(repoRoot, 'src/utils/chatbot-adapters.ts'), 'utf8'))
+    + '\n' + strip(fs.readFileSync(file, 'utf8'));
 
   const sandbox = {
     console,

@@ -13,6 +13,7 @@ import {
 } from '../src/shared/primitives.js';
 import { MAP_MAX_KEYS } from '../src/utils/constants.js';
 import { TOC_MESSAGE, type TocRequest } from '../src/shared/messages.js';
+import { findChatbotAdapter } from '../src/utils/chatbot-adapters.js';
 
 // Storage keys needed by background.js
 const BG_STORAGE_KEYS = {
@@ -186,7 +187,7 @@ function getIconPathMap(enabled: boolean): Record<string, string> {
   };
 }
 
-async function setTabIcon(tabId: number, enabled: boolean): Promise<void> {
+async function setTabIcon(tabId: number, enabled: boolean, url?: string): Promise<void> {
   try {
     await browser.action.setIcon({ tabId, path: getIconPathMap(enabled) });
   } catch {
@@ -204,6 +205,37 @@ async function setTabIcon(tabId: number, enabled: boolean): Promise<void> {
       ? (browser.i18n.getMessage('titleEnabled') || 'Web TOC: Enabled (click to disable)')
       : (browser.i18n.getMessage('titleDisabled') || 'Web TOC: Disabled (click to enable)');
     await browser.action.setTitle({ tabId, title });
+  } catch (_) {}
+  // The "enable me" hint follows the state: shown on a known AI chat site that
+  // is still off, cleared once it is on. Without a url (non-http pages, whose
+  // badge belongs to the unsupported-page flash) a disabled icon leaves the
+  // badge alone.
+  if (enabled || url !== undefined) {
+    await setSuggestBadge(tabId, !enabled && shouldSuggestEnable(url || ''));
+  }
+}
+
+// A known AI chat site where the TOC is still off: a "+" on the toolbar icon
+// and a title that says what a click does. Long conversations are where a
+// first-time user gains the most, and the opt-in model otherwise shows nothing.
+function shouldSuggestEnable(url: string): boolean {
+  try {
+    const adapter = findChatbotAdapter(new URL(url).hostname);
+    return !!(adapter && adapter.origins && adapter.origins.length);
+  } catch (_) {
+    return false;
+  }
+}
+
+async function setSuggestBadge(tabId: number, suggest: boolean): Promise<void> {
+  try {
+    if (suggest) {
+      await browser.action.setBadgeBackgroundColor({ tabId, color: '#2f6feb' });
+      await browser.action.setBadgeText({ tabId, text: '+' });
+      await browser.action.setTitle({ tabId, title: browser.i18n.getMessage('titleSuggest') || 'Web TOC: this looks like an AI chat site \u2014 click to enable' });
+    } else {
+      await browser.action.setBadgeText({ tabId, text: '' });
+    }
   } catch (_) {}
 }
 
@@ -230,21 +262,23 @@ async function updateIconForTab(tabId: number, url: string = ''): Promise<void> 
   try {
     const origin = originFromUrl(finalUrl);
     const enabled = await getEnabledByOrigin(origin);
-    await setTabIcon(tabId, enabled);
+    await setTabIcon(tabId, enabled, finalUrl);
   } catch (e) { console.warn('[toc] updateIconForTab failed:', e); }
 }
 
-function pingContentScript(tabId: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    try {
-      browser.tabs.sendMessage(tabId, { type: TOC_MESSAGE.PING } satisfies TocRequest, (res: any) => {
-        if (browser.runtime.lastError) resolve(false);
-        else resolve(!!(res && res.ok));
-      });
-    } catch (_) {
-      resolve(false);
-    }
-  });
+async function sendTabMessage(tabId: number, msg: TocRequest): Promise<any> {
+  try {
+    // 2-arg Promise form works on both Chrome MV3 and Firefox MV3 (Firefox's
+    // native `browser.tabs.sendMessage` rejects a 3rd callback argument).
+    return await browser.tabs.sendMessage(tabId, msg);
+  } catch (_) {
+    return undefined;
+  }
+}
+
+async function pingContentScript(tabId: number): Promise<boolean> {
+  const res = await sendTabMessage(tabId, { type: TOC_MESSAGE.PING } satisfies TocRequest);
+  return !!(res && res.ok);
 }
 
 async function injectIntoTab(tabId: number): Promise<{ ok: boolean; step?: string; error?: any }> {
@@ -313,9 +347,9 @@ async function broadcastEnabledToOrigin(origin: string, enabled: boolean, except
         // enabled from the options page) would silently drop the state update
         // — ensure injection first. Idempotent: ping-then-inject.
         if (enabled && t.url) await ensureContentScript(t.id, t.url);
-        browser.tabs.sendMessage(t.id, { type: TOC_MESSAGE.UPDATE_ENABLED, enabled } satisfies TocRequest, () => { void browser.runtime.lastError; });
+        await sendTabMessage(t.id, { type: TOC_MESSAGE.UPDATE_ENABLED, enabled } satisfies TocRequest);
         // Update icon for each tab
-        await setTabIcon(t.id, enabled);
+        await setTabIcon(t.id, enabled, t.url);
       } catch (_) {}
     }));
   } catch (e) {
@@ -364,10 +398,8 @@ async function handleActionClick(tab: any): Promise<void> {
     // clean up. Host access is required (granted at install), so there is no
     // per-origin permission to revoke.
     await setEnabledByOrigin(origin, false);
-    await setTabIcon(tab.id, false);
-    try {
-      browser.tabs.sendMessage(tab.id, { type: TOC_MESSAGE.UPDATE_ENABLED, enabled: false } satisfies TocRequest, () => { void browser.runtime.lastError; });
-    } catch (_) {}
+    await setTabIcon(tab.id, false, tab.url);
+    await sendTabMessage(tab.id, { type: TOC_MESSAGE.UPDATE_ENABLED, enabled: false } satisfies TocRequest);
     await broadcastEnabledToOrigin(origin, false, tab.id);
     return;
   }
@@ -379,9 +411,7 @@ async function handleActionClick(tab: any): Promise<void> {
   await setTabIcon(tab.id, true);
   // Inject content script if needed, then tell it to start
   await ensureContentScript(tab.id, tab.url);
-  try {
-    browser.tabs.sendMessage(tab.id, { type: TOC_MESSAGE.UPDATE_ENABLED, enabled: true } satisfies TocRequest, () => { void browser.runtime.lastError; });
-  } catch (_) {}
+  await sendTabMessage(tab.id, { type: TOC_MESSAGE.UPDATE_ENABLED, enabled: true } satisfies TocRequest);
   // Broadcast to other tabs of same origin
   await broadcastEnabledToOrigin(origin, true, tab.id);
 }
@@ -405,6 +435,27 @@ function startBackground() {
   backgroundStarted = true;
 
 browser.action.onClicked.addListener(handleActionClick);
+
+// Keyboard shortcuts (manifest `commands`). `_execute_action` — turn the TOC on
+// or off for the site — is delivered as an action click above; this handles
+// the custom `toggle-panel`: open the outline and land in its filter box.
+browser.commands.onCommand.addListener(async (command: string) => {
+  if (command !== 'toggle-panel') return;
+  try {
+    const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
+    if (!tab || !tab.id || !tab.url || !isHttpUrl(tab.url)) return;
+    if (!(await getEnabledByOrigin(originFromUrl(tab.url)))) {
+      // Not enabled here: say so, then put the icon's own badge back.
+      await flashUnsupportedTabBadge(tab.id);
+      const tabId = tab.id;
+      const tabUrl = tab.url;
+      setTimeout(() => { updateIconForTab(tabId, tabUrl).catch(bgWarn); }, 1800);
+      return;
+    }
+    await ensureContentScript(tab.id, tab.url);
+    await sendTabMessage(tab.id, { type: TOC_MESSAGE.OPEN_PANEL } satisfies TocRequest);
+  } catch (e) { bgWarn(e); }
+});
 
 // Keep the enabled-map read cache in sync with writes from ANY context (this
 // SW, the options page, another extension context). onChanged fires after the
@@ -480,9 +531,15 @@ async function setGlobalDefaultIcon() {
   } catch (e) { console.warn('[toc] setGlobalDefaultIcon failed:', e); }
 }
 
-browser.runtime.onInstalled.addListener(async () => {
+browser.runtime.onInstalled.addListener(async (details: { reason?: string }) => {
   await setGlobalDefaultIcon();
   await processAllTabs();
+  // First install: the opt-in model leaves a new user with nothing on screen,
+  // so open the page that says how to start (and offers one-click enabling
+  // for AI chat sites). Not on updates — those users know the extension.
+  if (details && details.reason === 'install') {
+    try { await browser.tabs.create({ url: browser.runtime.getURL('/options.html' as any) }); } catch (e) { bgWarn(e); }
+  }
 });
 
 browser.runtime.onStartup.addListener(async () => {
@@ -589,7 +646,7 @@ browser.runtime.onMessage.addListener((msg: TocRequest, sender: any, sendRespons
           }
           // Update icon for the source tab
           if (tabId) {
-            await setTabIcon(tabId, enabled);
+            await setTabIcon(tabId, enabled, senderUrl());
           }
           // Broadcast to other tabs of same origin
           await broadcastEnabledToOrigin(origin, enabled, tabId);
