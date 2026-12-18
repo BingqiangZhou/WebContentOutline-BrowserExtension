@@ -376,6 +376,68 @@ async function run() {
       await page.keyboard.press('Escape');
       await waitFor(() => page.evaluate(() => document.body.style.cursor !== 'crosshair'), { label: 'element picker canceled on Escape' });
 
+      // Pin button: top-right on right side, keeps panel open when moving away /
+      // clicking host page, shifts to top-left when dock moves to left side, and
+      // unpinning restores hover-collapse.
+      const expanded = await expandDockAndReadItems(page, cdp);
+      const panelBox = await cdp.send('DOM.getBoxModel', { nodeId: expanded.panel.nodeId });
+      const pLeft = panelBox.model.border[0];
+      const pRight = panelBox.model.border[2];
+      const pMidX = (pLeft + pRight) / 2;
+
+      const pinNodeRight = findNodes(expanded.panel, (n) => hasClass(n, 'toc-pin-btn'))[0];
+      assert.ok(pinNodeRight, 'pin button renders in expanded panel');
+      const pinPath = findNodes(pinNodeRight, (n) => n.nodeName.toLowerCase() === 'path')[1];
+      assert.ok(pinPath, 'pin SVG path renders inside button');
+      const pinPathBox = await cdp.send('DOM.getBoxModel', { nodeId: pinPath.nodeId });
+      assert.ok(pinPathBox.model.width > 0 && pinPathBox.model.height > 0, `pin SVG path must have painted geometry (not wiped by all:unset): ${pinPathBox.model.width}x${pinPathBox.model.height}`);
+      const pinPosRight = await nodeCenter(cdp, pinNodeRight.nodeId);
+      assert.ok(pinPosRight.x > pMidX, `right-docked pin button sits on top-right (${pinPosRight.x} > ${pMidX})`);
+
+      // Click pin → move mouse to page center & click → panel stays open!
+      await page.mouse.click(pinPosRight.x, pinPosRight.y);
+      await page.mouse.move(400, 400);
+      await page.mouse.click(400, 400);
+      await page.waitForTimeout(450);
+      const stillPinned = await getExtensionShadowRoot(cdp);
+      assert.ok(
+        stillPinned && stillPinned.shadow && findNodes(stillPinned.shadow, (n) => hasClass(n, 'toc-floating'))[0],
+        'pinned panel stays open after pointer leaves and page is clicked'
+      );
+
+      // Move dock to left while pinned → pin button moves to top-left corner!
+      const freshGear = findNodes(stillPinned.shadow, (n) => hasClass(n, 'toc-edge-dock-settings'))[0];
+      const gearPos2 = await nodeCenter(cdp, freshGear.nodeId);
+      await page.mouse.move(gearPos2.x, gearPos2.y);
+      const moveLeftBtn = await waitFor(async () => {
+        const res = await getExtensionShadowRoot(cdp);
+        const menu = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-edge-dock-menu') && !isHiddenNode(n))[0];
+        if (!menu) return null;
+        return findNodes(menu, (n) => hasClass(n, 'toc-edge-dock-menu-item'))[3] || null; // Move to left
+      }, { label: 'Move to left menu item' });
+      const moveLeftPos = await nodeCenter(cdp, moveLeftBtn.nodeId);
+      await page.mouse.click(moveLeftPos.x, moveLeftPos.y);
+
+      const leftInfo = await waitFor(async () => {
+        const res = await getExtensionShadowRoot(cdp);
+        const panel = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-floating-left'))[0];
+        if (!panel) return null;
+        const pin = findNodes(panel, (n) => hasClass(n, 'toc-pin-btn'))[0];
+        return pin ? { panel, pin } : null;
+      }, { label: 'pinned panel moved to left side' });
+      const leftPanelBox = await cdp.send('DOM.getBoxModel', { nodeId: leftInfo.panel.nodeId });
+      const lpMidX = (leftPanelBox.model.border[0] + leftPanelBox.model.border[2]) / 2;
+      const pinPosLeft = await nodeCenter(cdp, leftInfo.pin.nodeId);
+      assert.ok(pinPosLeft.x < lpMidX, `left-docked pin button sits on top-left (${pinPosLeft.x} < ${lpMidX})`);
+
+      // Click pin again to unpin → move away → panel collapses!
+      await page.mouse.click(pinPosLeft.x, pinPosLeft.y);
+      await page.mouse.move(600, 400);
+      await waitFor(async () => {
+        const res = await getExtensionShadowRoot(cdp);
+        return res && res.shadow && !findNodes(res.shadow, (n) => hasClass(n, 'toc-floating'))[0];
+      }, { label: 'unpinned panel collapses when pointer leaves' });
+
       await page.close();
     });
 
@@ -455,12 +517,18 @@ async function run() {
       const cdp = await context.newCDPSession(page);
       await page.goto(`${baseUrl}/long-outline.html`, { waitUntil: 'load' });
 
-      const { searchWrap, searchInput, items } = await expandDockAndReadItems(page, cdp);
+      const { panel: longPanel, searchWrap, searchInput, items } = await expandDockAndReadItems(page, cdp);
       assert.equal(items.length, 12);
       assert.ok(searchWrap && !isHiddenNode(searchWrap), 'search bar is visible for 12 items');
       assert.ok(searchInput, 'search input exists');
 
       const inputCenter = await nodeCenter(cdp, searchInput.nodeId);
+      const longPin = findNodes(longPanel, (n) => hasClass(n, 'toc-pin-btn'))[0];
+      const longPinCenter = await nodeCenter(cdp, longPin.nodeId);
+      assert.ok(
+        Math.abs(inputCenter.y - longPinCenter.y) <= 2,
+        `pin button vertically centered with search input (${longPinCenter.y} vs ${inputCenter.y})`
+      );
       await page.mouse.click(inputCenter.x, inputCenter.y);
       await page.keyboard.type('auth');
 

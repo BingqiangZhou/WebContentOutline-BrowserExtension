@@ -17,7 +17,7 @@ var CFG = {
 };
 
 function normalizeMode(mode: string): string {
-  return mode === 'peek' ? mode : 'collapsed';
+  return mode === 'peek' || mode === 'pinned' ? mode : 'collapsed';
 }
 
 function clampDockTop(top: number, viewportHeight: number, dockHeight: number, safeMargin: number): number {
@@ -98,8 +98,21 @@ function createDockStateController(options: DockStateControllerOptions) {
     return mode;
   }
 
+  function pin() {
+    return setMode('pinned');
+  }
+
+  function unpin() {
+    if (mode === 'pinned') return setMode('peek');
+    return mode;
+  }
+
+  function togglePinned() {
+    return mode === 'pinned' ? unpin() : pin();
+  }
+
   function activate() {
-    return mode === 'peek' ? collapse() : peek();
+    return mode === 'collapsed' ? peek() : collapse();
   }
 
   function scheduleCollapse(delayMs?: number): void {
@@ -124,6 +137,9 @@ function createDockStateController(options: DockStateControllerOptions) {
     destroy: destroy,
     getMode: function() { return mode; },
     peek: peek,
+    pin: pin,
+    unpin: unpin,
+    togglePinned: togglePinned,
     scheduleCollapse: scheduleCollapse,
     setMode: setMode
   };
@@ -361,7 +377,7 @@ export function renderEdgeDock(options: EdgeDockOptions) {
 
   function openMenu(focusFirst?: boolean) {
     cancelMenuClose();
-    controller.collapse();
+    if (controller.getMode() === 'peek') controller.collapse();
     quickMenu.hidden = false;
     settingsButton.setAttribute('aria-expanded', 'true');
     if (focusFirst) {
@@ -705,6 +721,15 @@ export function renderEdgeDock(options: EdgeDockOptions) {
     getMode: controller.getMode,
     getPanelHost: function() { return panelHost; },
     getSide: function() { return side; },
+    isPinned: function() { return controller.getMode() === 'pinned'; },
+    pin: function() {
+      closeMenu();
+      controller.pin();
+    },
+    togglePinned: function() {
+      closeMenu();
+      return controller.togglePinned();
+    },
     peek: function(opts?: { autoCollapse?: boolean }) {
       closeMenu();
       controller.peek();

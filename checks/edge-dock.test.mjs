@@ -160,13 +160,33 @@ test('programmatic peeks can use a longer auto-collapse delay', () => {
   assert.equal(dock.getMode(), 'collapsed');
 });
 
-test('dock state controller exposes hover-only modes without pinned state', () => {
+test('pinning keeps the expanded panel open across collapse schedules until unpinned', () => {
   const env = loadDockController();
-  const dock = env.createDockStateController({ closeDelayMs: 250 });
+  const changes = [];
+  const dock = env.createDockStateController({
+    closeDelayMs: 250,
+    onChange(next, prev) { changes.push([prev, next]); }
+  });
 
-  assert.equal(dock.setMode('pinned'), 'collapsed');
-  assert.equal('pin' in dock, false);
-  assert.equal('togglePinned' in dock, false);
+  dock.peek();
+  assert.equal(dock.getMode(), 'peek');
+
+  dock.togglePinned();
+  assert.equal(dock.getMode(), 'pinned');
+
+  // Leaving the dock does not schedule collapse while pinned.
+  dock.scheduleCollapse();
+  assert.equal(env.timers.size, 0);
+  env.runTimers();
+  assert.equal(dock.getMode(), 'pinned');
+
+  // Unpinning returns to peek so leaving collapses naturally.
+  dock.togglePinned();
+  assert.equal(dock.getMode(), 'peek');
+  dock.scheduleCollapse();
+  env.runTimers();
+  assert.equal(dock.getMode(), 'collapsed');
+  assert.deepEqual(changes, [['collapsed', 'peek'], ['peek', 'pinned'], ['pinned', 'peek'], ['peek', 'collapsed']]);
 });
 
 test('touch activation toggles temporary peek without pinned state', () => {
@@ -294,7 +314,10 @@ test('edge dock styles and localized menu labels are present', () => {
   assert.match(css, /\.toc-edge-dock-toc\s*\{[^}]*min-height:\s*40px/s);
   assert.match(css, /\.toc-edge-dock-toc\s*\{[^}]*padding:\s*6px/s);
   assert.match(css, /\.toc-edge-dock-preview\s*\{[^}]*align-items:\s*center[^}]*gap:\s*8px/s);
-  assert.match(css, /\.toc-edge-dock\[data-mode="peek"\] \.toc-edge-dock-toc\s*\{[^}]*visibility:\s*hidden[^}]*pointer-events:\s*none/s);
+  assert.match(css, /\.toc-edge-dock\[data-mode="peek"\] \.toc-edge-dock-toc,\s*\.toc-edge-dock\[data-mode="pinned"\] \.toc-edge-dock-toc\s*\{[^}]*visibility:\s*hidden[^}]*pointer-events:\s*none/s);
+  assert.match(css, /\.toc-panel-top\s*\{[^}]*display:\s*flex[^}]*align-items:\s*center[^}]*justify-content:\s*flex-end/s);
+  assert.match(css, /\.toc-floating-left \.toc-panel-top\s*\{[^}]*flex-direction:\s*row-reverse/s);
+  assert.match(css, /\.toc-pin-btn\s*\{[^}]*width:\s*32px[^}]*height:\s*32px/s);
   assert.match(css, /\.toc-edge-dock-preview-line/);
   assert.match(css, /\.toc-edge-dock-preview-line\[data-level="6"\]/);
   assert.match(css, /\.toc-edge-dock-panel-host\s*\{[^}]*top:\s*40px/s);
@@ -330,8 +353,8 @@ test('edge dock styles and localized menu labels are present', () => {
   assert.match(dock, /function onTocClick\(\)[\s\S]*?lastPointerType !== 'touch'[\s\S]*?controller\.activate\(\);/);
   assert.match(dock, /function onRootPointerLeave\(e[^)]*\)[\s\S]*?lastPointerType !== 'touch'[\s\S]*?controller\.scheduleCollapse\(/);
   assert.match(dock, /function onDocumentPointerDown\(e[^)]*\)[\s\S]*?controller\.getMode\(\) === 'peek'[\s\S]*?controller\.collapse\(\);/);
-  assert.doesNotMatch(dock, /controller\.pin\(\)|togglePinned|mode === 'pinned'|next === 'pinned'/);
-  assert.match(dock, /function openMenu\([^)]*\)[\s\S]*?controller\.collapse\(\);[\s\S]*?quickMenu\.hidden = false;/);
+  assert.match(dock, /togglePinned:\s*function/);
+  assert.match(dock, /function openMenu\([^)]*\)[\s\S]*?if \(controller\.getMode\(\) === 'peek'\) controller\.collapse\(\);[\s\S]*?quickMenu\.hidden = false;/);
   assert.match(dock, /function onSettingsPointerEnter[\s\S]*?lastPointerType !== 'touch'[\s\S]*?openMenu\(\);/);
   assert.match(dock, /function scheduleMenuClose\(\)[\s\S]*?setTimeout\(closeMenu, CFG\.CLOSE_DELAY_MS\)/);
   assert.match(dock, /PROGRAMMATIC_CLOSE_DELAY_MS:\s*1800/);
@@ -346,6 +369,8 @@ test('edge dock styles and localized menu labels are present', () => {
     assert.match(locale, /"dockSettingsTitle"/);
     assert.match(locale, /"dockMoveToLeft"/);
     assert.match(locale, /"dockMoveToRight"/);
+    assert.match(locale, /"pinPanel"/);
+    assert.match(locale, /"unpinPanel"/);
   }
 });
 

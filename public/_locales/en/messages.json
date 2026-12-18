@@ -300,5 +300,13 @@
   "commandToggleSite": {
     "message": "Turn the TOC on or off for this site",
     "description": "Description of the keyboard shortcut that toggles the current site"
+  },
+  "pinPanel": {
+    "message": "Pin outline open",
+    "description": "Tooltip and accessible label to pin the expanded TOC panel open"
+  },
+  "unpinPanel": {
+    "message": "Unpin outline",
+    "description": "Tooltip and accessible label to unpin the expanded TOC panel"
   }
 }

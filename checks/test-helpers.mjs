@@ -158,6 +158,7 @@ export function loadTocApp(opts = {}) {
       return {
         setEmptyHidden() {}, setItems() {}, setActiveIndex() {},
         getSide: () => 'right', getPanelHost: () => null, getMode: () => 'collapsed',
+        isPinned: () => false, togglePinned() {},
         destroy() {}, collapse() {}, peek() {}
       };
     },

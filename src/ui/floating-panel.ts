@@ -59,6 +59,10 @@ interface FloatingPanelOpts {
   focusOnOpen?: boolean;
   /** Open with the keyboard in the filter box (falls back to the active item). */
   focusSearchOnOpen?: boolean;
+  /** Whether the expanded panel is currently pinned open. */
+  pinned?: boolean;
+  /** Invoked when the user clicks the top-corner pin button. */
+  onTogglePin?: () => void;
   navLock?: { lock: (durationMs?: number) => void; unlock: () => void; isLocked: () => boolean };
   [key: string]: any;
 }
@@ -81,6 +85,9 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     var focusOnOpen = !!opts.focusOnOpen;
     var navLock = opts.navLock;
     var focusSearchOnOpen = !!opts.focusSearchOnOpen;
+    var isPinned = !!opts.pinned;
+    var onTogglePin: (() => void) | undefined = typeof opts.onTogglePin === 'function' ? opts.onTogglePin : undefined;
+    var currentSide = normalizeSide(side);
 
     // Remove any existing panel to prevent duplicates
     cleanupOwnedElements('.toc-floating[data-toc-owner="' + EXTENSION_OWNER + '"]');
@@ -146,7 +153,7 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       if (pendingRebuildTimer) { clearTimeout(pendingRebuildTimer); pendingRebuildTimer = null; }
     };
 
-    panel.className = 'toc-floating toc-floating-docked toc-floating-' + normalizeSide(side) + (skipAnimation ? '' : ' toc-floating-expand');
+    panel.className = 'toc-floating toc-floating-docked toc-floating-' + currentSide + (skipAnimation ? '' : ' toc-floating-expand');
     panel.setAttribute('data-toc-owner', EXTENSION_OWNER);
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-modal', 'false');
@@ -167,6 +174,60 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     };
     panel.addEventListener('keydown', onPanelKeydown, { capture: true, signal: listenersController.signal });
 
+    // --- Pin toggle button (top-right when right-docked, top-left when left-docked) ---
+    var pinBtn: HTMLButtonElement | null = null;
+    function syncPinButton(): void {
+      if (!pinBtn) return;
+      var labelKey = isPinned ? 'unpinPanel' : 'pinPanel';
+      var fallback = isPinned ? 'Unpin outline' : 'Pin outline open';
+      var text = msg(labelKey);
+      var label = (text && text !== labelKey) ? text : fallback;
+      pinBtn.setAttribute('aria-pressed', isPinned ? 'true' : 'false');
+      pinBtn.setAttribute('aria-label', label);
+      pinBtn.title = label;
+      pinBtn.classList.toggle('toc-pin-btn-active', isPinned);
+    }
+    if (onTogglePin) {
+      pinBtn = document.createElement('button');
+      pinBtn.type = 'button';
+      pinBtn.className = 'toc-pin-btn';
+      try {
+        var svgNs = 'http://www.w3.org/2000/svg';
+        var svg = document.createElementNS(svgNs, 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        svg.setAttribute('aria-hidden', 'true');
+        svg.setAttribute('focusable', 'false');
+        var p1 = document.createElementNS(svgNs, 'path');
+        p1.setAttribute('d', 'M12 17v5');
+        var p2 = document.createElementNS(svgNs, 'path');
+        p2.setAttribute('d', 'M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z');
+        svg.appendChild(p1);
+        svg.appendChild(p2);
+        pinBtn.appendChild(svg);
+      } catch (_) {
+        pinBtn.textContent = '📌';
+      }
+      syncPinButton();
+      pinBtn.addEventListener('click', function(e: MouseEvent) {
+        e.preventDefault();
+        e.stopPropagation();
+        onTogglePin && onTogglePin();
+      }, { signal: listenersController.signal });
+    }
+
+    var setPinned = function(nextPinned: boolean): void {
+      isPinned = !!nextPinned;
+      syncPinButton();
+    };
+
+    var setSide = function(nextSide: string): void {
+      var normalized = normalizeSide(nextSide);
+      if (normalized === currentSide) return;
+      panel.classList.remove('toc-floating-' + currentSide);
+      currentSide = normalized;
+      panel.classList.add('toc-floating-' + currentSide);
+    };
+
     var list = document.createElement('div');
     list.className = 'toc-list';
     // listbox/option (not menu/menuitem): this is a navigation outline the
@@ -175,6 +236,9 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     list.setAttribute('role', 'listbox');
     list.setAttribute('aria-orientation', 'vertical');
     list.setAttribute('aria-label', msg('tocTitle'));
+
+    var panelTop = document.createElement('div');
+    panelTop.className = 'toc-panel-top';
 
     // --- Filter box ---
     // Hides the items whose text does not contain the query. Items keep their
@@ -214,6 +278,7 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       }
       // Stay visible while a query is typed even if updates shrink the list.
       searchWrap.hidden = items.length < CFG.SEARCH_MIN_ITEMS && !q;
+      panelTop.hidden = searchWrap.hidden && !pinBtn;
       noMatch.hidden = !(q && items.length > 0 && shown === 0);
     }
 
@@ -423,7 +488,9 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     };
     list.addEventListener('keydown', onListKeydown, { signal: listenersController.signal });
 
-    panel.appendChild(searchWrap);
+    panelTop.appendChild(searchWrap);
+    if (pinBtn) panelTop.appendChild(pinBtn);
+    panel.appendChild(panelTop);
     panel.appendChild(noMatch);
     panel.appendChild(list);
     applyFilter();
@@ -548,6 +615,8 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       setActiveIndex,
       updateItems,
       focusActive,
-      focusSearch
+      focusSearch,
+      setPinned,
+      setSide
     };
   }

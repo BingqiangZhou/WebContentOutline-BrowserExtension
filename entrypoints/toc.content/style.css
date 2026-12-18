@@ -25,12 +25,17 @@
    properties, so theme variables declared below are unaffected. Component
    rules below re-apply the intended styling — they appear later in source
    order and use !important, so they win (equal specificity -> source order). */
-.toc-floating, .toc-floating *,
-.toc-edge-dock, .toc-edge-dock * {
+/* Exclude SVG graphics elements from `all: unset`: in Chromium `d` is a CSS
+   property on <path>, so `all: unset !important` wipes out SVG path geometry.
+   Wrap in :where() for zero specificity so every .toc-* component rule wins. */
+:where(
+  .toc-floating, .toc-floating *:not(svg):not(svg *),
+  .toc-edge-dock, .toc-edge-dock *:not(svg):not(svg *)
+) {
   all: unset !important;
   box-sizing: border-box !important;
 }
-.toc-floating *, .toc-edge-dock * {
+:where(.toc-floating *, .toc-edge-dock *) {
   font-family: inherit !important;
   color: inherit !important;
 }
@@ -280,7 +285,8 @@
   background: transparent !important;
 }
 
-.toc-edge-dock[data-mode="peek"] .toc-edge-dock-toc {
+.toc-edge-dock[data-mode="peek"] .toc-edge-dock-toc,
+.toc-edge-dock[data-mode="pinned"] .toc-edge-dock-toc {
   visibility: hidden !important;
   pointer-events: none !important;
 }
@@ -371,6 +377,7 @@
 
 .toc-edge-dock-panel-host {
   top: 40px !important;
+  z-index: 1 !important;
   display: block !important;
 }
 
@@ -398,6 +405,7 @@
 }
 
 .toc-edge-dock-menu {
+  z-index: 2 !important;
   display: flex !important;
   flex-direction: column !important;
   width: 150px !important;
@@ -942,13 +950,85 @@
    .toc-item would otherwise beat the [hidden] attribute. */
 .toc-item[hidden],
 .toc-empty[hidden],
+.toc-panel-top[hidden],
 .toc-search-wrap[hidden] {
   display: none !important;
 }
 
+.toc-panel-top {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 6px !important;
+  padding: 8px 8px 0 8px !important;
+}
+
+.toc-floating-left .toc-panel-top {
+  flex-direction: row-reverse !important;
+}
+
 .toc-search-wrap {
   display: block !important;
-  padding: 8px 8px 0 8px !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  padding: 0 !important;
+}
+
+.toc-pin-btn {
+  flex: 0 0 auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 8px !important;
+  color: var(--toc-text-muted) !important;
+  background: transparent !important;
+  cursor: pointer !important;
+  transition: background-color 0.15s ease, color 0.15s ease !important;
+}
+
+.toc-pin-btn svg {
+  display: block !important;
+  width: 16px !important;
+  height: 16px !important;
+  fill: none !important;
+  stroke: currentColor !important;
+  stroke-width: 1.8 !important;
+  stroke-linecap: round !important;
+  stroke-linejoin: round !important;
+  transform: rotate(45deg) !important;
+  transition: transform 0.15s ease !important;
+  pointer-events: none !important;
+}
+
+.toc-pin-btn svg path {
+  fill: none !important;
+  stroke: currentColor !important;
+}
+
+.toc-pin-btn:hover {
+  background: var(--toc-bg-hover-item) !important;
+  color: var(--toc-text-primary) !important;
+}
+
+.toc-pin-btn-active {
+  background: var(--toc-bg-active-item) !important;
+  color: var(--toc-link) !important;
+}
+
+.toc-pin-btn-active svg {
+  transform: rotate(0deg) !important;
+}
+
+.toc-pin-btn-active svg path {
+  fill: currentColor !important;
+}
+
+.toc-pin-btn:focus-visible {
+  outline: 2px solid var(--toc-focus-ring, rgba(47, 111, 235, 0.85)) !important;
+  outline-offset: 1px !important;
 }
 
 .toc-search {
@@ -1115,6 +1195,8 @@
   .toc-overlay,
   .toc-selector-delete,
   .toc-item,
+  .toc-pin-btn,
+  .toc-pin-btn svg,
   .toc-btn,
   .toc-selector-item {
     transition: none !important;

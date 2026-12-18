@@ -300,5 +300,13 @@
   "commandToggleSite": {
     "message": "为当前站点开启或关闭目录",
     "description": "切换当前站点开关的键盘快捷键说明"
+  },
+  "pinPanel": {
+    "message": "固定目录面板",
+    "description": "固定展开目录面板的按钮提示与无障碍标签"
+  },
+  "unpinPanel": {
+    "message": "取消固定",
+    "description": "取消固定展开目录面板的按钮提示与无障碍标签"
   }
 }

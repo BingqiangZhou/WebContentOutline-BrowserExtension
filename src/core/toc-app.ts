@@ -385,6 +385,10 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
         onNavigate: function(_item, index) { syncActiveIndex(index); },
         focusOnOpen: !!(panelOpts && panelOpts.focusOnOpen),
         focusSearchOnOpen: !!(panelOpts && panelOpts.focusSearchOnOpen),
+        pinned: dockInstance.isPinned(),
+        onTogglePin: function() {
+          if (dockInstance) dockInstance.togglePinned();
+        },
       });
       return panelInstance;
     }
@@ -394,6 +398,13 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
         if (next === 'collapsed') {
           pendingFocusPanel = false;
           removePanelCard();
+          return;
+        }
+
+        // Toggling between hover peek and pinned keeps the existing panel card
+        // mounted (preserving scroll position & search query) and syncs the pin state.
+        if (panelInstance) {
+          panelInstance.setPinned(next === 'pinned');
           return;
         }
 
@@ -488,8 +499,12 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
           navLock.lock(NAV_LOCK_MS);
           scrollToElement(item.el);
         },
-        onSideChange: function() {
-          removePanelCard();
+        onSideChange: function(nextSide) {
+          if (panelInstance && dockInstance && dockInstance.isPinned()) {
+            panelInstance.setSide(nextSide);
+          } else {
+            removePanelCard();
+          }
         }
       });
       activeTracker = createActiveItemTracker({
