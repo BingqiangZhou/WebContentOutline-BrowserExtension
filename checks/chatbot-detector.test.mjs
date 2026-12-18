@@ -183,10 +183,13 @@ function loadModule(locMock, docMock, extras = {}) {
   const strip = (text) => stripTsSyntax(text
     .replace(/^import .+;\r?\n/gm, '')
     .replace(/^export /gm, ''));
-  // The per-site adapter table is its own module; the detector's imports are
-  // stripped, so evaluate the adapters ahead of it in the same sandbox.
-  const source = strip(fs.readFileSync(path.join(repoRoot, 'src/utils/chatbot-adapters.ts'), 'utf8'))
-    + '\n' + strip(fs.readFileSync(file, 'utf8'));
+  // The per-site adapter table and conversation-turn TOC builder live in sibling
+  // modules; evaluate them ahead of the detector in the same sandbox.
+  const source = [
+    'src/utils/chatbot-adapters.ts',
+    'src/utils/chatbot-toc-builder.ts',
+    'src/utils/chatbot-detector.ts',
+  ].map((rel) => strip(fs.readFileSync(path.join(repoRoot, rel), 'utf8'))).join('\n');
 
   const sandbox = {
     console,

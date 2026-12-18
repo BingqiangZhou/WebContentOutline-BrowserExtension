@@ -225,8 +225,9 @@
 ├── src/
 │   ├── content.ts             # 内容脚本启动逻辑
 │   ├── utils/                 # 工具模块
-│   │   ├── chatbot-adapters.ts # 声明式 AI 对话站点适配器表
-│   │   ├── chatbot-detector.ts # 三层 AI 对话检测级联与轮次目录构建
+│   │   ├── chatbot-adapters.ts # 声明式 AI 对话站点适配器表与站点特征探测
+│   │   ├── chatbot-detector.ts # 三层 AI 对话检测级联与流式状态探测
+│   │   ├── chatbot-toc-builder.ts # 对话轮次目录构建与签名缓存
 │   │   ├── constants.ts       # 存储键名、UI 常量
 │   │   ├── core-utils.ts      # 类型检查、国际化、验证
 │   │   ├── storage.ts         # 存储 I/O 和标准化

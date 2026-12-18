@@ -11,7 +11,8 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { test } from 'vitest';
-import { stripTsSyntax, stripImportsAndExports, loadTocMessage, loadChatbotAdapters } from './test-helpers.mjs';
+import { stripTsSyntax, stripImportsAndExports, loadTocMessage } from './test-helpers.mjs';
+import { findChatbotAdapter } from '../src/utils/chatbot-adapters.ts';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -167,7 +168,7 @@ function loadBackground(initialMap, overrides, stored) {
     },
     MAP_MAX_KEYS: 400,
     TOC_MESSAGE: loadTocMessage(),
-    findChatbotAdapter: loadChatbotAdapters().findChatbotAdapter,
+    findChatbotAdapter: findChatbotAdapter,
     __exports: {}
   };
   sandbox.globalThis = sandbox;

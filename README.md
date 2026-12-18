@@ -245,8 +245,9 @@ For complex page structures, you can use XPath:
 ├── src/
 │   ├── content.ts             # Content script bootstrap
 │   ├── utils/                 # Utility modules
-│   │   ├── chatbot-adapters.ts # Declarative per-site AI chat adapter registry
-│   │   ├── chatbot-detector.ts # Three-layer AI chat detection cascade & turn builder
+│   │   ├── chatbot-adapters.ts # Declarative per-site AI chat adapter registry & site signatures
+│   │   ├── chatbot-detector.ts # Three-layer AI chat detection cascade & streaming probe
+│   │   ├── chatbot-toc-builder.ts # Conversation-turn TOC projection & build-signature cache
 │   │   ├── constants.ts       # Storage keys, UI constants
 │   │   ├── core-utils.ts      # Type checks, i18n, validation
 │   │   ├── storage.ts         # Storage I/O and normalization

@@ -18,11 +18,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'vitest';
 import vm from 'node:vm';
-import { moduleScript, loadTocMessage, loadChatbotAdapters } from './test-helpers.mjs';
+import { moduleScript, loadTocMessage } from './test-helpers.mjs';
+import { CHATBOT_ADAPTERS } from '../src/utils/chatbot-adapters.ts';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TOC_MESSAGE = loadTocMessage();
-const { CHATBOT_ADAPTERS } = loadChatbotAdapters();
 const clone = (value) => structuredClone(value);
 
 // --- fake DOM ---------------------------------------------------------------------

@@ -49,7 +49,7 @@ entrypoints/toc.content/index.ts
   └── src/content.ts
       ├── utils/toc-utils.ts (barrel re-export)
       └── core/toc-app.ts (orchestrator)
-            ├── utils/toc-builder.ts → dom-utils.ts, content-region.ts, chatbot-detector.ts → chatbot-adapters.ts
+            ├── utils/toc-builder.ts → dom-utils.ts, content-region.ts, chatbot-detector.ts → chatbot-adapters.ts, chatbot-toc-builder.ts
             ├── ui/shadow-root.ts (single shared closed Shadow DOM root + CSS injection)
             ├── utils/dom-utils.ts → ui/shadow-root.ts (closed-root accessor for cleanupOwnedElements)
             ├── ui/edge-dock.ts, ui/element-picker.ts, ui/floating-panel.ts

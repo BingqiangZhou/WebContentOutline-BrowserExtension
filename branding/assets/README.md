@@ -37,8 +37,7 @@ All promotional assets use a consistent indigo-themed design language:
 
 ### Historical Assets
 
-- `0.x/`: pre-1.0 store description texts and metadata.
-- `1.x/`: original AI-generated intro images (1586×992, from commit `8d49815f`, restored from git history).
+Pre-1.0 (`0.x`) and earlier `1.x` promotional PNGs were removed from the working tree to keep the repository lean and remain available in git history.
 
 ## Extension Runtime Icons
 

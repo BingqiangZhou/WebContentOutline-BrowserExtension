@@ -56,7 +56,6 @@ interface FloatingPanelOpts {
   skipAnimation?: boolean;
   activeIndex?: number;
   onNavigate?: (item: TocItem, index: number) => void;
-  embedded?: boolean;
   focusOnOpen?: boolean;
   /** Open with the keyboard in the filter box (falls back to the active item). */
   focusSearchOnOpen?: boolean;
@@ -75,17 +74,16 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     var skipAnimation: boolean | undefined = opts.skipAnimation;
     var activeIndex: number = typeof opts.activeIndex === 'number' && Number.isFinite(opts.activeIndex) ? opts.activeIndex : -1;
     var onNavigate: ((item: TocItem, index: number) => void) | undefined = opts.onNavigate;
-    var embedded = !!opts.embedded;
     // When true, the panel moves focus to the active (or first) TOC item once
     // shown — used when the dock is expanded via KEYBOARD so keyboard/SR users
     // get an entry point into the panel. Never set for hover expansion (would
     // steal focus from the page).
-    var focusOnOpen = !!opts.focusOnOpen && !embedded;
+    var focusOnOpen = !!opts.focusOnOpen;
     var navLock = opts.navLock;
-    var focusSearchOnOpen = !!opts.focusSearchOnOpen && !embedded;
+    var focusSearchOnOpen = !!opts.focusSearchOnOpen;
 
     // Remove any existing panel to prevent duplicates
-    if (!embedded) cleanupOwnedElements('.toc-floating[data-toc-owner="' + EXTENSION_OWNER + '"]');
+    cleanupOwnedElements('.toc-floating[data-toc-owner="' + EXTENSION_OWNER + '"]');
 
     var panel = document.createElement('div');
     var listenersController = new AbortController();
@@ -148,15 +146,11 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       if (pendingRebuildTimer) { clearTimeout(pendingRebuildTimer); pendingRebuildTimer = null; }
     };
 
-    panel.className = embedded
-      ? 'toc-floating-embedded'
-      : 'toc-floating toc-floating-docked toc-floating-' + normalizeSide(side) + (skipAnimation ? '' : ' toc-floating-expand');
-    if (!embedded) panel.setAttribute('data-toc-owner', EXTENSION_OWNER);
-    panel.setAttribute('role', embedded ? 'presentation' : 'dialog');
-    if (!embedded) {
-      panel.setAttribute('aria-modal', 'false');
-      panel.setAttribute('aria-label', msg('tocTitle'));
-    }
+    panel.className = 'toc-floating toc-floating-docked toc-floating-' + normalizeSide(side) + (skipAnimation ? '' : ' toc-floating-expand');
+    panel.setAttribute('data-toc-owner', EXTENSION_OWNER);
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'false');
+    panel.setAttribute('aria-label', msg('tocTitle'));
     onPanelKeydown = function(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -342,7 +336,7 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     // Focus the active (or first) TOC item. Used on keyboard-driven open so the
     // panel is operable without a mouse; arrow-key nav then takes over.
     var focusActive = function(): void {
-      if (embedded || !items.length) return;
+      if (!items.length) return;
       var targetIdx = activeIndex >= 0 && activeIndex < items.length ? activeIndex : 0;
       var target = items[targetIdx];
       if (target && target._node) {
@@ -352,7 +346,6 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
 
     // Focus the filter box when it is shown; otherwise the active item.
     var focusSearch = function(): void {
-      if (embedded) return;
       if (!searchWrap.hidden) {
         try { searchInput.focus({ preventScroll: true }); } catch (_) {}
         return;

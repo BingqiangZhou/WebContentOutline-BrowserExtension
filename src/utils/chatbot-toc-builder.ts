@@ -1,0 +1,358 @@
+'use strict';
+
+import { dedupeMirrorItems } from './core-utils.js';
+import type { ChatbotProfile, ChatbotTocItem, ChatbotBuildResult } from './chatbot-adapters.js';
+
+/**
+ * Conversation-turn TOC builder for detected chatbot pages.
+ *
+ * Pure DOM -> TOC items projection (no detection cascade, no URL cache, no
+ * streaming timers). Given a detected ChatbotProfile, collects visible user
+ * prompts (level 1) and the headings inside each following assistant turn
+ * (level + 1, capped at 6), deduplicates mirror copies, and computes cheap
+ * build signatures so streaming ticks can short-circuit unchanged builds.
+ */
+
+/** Maximum number of conversation turns to process */
+var MAX_TURNS = 50;
+
+/** Maximum text length for user prompt items */
+var PROMPT_MAX_LEN = 120;
+
+/** Maximum total TOC items */
+var MAX_ITEMS = 400;
+
+/** Visually-hidden CSS class patterns used by various frameworks. */
+var VISUALLY_HIDDEN_SEL = '.cdk-visually-hidden, .sr-only, .visually-hidden, [aria-hidden="true"]';
+
+/**
+ * Return the element's text with visually-hidden nodes removed.
+ * Handles clip-path / offscreen techniques that innerText cannot filter.
+ * Walks text nodes in place (no cloneNode) — the old clone-the-subtree-then-
+ * prune approach copied the entire message DOM per heading on every rebuild.
+ */
+function getVisibleText(el: Element): string {
+  try {
+    var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (node: Text): number {
+        var parent = node.parentElement;
+        if (parent && parent.closest && parent.closest(VISUALLY_HIDDEN_SEL)) {
+          return NodeFilter.FILTER_REJECT;
+        }
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    var out = '';
+    var n: Node | null;
+    while ((n = walker.nextNode())) out += n.nodeValue || '';
+    return out.trim();
+  } catch (_) {
+    return (el.textContent || '').trim();
+  }
+}
+
+/**
+ * Extract display text from a user message element.
+ */
+function extractUserText(el: HTMLElement): string {
+  var text = '';
+  try {
+    // DeepSeek: .ds-message wraps both user and AI messages.
+    // If this element contains .ds-markdown, it's an AI message — skip it.
+    if (el.classList && el.classList.contains('ds-message')) {
+      if (el.querySelector('.ds-markdown')) return '';
+      // User message: use innerText to respect CSS visibility and exclude hidden noise
+      text = (el.innerText || '').trim();
+      text = text.replace(/\s+/g, ' ');
+      if (text.length > PROMPT_MAX_LEN) {
+        text = text.substring(0, PROMPT_MAX_LEN) + '...';
+      }
+      return text;
+    }
+    // Generic: find the most relevant text-containing child.
+    // Use getVisibleText to exclude visually hidden content (e.g. .cdk-visually-hidden
+    // screen-reader labels like "You said", "gemini said" which use clip-path, not display:none).
+    var textEl = el.querySelector('p, .whitespace-pre-wrap, [class*="text"]') || el;
+    text = getVisibleText(textEl);
+  } catch (_) {
+    try { text = (el.textContent || '').trim(); } catch (_2) { text = ''; }
+  }
+  text = text.replace(/\s+/g, ' ');
+  if (text.length > PROMPT_MAX_LEN) {
+    text = text.substring(0, PROMPT_MAX_LEN) + '...';
+  }
+  return text;
+}
+
+/**
+ * Check if an element is visible (lightweight check).
+ */
+function isVisible(el: HTMLElement): boolean {
+  if (!el || !el.isConnected) return false;
+  try {
+    var w = el.offsetWidth;
+    var h = el.offsetHeight;
+    if (w === 0 || h === 0) return false;
+    var style = window.getComputedStyle(el);
+    if (!style || style.display === 'none') return false;
+    if (style.visibility === 'hidden' || style.visibility === 'collapse') return false;
+    var opacity = parseFloat(style.opacity);
+    if (Number.isFinite(opacity) && opacity <= 0) return false;
+  } catch (_) { return false; }
+  return true;
+}
+
+/**
+ * Get heading level from an element's tag name (1-6), default 2.
+ */
+function getHeadingLevel(el: Element): number {
+  var match = el && /^H([1-6])$/.exec(el.tagName || '');
+  return match ? parseInt(match[1], 10) : 2;
+}
+
+/**
+ * Extract trimmed text from a heading element.
+ */
+function getHeadingText(el: Element): string {
+  var text = '';
+  try {
+    // Use getVisibleText to exclude visually hidden content (e.g. screen-reader labels
+    // like "gemini said" wrapped in .cdk-visually-hidden via clip-path technique).
+    text = getVisibleText(el);
+  } catch (_) { return ''; }
+  text = text.replace(/\s+/g, ' ');
+  if (text.length > 200) text = text.substring(0, 200) + '...';
+  return text;
+}
+
+/**
+ * Read a heading's viewport rect (guarded) for mirror-dedup. Returns undefined
+ * when geometry is unavailable (e.g. mocked elements in tests).
+ */
+function readHeadingPos(el: HTMLElement): { left: number; top: number; right: number; bottom: number } | undefined {
+  try {
+    var r = el && el.getBoundingClientRect();
+    return r ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : undefined;
+  } catch (_) {
+    return undefined;
+  }
+}
+
+/**
+ * Cheap fingerprint of the conversation state: two querySelectorAll counts +
+ * the last assistant's text length. Far cheaper than a full build (which runs
+ * getComputedStyle + text extraction per heading).
+ */
+export function computeBuildSignature(profile: ChatbotProfile): string {
+  var userCount = 0;
+  var assistantCount = 0;
+  var lastLen = 0;
+  try { userCount = document.querySelectorAll(profile.userSelector).length; } catch (_) {}
+  try {
+    var assistants = document.querySelectorAll(profile.assistantSelector);
+    assistantCount = assistants.length;
+    if (assistantCount > 0) {
+      lastLen = (assistants[assistantCount - 1].textContent || '').length;
+    }
+  } catch (_) {}
+  return userCount + '|' + assistantCount + '|' + lastLen;
+}
+
+/**
+ * A cached result is only usable while its element refs are still mounted. A
+ * wholesale DOM replacement with an identical signature (same counts + text
+ * length — rare) would otherwise leave the TOC pointing at detached nodes.
+ * Sampling the first and last items is an O(1) sanity check.
+ */
+export function cachedResultUsable(cached: { items: ChatbotTocItem[] }): boolean {
+  if (!cached) return false;
+  if (cached.items.length === 0) return true;
+  var first = cached.items[0].el;
+  var last = cached.items[cached.items.length - 1].el;
+  try {
+    return !!(first && first.isConnected && last && last.isConnected);
+  } catch (_) {
+    return false;
+  }
+}
+
+/**
+ * Build TOC items for a detected chatbot page.
+ * User prompts become level-1 items, assistant headings get level + 1.
+ */
+export function buildChatbotTocItems(profile: ChatbotProfile): ChatbotBuildResult | null {
+  var userMessages: HTMLElement[] = [];
+  try { userMessages = Array.from(document.querySelectorAll(profile.userSelector)) as HTMLElement[]; } catch (_) { return null; }
+
+  if (userMessages.length === 0) return null;
+
+  // DeepSeek: .ds-message wraps both user and AI messages.
+  // AI messages contain .ds-markdown children; filter them out early.
+  if (userMessages[0].classList && userMessages[0].classList.contains('ds-message')) {
+    var nonAi: HTMLElement[] = [];
+    for (var nf = 0; nf < userMessages.length; nf++) {
+      if (!userMessages[nf].querySelector('.ds-markdown')) {
+        nonAi.push(userMessages[nf]);
+      }
+    }
+    userMessages = nonAi;
+  }
+
+  if (userMessages.length === 0) return null;
+
+  // Deduplicate user messages by element reference (a single DOM element may match
+  // multiple selector paths, e.g. when hint selectors overlap with auto-detected ones)
+  var seenUserEls = new Set<HTMLElement>();
+  var uniqueUserMessages: HTMLElement[] = [];
+  for (var d = 0; d < userMessages.length; d++) {
+    if (!seenUserEls.has(userMessages[d])) {
+      seenUserEls.add(userMessages[d]);
+      uniqueUserMessages.push(userMessages[d]);
+    }
+  }
+  userMessages = uniqueUserMessages;
+
+  // Limit to most recent turns. Record the pre-slice count so the build can
+  // flag truncation — a >50-turn conversation must not silently lose its
+  // early turns in the TOC without the panel's truncated notice.
+  var totalUserTurns = userMessages.length;
+  if (totalUserTurns > MAX_TURNS) {
+    userMessages = userMessages.slice(userMessages.length - MAX_TURNS);
+  }
+
+  var items: ChatbotTocItem[] = [];
+  var itemId = 0;
+  var seenEls = new Set<HTMLElement>();
+
+  // Query assistant messages ONCE, then use a forward cursor to match
+  // each user message to the next assistant message in document order.
+  var allAssistants: HTMLElement[] = [];
+  try { allAssistants = Array.from(document.querySelectorAll(profile.assistantSelector)) as HTMLElement[]; } catch (_) {}
+  var assistantIdx = 0; // forward cursor into allAssistants
+
+  for (var i = 0; i < userMessages.length && items.length < MAX_ITEMS; i++) {
+    var userEl = userMessages[i];
+    if (!isVisible(userEl)) continue;
+    if (seenEls.has(userEl)) continue;
+
+    var promptText = extractUserText(userEl);
+    if (!promptText) continue;
+
+    // Add user prompt as level-1 item. _pos enables position-aware mirror
+    // dedup: a wrapper + inner element matched by the same selector collapse
+    // (overlapping rects), while two turns with identical prompt text at
+    // different positions are both kept (text-only dedup used to merge them).
+    seenEls.add(userEl);
+    items.push({
+      id: 'toc-item-' + (itemId++),
+      el: userEl,
+      text: promptText,
+      level: 1,
+      source: 'user',
+      _pos: readHeadingPos(userEl),
+    });
+
+    // Find nearest following assistant message using forward cursor — O(N+M) total
+    var assistantEl: HTMLElement | null = null;
+    while (assistantIdx < allAssistants.length) {
+      var cand = allAssistants[assistantIdx];
+      // If this assistant is before or at the user message, advance past it
+      try {
+        var pos = userEl.compareDocumentPosition(cand);
+        if (pos & 2) { // DOCUMENT_POSITION_PRECEDING — assistant is before user, skip
+          assistantIdx++;
+          continue;
+        }
+        if (pos & 4) { // DOCUMENT_POSITION_FOLLOWING — this is the next assistant
+          assistantEl = cand;
+          // Don't increment assistantIdx — next user message might also match
+          break;
+        }
+      } catch (_) { assistantIdx++; continue; }
+      assistantIdx++;
+    }
+
+    if (!assistantEl) continue;
+
+    // DeepSeek: .ds-markdown may match the think-content block (no headings).
+    // Walk up to the parent .ds-message so the heading search covers the full
+    // AI response (think content + main response).
+    if (assistantEl.classList && assistantEl.classList.contains('ds-markdown')) {
+      try {
+        var walk = assistantEl.parentElement;
+        while (walk) {
+          if (walk.classList && walk.classList.contains('ds-message')) {
+            assistantEl = walk as HTMLElement;
+            break;
+          }
+          walk = walk.parentElement;
+        }
+      } catch (_) {}
+    }
+
+    // Find headings within the assistant response
+    var headings: Element[] = [];
+    try {
+      // First try to find headings within markdown containers
+      var containers = assistantEl.querySelectorAll(profile.headingContainer);
+      if (containers.length > 0) {
+        for (var c = 0; c < containers.length; c++) {
+          var hList = containers[c].querySelectorAll('h1, h2, h3, h4, h5, h6');
+          for (var h = 0; h < hList.length; h++) headings.push(hList[h]);
+        }
+      }
+      // Fallback: search the whole assistant element
+      if (headings.length === 0) {
+        headings = Array.from(assistantEl.querySelectorAll('h1, h2, h3, h4, h5, h6'));
+      }
+    } catch (_) {}
+
+    for (var j = 0; j < headings.length && items.length < MAX_ITEMS; j++) {
+      var hEl = headings[j] as HTMLElement;
+      if (!isVisible(hEl)) continue;
+      if (seenEls.has(hEl)) continue;
+      // Skip headings that are themselves visually-hidden (e.g. Gemini's
+      // <h2 class="cdk-visually-hidden screen-reader-model-response-label">Gemini said</h2>).
+      // isVisible() cannot detect clip-path based hiding, so check via closest().
+      if (hEl.closest(VISUALLY_HIDDEN_SEL)) continue;
+
+      var hText = getHeadingText(hEl);
+      if (!hText) continue;
+
+      var hLevel = getHeadingLevel(hEl);
+      var itemLevel = Math.min(hLevel + 1, 6);
+
+      seenEls.add(hEl);
+      items.push({
+        id: 'toc-item-' + (itemId++),
+        el: hEl,
+        text: hText,
+        level: itemLevel,
+        source: 'ai',
+        _pos: readHeadingPos(hEl),
+      });
+    }
+  }
+
+  if (items.length === 0) return null;
+
+  // Deduplicate mirror-copy items (identical text at the same visual position),
+  // preserving legitimately repeated headings across turns. Shared with the
+  // standard extraction path.
+  items = dedupeMirrorItems(items);
+
+  // Truncation semantics differ by cause: item cap (generic 400-item notice)
+  // vs turn cap (only the most recent turns are listed — different message).
+  var turnTruncated = totalUserTurns > MAX_TURNS;
+  var itemCapped = items.length >= MAX_ITEMS;
+
+  return {
+    items: items,
+    meta: {
+      truncated: turnTruncated || itemCapped,
+      maxItems: turnTruncated && !itemCapped ? MAX_TURNS : MAX_ITEMS,
+      reason: turnTruncated ? 'max-turns' : undefined,
+      totalCandidates: totalUserTurns,
+    },
+  };
+}

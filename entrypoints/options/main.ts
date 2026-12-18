@@ -177,10 +177,9 @@ function renderSites(): Promise<void> {
   );
 }
 
-async function persistSiteEnabled(origin: string, enabled: boolean, errorListId = 'sites-list'): Promise<void> {
+async function sendSiteEnabled(origin: string, enabled: boolean): Promise<boolean> {
   // Persist through the background worker so icon updates and same-origin
   // tab broadcasts happen exactly as they do for the toolbar-icon toggle.
-  let persisted = false;
   try {
     const res = (await chrome.runtime.sendMessage({
       type: TOC_MESSAGE.PERSIST_ACTIVE_STATE,
@@ -189,14 +188,17 @@ async function persistSiteEnabled(origin: string, enabled: boolean, errorListId 
     } satisfies TocRequest)) as BackgroundResult;
     // sendMessage resolves — it does not reject — with { ok: false } when the
     // background could not persist. That is a failure; report it as one.
-    persisted = !!res && !!res.ok;
+    return !!res && !!res.ok;
   } catch {
-    persisted = false;
+    return false;
   }
-  if (persisted) return;   // the write itself re-renders the list (storage.onChanged)
+}
+
+async function persistSiteEnabled(origin: string, enabled: boolean): Promise<void> {
+  if (await sendSiteEnabled(origin, enabled)) return; // storage.onChanged re-renders both lists
   // Look the section up NOW: the list may have been re-rendered by a storage
   // change while the message was in flight.
-  showMessage(elementById(errorListId)?.closest('section') ?? null, msg('optionsSaveFailed'));
+  showMessage(elementById('sites-list')?.closest('section') ?? null, msg('optionsSaveFailed'));
   // No storage event follows a refused write; put the toggle back by hand.
   await Promise.all([renderSites(), renderQuickList()]);
 }
@@ -267,18 +269,7 @@ async function enableOrigins(origins: string[]): Promise<void> {
   // One at a time: each write goes through the background's serialized queue,
   // and a refusal stops the rest instead of reporting a half-applied batch.
   for (const origin of origins) {
-    let persisted = false;
-    try {
-      const res = (await chrome.runtime.sendMessage({
-        type: TOC_MESSAGE.PERSIST_ACTIVE_STATE,
-        enabled: true,
-        origin
-      } satisfies TocRequest)) as BackgroundResult;
-      persisted = !!res && !!res.ok;
-    } catch {
-      persisted = false;
-    }
-    if (!persisted) {
+    if (!(await sendSiteEnabled(origin, true))) {
       showMessage(elementById('quick-list')?.closest('section') ?? null, msg('optionsSaveFailed'));
       await Promise.all([renderSites(), renderQuickList()]);
       return;

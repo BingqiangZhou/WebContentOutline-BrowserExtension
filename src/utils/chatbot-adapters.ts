@@ -32,7 +32,7 @@ export interface ChatbotAdapter extends SelectorSet {
   /** Display name (options page, quick-enable list). */
   name: string;
   /**
-   * Origins offered for one-click enabling and used to hint \"click to enable\"
+   * Origins offered for one-click enabling and used to hint "click to enable"
    * on the toolbar icon. Omit for sites that are not chat-only (a github.com
    * page is usually not a chat).
    */
@@ -44,6 +44,35 @@ export interface ChatbotAdapter extends SelectorSet {
   hosts: string[];
   /** Custom detection that runs before the plain selectors. */
   detect?: () => SelectorResult | null;
+}
+
+export interface ChatbotProfile {
+  userSelector: string;
+  assistantSelector: string;
+  headingContainer: string;
+  sentinelSelector: string;
+  source: string;
+  _rootEl: Element | null;
+  confidence: number;
+}
+
+export interface ChatbotTocItem {
+  id: string;
+  el: HTMLElement;
+  text: string;
+  level: number;
+  source?: string; // 'user' | 'ai' — marks conversation turn origin
+  _pos?: { left: number; top: number; right: number; bottom: number }; // internal: mirror-dedup only
+}
+
+export interface ChatbotBuildResult {
+  items: ChatbotTocItem[];
+  meta: {
+    truncated: boolean;
+    maxItems: number;
+    totalCandidates: number;
+    reason?: string;
+  };
 }
 
 /**
@@ -101,6 +130,55 @@ function detectGemini(): SelectorResult | null {
       };
     }
   } catch (_) {}
+
+  return null;
+}
+
+/** DeepSeek stable semantic selectors (.ds-message wraps both sides; .ds-markdown marks AI). */
+function detectDeepSeek(): SelectorResult | null {
+  try {
+    var dsMarkdowns = document.querySelectorAll('.ds-markdown');
+    if (dsMarkdowns.length < 1) return null;
+    if (document.querySelector('.ds-message') === null) return null;
+    return {
+      userSelector: DEEPSEEK_SELECTORS.userSelector,
+      assistantSelector: DEEPSEEK_SELECTORS.assistantSelector,
+      sentinelSelector: DEEPSEEK_SELECTORS.sentinelSelector,
+      source: 'deepseek-markdown',
+    };
+  } catch (_) {}
+  return null;
+}
+
+/**
+ * Hostname-independent DOM signature probes for sites whose markup uses
+ * distinctive custom elements or semantic classes (Gemini, DeepSeek) that
+ * generic role/testid discovery misses. Keeping them here keeps all site-
+ * specific selector knowledge out of chatbot-detector.ts.
+ */
+export function detectKnownSignatures(): SelectorResult | null {
+  try {
+    var msTurns = document.querySelectorAll('ms-chat-turn');
+    if (msTurns.length >= 1) {
+      var userTurns = document.querySelectorAll('.chat-turn-container.user, .user-query-bubble-with-background');
+      var modelTurns = document.querySelectorAll('.chat-turn-container.model, .response-container');
+      if (userTurns.length >= 1 || modelTurns.length >= 1) {
+        return {
+          userSelector: userTurns.length > 0
+            ? '.chat-turn-container.user, .user-query-bubble-with-background, .query-content'
+            : '.query-content, [data-turn-role="user"]',
+          assistantSelector: modelTurns.length > 0
+            ? '.chat-turn-container.model, .response-container'
+            : '[data-turn-role="model"]',
+          sentinelSelector: 'ms-chat-turn, .chat-turn-container, [data-turn-role]',
+          source: 'gemini-web-component',
+        };
+      }
+    }
+  } catch (_) {}
+
+  var deepseek = detectDeepSeek();
+  if (deepseek) return deepseek;
 
   return null;
 }

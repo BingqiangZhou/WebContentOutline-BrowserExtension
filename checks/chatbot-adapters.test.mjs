@@ -4,9 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
-import { loadChatbotAdapters } from './test-helpers.mjs';
-
-const { CHATBOT_ADAPTERS, findChatbotAdapter, hostMatches } = loadChatbotAdapters();
+import { CHATBOT_ADAPTERS, findChatbotAdapter, hostMatches } from '../src/utils/chatbot-adapters.ts';
 
 test('every adapter has a unique id, display name, host list and non-empty selectors', () => {
   const seenIds = new Set();

@@ -243,19 +243,3 @@ export function loadTocApp(opts = {}) {
   };
 }
 
-/**
- * Load the real per-site chatbot adapter table from src/utils/chatbot-adapters.ts
- * (declarative data plus host matching) for sandboxes that strip imports.
- */
-export function loadChatbotAdapters() {
-  const file = path.join(repoRoot, 'src/utils/chatbot-adapters.ts');
-  const source = stripImportsAndExports(stripTsSyntax(fs.readFileSync(file, 'utf8')));
-  const sandbox = { console, document: { querySelectorAll() { return []; } }, __exports: {} };
-  sandbox.globalThis = sandbox;
-  vm.runInNewContext(
-    source + '\n__exports.CHATBOT_ADAPTERS = CHATBOT_ADAPTERS;\n__exports.findChatbotAdapter = findChatbotAdapter;\n__exports.hostMatches = hostMatches;',
-    sandbox,
-    { filename: file }
-  );
-  return sandbox.__exports;
-}
