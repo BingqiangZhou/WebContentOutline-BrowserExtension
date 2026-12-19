@@ -451,6 +451,26 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
           cfg.maxTurns = 1000;
           void rebuild();
         },
+        draggable: true,
+        menuOpen: dockInstance.isMenuOpen ? dockInstance.isMenuOpen() : false,
+        onMenuEnter: function(e) {
+          if (dockInstance && dockInstance.handleMenuEnter) dockInstance.handleMenuEnter(e);
+        },
+        onMenuLeave: function(e) {
+          if (dockInstance && dockInstance.handleMenuLeave) dockInstance.handleMenuLeave(e);
+        },
+        onMenuClick: function(e) {
+          if (dockInstance && dockInstance.handleMenuClick) dockInstance.handleMenuClick(e);
+        },
+        onMenuKeydown: function(e) {
+          if (dockInstance && dockInstance.handleMenuKeydown) dockInstance.handleMenuKeydown(e);
+        },
+        isMenuOpen: function() {
+          return !!(dockInstance && dockInstance.isMenuOpen && dockInstance.isMenuOpen());
+        },
+        onCloseMenu: function() {
+          if (dockInstance && dockInstance.closeMenu) dockInstance.closeMenu();
+        },
       });
       return panelInstance;
     }
@@ -552,6 +572,11 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
         defaultPinned: !!currentPrefs.defaultPinned,
         items: items,
         onModeChange: onDockModeChange,
+        onMenuOpenChange: function(open) {
+          if (panelInstance && panelInstance.setMenuOpen) {
+            panelInstance.setMenuOpen(open);
+          }
+        },
         onRefresh: rebuild,
         onPick: startPick,
         onSiteConfig: function() { return siteConfig(cfg); },

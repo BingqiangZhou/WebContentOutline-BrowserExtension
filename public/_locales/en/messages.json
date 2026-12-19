@@ -39,6 +39,10 @@
     "message": "TOC quick settings",
     "description": "Tooltip text for the dock settings button"
   },
+  "dockDragTitle": {
+    "message": "Drag to reposition",
+    "description": "Tooltip text for the vertical drag grip in the expanded TOC panel"
+  },
   "dockMoveToLeft": {
     "message": "Move to left side",
     "description": "Quick settings action for moving the dock to the left"

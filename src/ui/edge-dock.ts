@@ -6,8 +6,6 @@ import { createDragController, DragState } from '../utils/drag-helper.js';
 import { EXTENSION_OWNER } from '../utils/constants.js';
 import { getTocShadowRootSync } from './shadow-root.js';
 
-var SVG_NS = 'http://www.w3.org/2000/svg';
-
 var CFG = {
   CLOSE_DELAY_MS: 250,
   PROGRAMMATIC_CLOSE_DELAY_MS: 1800,
@@ -146,50 +144,6 @@ function createDockStateController(options: DockStateControllerOptions) {
   };
 }
 
-function createSvgIcon(paths: string[]): SVGSVGElement {
-  var svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('focusable', 'false');
-  paths.forEach(function(d: string) {
-    var path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('d', d);
-    svg.appendChild(path);
-  });
-  return svg as SVGSVGElement;
-}
-
-function createSettingsIcon() {
-  var icon = document.createElement('span');
-  icon.className = 'toc-edge-dock-settings-icon';
-  icon.setAttribute('aria-hidden', 'true');
-
-  for (var i = 0; i < 3; i++) {
-    var row = document.createElement('span');
-    row.className = 'toc-edge-dock-settings-row';
-    var bullet = document.createElement('span');
-    bullet.className = 'toc-edge-dock-settings-bullet';
-    var line = document.createElement('span');
-    line.className = 'toc-edge-dock-settings-line';
-    row.appendChild(bullet);
-    row.appendChild(line);
-    icon.appendChild(row);
-  }
-
-  return icon;
-}
-
-function createButton(className: string, titleKey: string, fallbackText: string, iconPaths: string[] | undefined): HTMLButtonElement {
-  var button = document.createElement('button');
-  button.type = 'button';
-  button.className = className;
-  var title = msg(titleKey);
-  button.title = (title && title !== titleKey) ? title : fallbackText;
-  button.setAttribute('aria-label', button.title);
-  button.appendChild(createSvgIcon(iconPaths || []));
-  return button;
-}
-
 interface EdgeDockOptions {
   side?: string;
   items?: DockItem[];
@@ -202,6 +156,7 @@ interface EdgeDockOptions {
   onSiteConfig?: () => void;
   onSideChange?: (side: string) => void;
   onModeChange?: (next: string, prev: string, info?: { keyboard?: boolean }) => void;
+  onMenuOpenChange?: (open: boolean) => void;
   onDeactivate?: () => void;
 }
 
@@ -217,6 +172,7 @@ export function renderEdgeDock(options: EdgeDockOptions) {
   var persistTimer: ReturnType<typeof setTimeout> | null = null;
   var resizeRaf: number | null = null;
   var menuCloseTimer: ReturnType<typeof setTimeout> | null = null;
+  var openedByHover = false;
   var dockItems: DockItem[] = Array.isArray(options.items) ? options.items : [];
   var activeIndex = -1;
   // When true, the dock hides itself entirely while it has zero items (a page
@@ -254,16 +210,6 @@ export function renderEdgeDock(options: EdgeDockOptions) {
   toolbar.className = 'toc-edge-dock-toolbar';
   toolbar.setAttribute('role', 'toolbar');
 
-  var settingsButton = createButton(
-    'toc-edge-dock-button toc-edge-dock-settings',
-    'dockSettingsTitle',
-    'TOC settings',
-    []
-  );
-  settingsButton.replaceChildren(createSettingsIcon());
-  settingsButton.setAttribute('aria-haspopup', 'menu');
-  settingsButton.setAttribute('aria-expanded', 'false');
-
   var tocButton = document.createElement('div');
   tocButton.className = 'toc-edge-dock-button toc-edge-dock-toc';
   tocButton.tabIndex = 0;
@@ -296,6 +242,12 @@ export function renderEdgeDock(options: EdgeDockOptions) {
     var range = previewWindowRange(dockItems.length, activeIndex, 12);
     previewWindowStart = range.start;
     previewWindowSize = range.end - range.start;
+    if (dockItems.length === 0 && !emptyHidden) {
+      var placeholder = document.createElement('span');
+      placeholder.className = 'toc-edge-dock-preview-empty';
+      placeholder.setAttribute('aria-hidden', 'true');
+      preview.appendChild(placeholder);
+    }
     var restoredFocusBtn: HTMLButtonElement | null = null;
     for (var idx = range.start; idx < range.end; idx++) {
       var item = dockItems[idx];
@@ -369,17 +321,24 @@ export function renderEdgeDock(options: EdgeDockOptions) {
     navigatePreviewItem(parseInt((line as HTMLElement).dataset.index || '0', 10));
   }
 
-  toolbar.appendChild(settingsButton);
   toolbar.appendChild(tocButton);
   root.appendChild(panelHost);
   root.appendChild(quickMenu);
   root.appendChild(toolbar);
   (getTocShadowRootSync() ?? document.documentElement).appendChild(root);
 
+  function setMenuVisible(visible: boolean): void {
+    var wasHidden = quickMenu.hidden;
+    quickMenu.hidden = !visible;
+    if (wasHidden !== quickMenu.hidden) {
+      options.onMenuOpenChange && options.onMenuOpenChange(visible);
+    }
+  }
+
   function closeMenu() {
     cancelMenuClose();
-    quickMenu.hidden = true;
-    settingsButton.setAttribute('aria-expanded', 'false');
+    openedByHover = false;
+    setMenuVisible(false);
   }
 
   function cancelMenuClose() {
@@ -395,11 +354,10 @@ export function renderEdgeDock(options: EdgeDockOptions) {
     menuCloseTimer = setTimeout(closeMenu, CFG.CLOSE_DELAY_MS);
   }
 
-  function openMenu(focusFirst?: boolean) {
+  function openMenu(focusFirst?: boolean, byHover?: boolean) {
     cancelMenuClose();
-    if (controller.getMode() === 'peek') controller.collapse();
-    quickMenu.hidden = false;
-    settingsButton.setAttribute('aria-expanded', 'true');
+    openedByHover = !!byHover;
+    setMenuVisible(true);
     if (focusFirst) {
       // Move focus to the first menu item when opened via keyboard or click
       // (the role="menu" contract) — NOT on hover, which would steal focus.
@@ -429,7 +387,10 @@ export function renderEdgeDock(options: EdgeDockOptions) {
 
   quickMenu.setAttribute('role', 'menu');
   createMenuButton('buttonRefresh', 'Refresh', options.onRefresh);
-  createMenuButton('buttonPickElement', 'Pick element', options.onPick);
+  createMenuButton('buttonPickElement', 'Pick element', function() {
+    if (controller.getMode() === 'peek') controller.collapse();
+    options.onPick && options.onPick();
+  });
   createMenuButton('buttonSiteConfig', 'Site settings', options.onSiteConfig);
   var sideButton = createMenuButton('dockMoveToLeft', 'Move to left', function() {
     updateSide(side === 'left' ? 'right' : 'left', true);
@@ -442,6 +403,7 @@ export function renderEdgeDock(options: EdgeDockOptions) {
     initialMode: options.initialMode,
     closeDelayMs: options.closeDelayMs,
     onChange: function(next: string, prev: string): void {
+      if (next === 'collapsed') closeMenu();
       root.setAttribute('data-mode', next);
       tocButton.setAttribute('aria-expanded', next === 'collapsed' ? 'false' : 'true');
       panelHost.hidden = next === 'collapsed';
@@ -464,6 +426,9 @@ export function renderEdgeDock(options: EdgeDockOptions) {
     var text = msg(key);
     sideButton.textContent = (text && text !== key) ? text : fallback;
     if (persist) {
+      if (controller.getMode() === 'peek') {
+        controller.collapse();
+      }
       persistPosition();
       options.onSideChange && options.onSideChange(side);
     }
@@ -514,25 +479,31 @@ export function renderEdgeDock(options: EdgeDockOptions) {
   restorePosition();
 
   var dragController = createDragController({
-    element: toolbar,
+    element: root,
     shouldStart: function(e: PointerEvent): boolean {
       var t = e && (e.target as HTMLElement);
+      if (!t || !t.closest) return false;
+      if (
+        t.closest('button, input, a, select, textarea, .toc-resize-handle, .toc-edge-dock-preview-line, .toc-edge-dock-menu')
+      ) {
+        return false;
+      }
       return !!(
-        t &&
-        t.closest &&
-        t.closest('.toc-edge-dock-button') &&
-        !t.closest('.toc-edge-dock-preview-line')
+        t.closest('.toc-drag-handle') ||
+        t.closest('.toc-panel-top') ||
+        t.closest('.toc-edge-dock-toc')
       );
     },
-    getRect: function() { return toolbar.getBoundingClientRect(); },
+    getRect: function() { return root.getBoundingClientRect(); },
     onStart: function() {
-      toolbar.classList.add('toc-edge-dock-dragging');
+      closeMenu();
+      root.classList.add('toc-edge-dock-dragging');
     },
     onMove: function(drag: DragState, e: PointerEvent): void {
       setTop(e.clientY - drag.offsetY);
     },
     onEnd: function(drag: DragState): void {
-      toolbar.classList.remove('toc-edge-dock-dragging');
+      root.classList.remove('toc-edge-dock-dragging');
       if (!drag.moved || drag.cancelled) return;
       suppressClick = true;
       setTimeout(function() { suppressClick = false; }, 0);
@@ -587,10 +558,52 @@ export function renderEdgeDock(options: EdgeDockOptions) {
     lastPointerType = (e && e.pointerType) || 'mouse';
   }
 
-  function onSettingsPointerEnter(e: PointerEvent): void {
+  function handleMenuEnter(e: PointerEvent): void {
     lastPointerType = (e && e.pointerType) || 'mouse';
     lastInputWasKeyboard = false;
-    if (lastPointerType !== 'touch') openMenu();
+    if (lastPointerType !== 'touch') {
+      if (quickMenu.hidden) openMenu(false, true);
+      else cancelMenuClose();
+    }
+  }
+
+  function handleMenuLeave(e: PointerEvent): void {
+    var rel = e && (e.relatedTarget as Node | null);
+    if (rel && quickMenu.contains(rel)) return;
+    if (lastPointerType !== 'touch') scheduleMenuClose();
+  }
+
+  function handleMenuClick(e?: MouseEvent): void {
+    if (suppressClick) return;
+    if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+    if (quickMenu.hidden) {
+      openMenu(true, false);
+    } else if (openedByHover) {
+      openedByHover = false;
+    } else {
+      closeMenu();
+    }
+  }
+
+  function handleMenuKeydown(e: KeyboardEvent): void {
+    if (!e) return;
+    lastInputWasKeyboard = true;
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      e.stopPropagation();
+      openMenu(true, false);
+    }
+  }
+
+  function onQuickMenuPointerEnter(): void {
+    cancelMenuClose();
+    controller.cancelCollapse();
+  }
+
+  function onQuickMenuPointerLeave(e: PointerEvent): void {
+    var rel = e && (e.relatedTarget as HTMLElement | null);
+    if (rel && rel.closest && rel.closest('.toc-menu-btn')) return;
+    if (lastPointerType !== 'touch') scheduleMenuClose();
   }
 
   function onTocClick() {
@@ -599,18 +612,11 @@ export function renderEdgeDock(options: EdgeDockOptions) {
     controller.activate();
   }
 
-  function onSettingsClick() {
-    if (suppressClick) return;
-    openMenu(true);
-  }
-
   function onRootFocusIn(e: FocusEvent): void {
     controller.cancelCollapse();
     cancelMenuClose();
     var t = e && (e.target as HTMLElement | null);
-    if (t === settingsButton) {
-      openMenu(true);
-    } else if (
+    if (
       t &&
       (
         t === tocButton ||
@@ -659,12 +665,34 @@ export function renderEdgeDock(options: EdgeDockOptions) {
     }
     if (!e || e.key !== 'Escape') return;
     if (!quickMenu.hidden) {
+      e.preventDefault();
       closeMenu();
-      settingsButton.focus();
+      var menuTrigger = root.querySelector('.toc-menu-btn') as HTMLElement | null;
+      if (menuTrigger && typeof menuTrigger.focus === 'function') {
+        try { menuTrigger.focus(); } catch (_) {}
+      } else {
+        tocButton.focus();
+      }
       return;
     }
     controller.collapse();
     tocButton.focus();
+  }
+
+  function pointerPathInfo(e: PointerEvent): { insideRoot: boolean; insideMenu: boolean; insideMenuTrigger: boolean } {
+    var path: EventTarget[] = [];
+    try { path = (e && e.composedPath && e.composedPath()) || []; } catch (_) {}
+    var insideRoot = path.indexOf(root) >= 0;
+    var insideMenu = path.indexOf(quickMenu) >= 0;
+    var insideMenuTrigger = false;
+    for (var i = 0; i < path.length; i++) {
+      var n = path[i] as HTMLElement | null;
+      if (n && n.classList && n.classList.contains('toc-menu-btn')) {
+        insideMenuTrigger = true;
+        break;
+      }
+    }
+    return { insideRoot: insideRoot, insideMenu: insideMenu, insideMenuTrigger: insideMenuTrigger };
   }
 
   function onDocumentPointerDown(e: PointerEvent): void {
@@ -682,24 +710,20 @@ export function renderEdgeDock(options: EdgeDockOptions) {
       }
       if (hitsHost) return;
     }
-    var inside = false;
-    try { inside = !!(e && e.composedPath && (e.composedPath().indexOf(root) >= 0)); } catch (_) {}
-    handleOutsidePointerDown(inside);
+    handleOutsidePointerDown(pointerPathInfo(e));
   }
 
   function onShadowPointerDown(e: PointerEvent): void {
-    var inside = false;
-    try { inside = !!(e && e.composedPath && (e.composedPath().indexOf(root) >= 0)); } catch (_) {}
-    handleOutsidePointerDown(inside);
+    handleOutsidePointerDown(pointerPathInfo(e));
   }
 
-  function handleOutsidePointerDown(inside: boolean): void {
+  function handleOutsidePointerDown(info: { insideRoot: boolean; insideMenu: boolean; insideMenuTrigger: boolean }): void {
     lastInputWasKeyboard = false;
-    if (!quickMenu.hidden && !inside) closeMenu();
+    if (!quickMenu.hidden && !info.insideMenu && !info.insideMenuTrigger) closeMenu();
     if (
       lastPointerType === 'touch' &&
       controller.getMode() === 'peek' &&
-      !inside
+      !info.insideRoot
     ) {
       controller.collapse();
     }
@@ -728,8 +752,8 @@ export function renderEdgeDock(options: EdgeDockOptions) {
   tocButton.addEventListener('pointerdown', onTocPointerDown, { signal: ac.signal });
   tocButton.addEventListener('click', onTocClick, { signal: ac.signal });
   preview.addEventListener('click', onPreviewClick, { signal: ac.signal });
-  settingsButton.addEventListener('pointerenter', onSettingsPointerEnter, { signal: ac.signal });
-  settingsButton.addEventListener('click', onSettingsClick, { signal: ac.signal });
+  quickMenu.addEventListener('pointerenter', onQuickMenuPointerEnter, { signal: ac.signal });
+  quickMenu.addEventListener('pointerleave', onQuickMenuPointerLeave, { signal: ac.signal });
   document.addEventListener('pointerdown', onDocumentPointerDown, { capture: true, signal: ac.signal });
   var shadowRoot = getTocShadowRootSync();
   if (shadowRoot && shadowRoot.addEventListener) {
@@ -752,6 +776,7 @@ export function renderEdgeDock(options: EdgeDockOptions) {
   root.__TOC_CLEANUP__ = destroy;
 
   return {
+    closeMenu: closeMenu,
     collapse: function(opts?: { focus?: boolean }) {
       closeMenu();
       controller.collapse();
@@ -763,6 +788,11 @@ export function renderEdgeDock(options: EdgeDockOptions) {
     getMode: controller.getMode,
     getPanelHost: function() { return panelHost; },
     getSide: function() { return side; },
+    handleMenuClick: handleMenuClick,
+    handleMenuEnter: handleMenuEnter,
+    handleMenuKeydown: handleMenuKeydown,
+    handleMenuLeave: handleMenuLeave,
+    isMenuOpen: function() { return !quickMenu.hidden; },
     isPinned: function() { return controller.getMode() === 'pinned'; },
     pin: function() {
       closeMenu();
@@ -792,7 +822,10 @@ export function renderEdgeDock(options: EdgeDockOptions) {
       applyEmptyState();
     },
     setEmptyHidden: function(hidden: boolean) {
-      emptyHidden = !!hidden;
+      var next = !!hidden;
+      var changed = next !== emptyHidden;
+      emptyHidden = next;
+      if (changed && dockItems.length === 0) renderPreview();
       applyEmptyState();
     },
     setSide: function(nextSide: string) { updateSide(nextSide, true); }

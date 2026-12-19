@@ -39,6 +39,10 @@
     "message": "目录快捷设置",
     "description": "工具条设置按钮的提示文本"
   },
+  "dockDragTitle": {
+    "message": "拖动调整位置",
+    "description": "展开目录面板中用于上下拖拽位置的抓手提示文本"
+  },
   "dockMoveToLeft": {
     "message": "移动到左侧",
     "description": "将工具条移动到左侧的快捷操作"

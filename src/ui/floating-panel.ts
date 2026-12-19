@@ -73,6 +73,17 @@ interface FloatingPanelOpts {
   onTogglePromptsOnly?: (next: boolean) => void;
   /** Invoked when the user clicks "Load all turns" on a truncated chat outline. */
   onLoadAllTurns?: () => void;
+  /** Whether the dock's quick menu is currently open. */
+  menuOpen?: boolean;
+  /** Pointer/click/keyboard hooks for the quick-menu trigger button. */
+  onMenuEnter?: (e: PointerEvent) => void;
+  onMenuLeave?: (e: PointerEvent) => void;
+  onMenuClick?: (e: MouseEvent) => void;
+  onMenuKeydown?: (e: KeyboardEvent) => void;
+  isMenuOpen?: () => boolean;
+  onCloseMenu?: () => void;
+  /** Render the vertical-drag grip in the panel top bar (dragging is owned by edge-dock). */
+  draggable?: boolean;
   navLock?: { lock: (durationMs?: number) => void; unlock: () => void; isLocked: () => boolean };
   [key: string]: any;
 }
@@ -97,6 +108,12 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     var promptsOnly = !!opts.promptsOnly;
     var onTogglePromptsOnly: ((next: boolean) => void) | undefined = typeof opts.onTogglePromptsOnly === 'function' ? opts.onTogglePromptsOnly : undefined;
     var onLoadAllTurns: (() => void) | undefined = typeof opts.onLoadAllTurns === 'function' ? opts.onLoadAllTurns : undefined;
+    var onMenuEnter: ((e: PointerEvent) => void) | undefined = typeof opts.onMenuEnter === 'function' ? opts.onMenuEnter : undefined;
+    var onMenuLeave: ((e: PointerEvent) => void) | undefined = typeof opts.onMenuLeave === 'function' ? opts.onMenuLeave : undefined;
+    var onMenuClick: ((e: MouseEvent) => void) | undefined = typeof opts.onMenuClick === 'function' ? opts.onMenuClick : undefined;
+    var onMenuKeydown: ((e: KeyboardEvent) => void) | undefined = typeof opts.onMenuKeydown === 'function' ? opts.onMenuKeydown : undefined;
+    var isMenuOpen: (() => boolean) | undefined = typeof opts.isMenuOpen === 'function' ? opts.isMenuOpen : undefined;
+    var onCloseMenu: (() => void) | undefined = typeof opts.onCloseMenu === 'function' ? opts.onCloseMenu : undefined;
     var currentSide = normalizeSide(side);
     var pointerInList = false;
     // Track collapsed parent sections by underlying heading element so state survives streaming rebuilds.
@@ -174,6 +191,12 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     onPanelKeydown = function(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         e.preventDefault();
+        if (isMenuOpen && isMenuOpen()) {
+          e.stopPropagation();
+          onCloseMenu && onCloseMenu();
+          focusMenuButton();
+          return;
+        }
         if (e.target === searchInput && searchInput.value) {
           e.stopPropagation();
           searchInput.value = '';
@@ -236,6 +259,90 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
         applyFilter();
         onTogglePromptsOnly && onTogglePromptsOnly(promptsOnly);
       }, { signal: listenersController.signal });
+    }
+
+    // --- Subtle vertical-drag grip (dragging itself is owned by edge-dock) ---
+    var dragHandle: HTMLSpanElement | null = null;
+    if (opts.draggable) {
+      dragHandle = document.createElement('span');
+      dragHandle.className = 'toc-drag-handle';
+      dragHandle.setAttribute('aria-hidden', 'true');
+      var dragTitleRaw = msg('dockDragTitle');
+      dragHandle.title = (dragTitleRaw && dragTitleRaw !== 'dockDragTitle') ? dragTitleRaw : 'Drag to reposition';
+      try {
+        var gripSvgNs = 'http://www.w3.org/2000/svg';
+        var gripSvg = document.createElementNS(gripSvgNs, 'svg');
+        gripSvg.setAttribute('viewBox', '0 0 12 18');
+        gripSvg.setAttribute('aria-hidden', 'true');
+        gripSvg.setAttribute('focusable', 'false');
+        var gripPaths = [
+          'M4.5 4a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 0 1 2.4 0Z',
+          'M9.9 4a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 0 1 2.4 0Z',
+          'M4.5 9a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 0 1 2.4 0Z',
+          'M9.9 9a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 0 1 2.4 0Z',
+          'M4.5 14a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 0 1 2.4 0Z',
+          'M9.9 14a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 0 1 2.4 0Z'
+        ];
+        for (var g = 0; g < gripPaths.length; g++) {
+          var gp = document.createElementNS(gripSvgNs, 'path');
+          gp.setAttribute('d', gripPaths[g]);
+          gripSvg.appendChild(gp);
+        }
+        dragHandle.appendChild(gripSvg);
+      } catch (_) {}
+    }
+
+    // --- Quick-menu trigger button ('⋯', opens edge-dock's 5-action menu) ---
+    var menuBtn: HTMLButtonElement | null = null;
+    var menuOpen = !!opts.menuOpen;
+    function syncMenuButton(): void {
+      if (!menuBtn) return;
+      menuBtn.setAttribute('aria-expanded', menuOpen ? 'true' : 'false');
+      menuBtn.classList.toggle('toc-tool-btn-active', menuOpen);
+    }
+    var setMenuOpen = function(nextOpen: boolean): void {
+      menuOpen = !!nextOpen;
+      syncMenuButton();
+    };
+    var focusMenuButton = function(): void {
+      if (menuBtn && typeof menuBtn.focus === 'function') {
+        try { menuBtn.focus({ preventScroll: true }); } catch (_) {}
+      }
+    };
+    if (onMenuEnter || onMenuClick) {
+      menuBtn = makeToolbarIconBtn('toc-tool-btn toc-menu-btn', [
+        'M6.2 12a1.4 1.4 0 1 1-2.8 0 1.4 1.4 0 0 1 2.8 0Z',
+        'M13.4 12a1.4 1.4 0 1 1-2.8 0 1.4 1.4 0 0 1 2.8 0Z',
+        'M20.6 12a1.4 1.4 0 1 1-2.8 0 1.4 1.4 0 0 1 2.8 0Z'
+      ]);
+      var menuTitleRaw = msg('dockSettingsTitle');
+      var menuTitle = (menuTitleRaw && menuTitleRaw !== 'dockSettingsTitle') ? menuTitleRaw : 'TOC quick settings';
+      menuBtn.title = menuTitle;
+      menuBtn.setAttribute('aria-label', menuTitle);
+      menuBtn.setAttribute('aria-haspopup', 'menu');
+      syncMenuButton();
+      if (onMenuEnter) {
+        menuBtn.addEventListener('pointerenter', function(e: PointerEvent) {
+          onMenuEnter && onMenuEnter(e);
+        }, { signal: listenersController.signal });
+      }
+      if (onMenuLeave) {
+        menuBtn.addEventListener('pointerleave', function(e: PointerEvent) {
+          onMenuLeave && onMenuLeave(e);
+        }, { signal: listenersController.signal });
+      }
+      if (onMenuClick) {
+        menuBtn.addEventListener('click', function(e: MouseEvent) {
+          e.preventDefault();
+          e.stopPropagation();
+          onMenuClick && onMenuClick(e);
+        }, { signal: listenersController.signal });
+      }
+      if (onMenuKeydown) {
+        menuBtn.addEventListener('keydown', function(e: KeyboardEvent) {
+          onMenuKeydown && onMenuKeydown(e);
+        }, { signal: listenersController.signal });
+      }
     }
 
     // --- Pin toggle button (top-right when right-docked, top-left when left-docked) ---
@@ -425,7 +532,7 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       }
       // Stay visible while a query is typed even if updates shrink the list.
       searchWrap.hidden = items.length < CFG.SEARCH_MIN_ITEMS && !q;
-      var hasVisibleTools = !searchWrap.hidden || !!pinBtn || (!!promptsBtn && !promptsBtn.hidden);
+      var hasVisibleTools = !searchWrap.hidden || !!dragHandle || !!menuBtn || !!pinBtn || (!!promptsBtn && !promptsBtn.hidden);
       panelTop.hidden = !hasVisibleTools;
       noMatch.hidden = !(q && items.length > 0 && shown === 0);
     }
@@ -697,8 +804,10 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     };
     list.addEventListener('keydown', onListKeydown, { signal: listenersController.signal });
 
+    if (dragHandle) panelTop.appendChild(dragHandle);
     panelTop.appendChild(searchWrap);
     if (promptsBtn) panelTop.appendChild(promptsBtn);
+    if (menuBtn) panelTop.appendChild(menuBtn);
     if (pinBtn) panelTop.appendChild(pinBtn);
     if (resizeHandle) panel.appendChild(resizeHandle);
     panel.appendChild(panelTop);
@@ -844,6 +953,8 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       updateItems,
       focusActive,
       focusSearch,
+      focusMenuButton,
+      setMenuOpen,
       setPinned,
       setPromptsOnly,
       setPanelWidth,

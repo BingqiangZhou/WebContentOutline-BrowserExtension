@@ -180,7 +180,9 @@
   user-select: none !important;
 }
 
-.toc-edge-dock-dragging {
+.toc-edge-dock-dragging,
+.toc-edge-dock-dragging .toc-panel-top,
+.toc-edge-dock-dragging .toc-drag-handle {
   cursor: grabbing !important;
 }
 
@@ -207,28 +209,6 @@
   border-radius: 0 12px 12px 0 !important;
 }
 
-.toc-edge-dock-settings {
-  align-self: flex-end !important;
-  width: 28px !important;
-  height: 28px !important;
-  border: 1px solid var(--toc-dock-border) !important;
-  border-radius: 999px !important;
-  margin-right: 6px !important;
-}
-
-.toc-edge-dock-right .toc-edge-dock-settings {
-  border-right: 1px solid var(--toc-dock-border) !important;
-  border-radius: 999px !important;
-}
-
-.toc-edge-dock-left .toc-edge-dock-settings {
-  align-self: flex-start !important;
-  border-left: 1px solid var(--toc-dock-border) !important;
-  border-radius: 999px !important;
-  margin-left: 6px !important;
-  margin-right: 0 !important;
-}
-
 .toc-edge-dock-button:hover,
 .toc-edge-dock-button[aria-expanded="true"] {
   background: var(--toc-dock-hover) !important;
@@ -242,38 +222,6 @@
   stroke-linecap: round !important;
   stroke-linejoin: round !important;
   stroke-width: 1.8 !important;
-}
-
-.toc-edge-dock-settings-icon {
-  display: flex !important;
-  flex-direction: column !important;
-  justify-content: space-between !important;
-  width: 14px !important;
-  height: 12px !important;
-}
-
-.toc-edge-dock-settings-row {
-  display: flex !important;
-  align-items: center !important;
-  gap: 2px !important;
-  width: 14px !important;
-  height: 3px !important;
-}
-
-.toc-edge-dock-settings-bullet {
-  display: block !important;
-  width: 3px !important;
-  height: 3px !important;
-  border-radius: 1px !important;
-  background: currentColor !important;
-}
-
-.toc-edge-dock-settings-line {
-  display: block !important;
-  width: 9px !important;
-  height: 2px !important;
-  border-radius: 999px !important;
-  background: currentColor !important;
 }
 
 .toc-edge-dock-toc {
@@ -312,6 +260,15 @@
   background: var(--toc-preview-line) !important;
   transition: box-shadow 0.15s ease !important;
   cursor: pointer !important;
+}
+
+.toc-edge-dock-preview-empty {
+  display: block !important;
+  width: 18px !important;
+  height: 3px !important;
+  border-radius: 999px !important;
+  background: var(--toc-preview-line) !important;
+  opacity: 0.45 !important;
 }
 
 .toc-edge-dock-preview-line-active {
@@ -381,7 +338,7 @@
 }
 
 .toc-edge-dock-panel-host {
-  top: 40px !important;
+  top: 0 !important;
   z-index: 1 !important;
   display: block !important;
 }
@@ -395,13 +352,15 @@
 }
 
 .toc-edge-dock-right .toc-edge-dock-menu {
-  top: 0 !important;
-  right: 60px !important;
+  top: 42px !important;
+  right: 8px !important;
+  left: auto !important;
 }
 
 .toc-edge-dock-left .toc-edge-dock-menu {
-  top: 0 !important;
-  left: 60px !important;
+  top: 42px !important;
+  left: 8px !important;
+  right: auto !important;
 }
 
 .toc-edge-dock-panel-host[hidden],
@@ -1060,6 +1019,7 @@
   justify-content: flex-end !important;
   gap: 6px !important;
   padding: 8px 8px 0 8px !important;
+  cursor: grab !important;
 }
 
 .toc-floating-left .toc-panel-top {
@@ -1311,6 +1271,49 @@
 .toc-tool-btn:focus-visible {
   outline: 2px solid var(--toc-focus-ring, rgba(47, 111, 235, 0.85)) !important;
   outline-offset: 1px !important;
+}
+
+.toc-menu-btn svg path {
+  fill: currentColor !important;
+  stroke: none !important;
+}
+
+.toc-drag-handle {
+  flex: 0 0 auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 18px !important;
+  height: 28px !important;
+  margin-right: auto !important;
+  border-radius: 6px !important;
+  color: var(--toc-text-muted) !important;
+  opacity: 0.45 !important;
+  cursor: grab !important;
+  user-select: none !important;
+  transition: opacity 0.15s ease, background-color 0.15s ease !important;
+}
+
+.toc-floating-left .toc-drag-handle {
+  margin-left: auto !important;
+  margin-right: 0 !important;
+}
+
+.toc-drag-handle:hover {
+  opacity: 0.85 !important;
+  background: var(--toc-bg-hover-item) !important;
+}
+
+.toc-drag-handle svg {
+  display: block !important;
+  width: 10px !important;
+  height: 15px !important;
+  pointer-events: none !important;
+}
+
+.toc-drag-handle svg path {
+  fill: currentColor !important;
+  stroke: none !important;
 }
 
 /* ============================================
@@ -1578,6 +1581,7 @@
   .toc-pin-btn,
   .toc-pin-btn svg,
   .toc-tool-btn,
+  .toc-drag-handle,
   .toc-btn,
   .toc-selector-item {
     transition: none !important;

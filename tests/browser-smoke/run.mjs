@@ -332,15 +332,28 @@ async function run() {
       await page.mouse.click(lastCenter.x, lastCenter.y);
       await waitFor(() => page.evaluate((y0) => window.scrollY > y0, beforeY), { label: 'page scroll after TOC click' });
 
-      // Quick-menu buttons inside the closed Shadow DOM must be clickable with a
-      // real mouse (a document-level pointerdown listener cannot see `root` in
-      // closed-shadow composedPath and used to close the menu before click fired).
-      const settingsBtn = await waitFor(async () => {
+      // No always-visible circular settings icon should exist on the edge dock.
+      const shadowBeforeMenu = await getExtensionShadowRoot(cdp);
+      assert.equal(
+        findNodes(shadowBeforeMenu.shadow, (n) => hasClass(n, 'toc-edge-dock-settings')).length,
+        0,
+        'no persistent circular settings icon exists in the edge dock'
+      );
+
+      // Quick-menu buttons inside the closed Shadow DOM must be reachable from
+      // the expanded panel's '⋯' button and clickable with a real mouse (a
+      // document-level pointerdown listener cannot see `root` in closed-shadow
+      // composedPath and used to close the menu before click fired).
+      const menuBtn = await waitFor(async () => {
         const res = await getExtensionShadowRoot(cdp);
-        return res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-edge-dock-settings'))[0];
-      }, { label: 'dock settings button' });
-      const gearPos = await nodeCenter(cdp, settingsBtn.nodeId);
-      await page.mouse.move(gearPos.x, gearPos.y);
+        return res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-menu-btn'))[0];
+      }, { label: 'panel quick-menu button' });
+      const menuDotPath = findNodes(menuBtn, (n) => n.nodeName.toLowerCase() === 'path')[0];
+      assert.ok(menuDotPath, 'menu button SVG path renders inside button');
+      const menuDotBox = await cdp.send('DOM.getBoxModel', { nodeId: menuDotPath.nodeId });
+      assert.ok(menuDotBox.model.width > 0 && menuDotBox.model.height > 0, `menu button SVG dot must have painted geometry: ${menuDotBox.model.width}x${menuDotBox.model.height}`);
+      const menuBtnPos = await nodeCenter(cdp, menuBtn.nodeId);
+      await page.mouse.move(menuBtnPos.x, menuBtnPos.y);
 
       const siteConfigBtn = await waitFor(async () => {
         const res = await getExtensionShadowRoot(cdp);
@@ -362,7 +375,13 @@ async function run() {
       }, { label: 'Site Config overlay dialog closed' });
 
       // Pick Element menu item starts the crosshair picker on the page.
-      await page.mouse.move(gearPos.x, gearPos.y);
+      await expandDockAndReadItems(page, cdp);
+      const menuBtn2 = await waitFor(async () => {
+        const res = await getExtensionShadowRoot(cdp);
+        return res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-menu-btn'))[0];
+      }, { label: 'panel quick-menu button (pick)' });
+      const menuBtnPos2 = await nodeCenter(cdp, menuBtn2.nodeId);
+      await page.mouse.move(menuBtnPos2.x, menuBtnPos2.y);
       const pickBtn = await waitFor(async () => {
         const res = await getExtensionShadowRoot(cdp);
         const menu = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-edge-dock-menu') && !isHiddenNode(n))[0];
@@ -406,9 +425,9 @@ async function run() {
       );
 
       // Move dock to left while pinned → pin button moves to top-left corner!
-      const freshGear = findNodes(stillPinned.shadow, (n) => hasClass(n, 'toc-edge-dock-settings'))[0];
-      const gearPos2 = await nodeCenter(cdp, freshGear.nodeId);
-      await page.mouse.move(gearPos2.x, gearPos2.y);
+      const pinnedMenuBtn = findNodes(stillPinned.shadow, (n) => hasClass(n, 'toc-menu-btn'))[0];
+      const pinnedMenuPos = await nodeCenter(cdp, pinnedMenuBtn.nodeId);
+      await page.mouse.move(pinnedMenuPos.x, pinnedMenuPos.y);
       const moveLeftBtn = await waitFor(async () => {
         const res = await getExtensionShadowRoot(cdp);
         const menu = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-edge-dock-menu') && !isHiddenNode(n))[0];
