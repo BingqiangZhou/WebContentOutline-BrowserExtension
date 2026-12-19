@@ -289,6 +289,14 @@
     "message": "取消固定",
     "description": "取消固定展开目录面板的按钮提示与无障碍标签"
   },
+  "hideList": {
+    "message": "隐藏目录列表",
+    "description": "隐藏目录列表并在页面边缘仅保留一行短横线的按钮提示与无障碍标签"
+  },
+  "showList": {
+    "message": "显示目录列表",
+    "description": "恢复显示目录列表与边缘预览横线的按钮提示与无障碍标签"
+  },
   "promptsOnlyMode": {
     "message": "仅看我的提问",
     "description": "筛选 AI 对话目录仅显示用户提问的提示"

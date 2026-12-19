@@ -289,6 +289,14 @@
     "message": "Unpin outline",
     "description": "Tooltip and accessible label to unpin the expanded TOC panel"
   },
+  "hideList": {
+    "message": "Hide outline list",
+    "description": "Tooltip and accessible label to minimize the TOC to a single edge line and hide the list body"
+  },
+  "showList": {
+    "message": "Show outline list",
+    "description": "Tooltip and accessible label to restore the outline list body and edge preview lines"
+  },
   "promptsOnlyMode": {
     "message": "Show prompts only",
     "description": "Tooltip to filter chatbot outline to user prompts only"

@@ -316,6 +316,7 @@ interface NormalizedPosition {
   updatedAt?: number;
   anchorX?: string;
   pinned?: boolean;
+  listHidden?: boolean;
 }
 
 function normalizePosition(value: unknown): NormalizedPosition | null {
@@ -329,6 +330,7 @@ function normalizePosition(value: unknown): NormalizedPosition | null {
   if (Number.isFinite(updatedAt)) result.updatedAt = updatedAt;
   if (val.anchorX === 'left' || val.anchorX === 'right') result.anchorX = val.anchorX as string;
   if (typeof val.pinned === 'boolean') result.pinned = val.pinned;
+  if (typeof val.listHidden === 'boolean') result.listHidden = val.listHidden;
   return result;
 }
 

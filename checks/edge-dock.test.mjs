@@ -322,11 +322,14 @@ test('edge dock styles and localized toolbar labels are present', () => {
   assert.match(css, /\.toc-edge-dock-toc\s*\{[^}]*padding:\s*6px/s);
   assert.match(css, /\.toc-edge-dock-preview\s*\{[^}]*align-items:\s*center[^}]*gap:\s*8px/s);
   assert.match(css, /\.toc-edge-dock-preview-empty\s*\{/);
+  assert.match(css, /\.toc-edge-dock-preview-hidden\s*\{/);
+  assert.match(css, /\.toc-list\[hidden\]\s*\{[^}]*display:\s*none/s);
   assert.match(css, /\.toc-edge-dock\[data-mode="peek"\] \.toc-edge-dock-toc,\s*\.toc-edge-dock\[data-mode="pinned"\] \.toc-edge-dock-toc\s*\{[^}]*visibility:\s*hidden[^}]*pointer-events:\s*none/s);
   assert.match(css, /\.toc-panel-top\s*\{[^}]*display:\s*flex[^}]*align-items:\s*center[^}]*justify-content:\s*flex-end/s);
   assert.match(css, /\.toc-floating-left \.toc-panel-top\s*\{[^}]*flex-direction:\s*row-reverse/s);
-  assert.match(css, /\.toc-pin-btn\s*\{[^}]*width:\s*28px[^}]*height:\s*28px/s);
-  assert.match(css, /\.toc-drag-handle\s*\{[^}]*cursor:\s*grab/s);
+  assert.match(css, /\.toc-pin-btn\s*\{[^}]*width:\s*26px[^}]*height:\s*26px/s);
+  assert.doesNotMatch(css, /\.toc-drag-handle/);
+  assert.match(css, /\.toc-panel-spacer\s*\{[^}]*cursor:\s*grab/s);
   assert.match(css, /\.toc-edge-dock-preview-line/);
   assert.match(css, /\.toc-edge-dock-preview-line\[data-level="6"\]/);
   assert.match(css, /\.toc-edge-dock-panel-host\s*\{[^}]*top:\s*0/s);
@@ -345,7 +348,9 @@ test('edge dock styles and localized toolbar labels are present', () => {
   assert.match(panel, /toc-pick-btn/);
   assert.match(panel, /toc-config-btn/);
   assert.match(panel, /toc-side-btn/);
-  assert.match(panel, /toc-drag-handle/);
+  assert.match(panel, /toc-list-toggle-btn/);
+  assert.doesNotMatch(panel, /toc-drag-handle/);
+  assert.match(panel, /toc-panel-spacer/);
   assert.match(dock, /setItems:/);
   assert.match(dock, /setActiveIndex:/);
   assert.match(dock, /toggleSide:/);
@@ -372,6 +377,8 @@ test('edge dock styles and localized toolbar labels are present', () => {
     assert.match(locale, /"dockMoveToRight"/);
     assert.match(locale, /"pinPanel"/);
     assert.match(locale, /"unpinPanel"/);
+    assert.match(locale, /"hideList"/);
+    assert.match(locale, /"showList"/);
     assert.doesNotMatch(locale, /"dockDeactivate"/);
     assert.doesNotMatch(locale, /"searchPlaceholder"/);
   }
@@ -612,6 +619,9 @@ test('panel top bar exposes direct action buttons without dropdown menu, search 
     closeDelayMs: 250,
     onSideChange(nextSide) {
       if (panel && dock.isPinned()) panel.setSide(nextSide);
+    },
+    onListHiddenChange(hidden) {
+      if (panel) panel.setListHidden(hidden);
     }
   });
   const root = shadowRoot.children[0];
@@ -642,7 +652,9 @@ test('panel top bar exposes direct action buttons without dropdown menu, search 
     onRefresh: () => { calls.refresh++; },
     onPick: () => { if (dock.getMode() === 'peek') dock.collapse(); calls.pick++; },
     onSiteConfig: () => { calls.config++; },
-    onToggleSide: () => dock.toggleSide()
+    onToggleSide: () => dock.toggleSide(),
+    listHidden: dock.isListHidden(),
+    onToggleListHidden: () => dock.toggleListHidden()
   });
 
   assert.equal(root.querySelector('.toc-search'), null, 'no search box in panel');
@@ -652,9 +664,36 @@ test('panel top bar exposes direct action buttons without dropdown menu, search 
   const pickBtn = root.querySelector('.toc-pick-btn');
   const configBtn = root.querySelector('.toc-config-btn');
   const sideBtn = root.querySelector('.toc-side-btn');
+  const listToggleBtn = root.querySelector('.toc-list-toggle-btn');
   const pinBtn = root.querySelector('.toc-pin-btn');
-  const dragHandle = root.querySelector('.toc-drag-handle');
-  assert.ok(refreshBtn && pickBtn && configBtn && sideBtn && pinBtn && dragHandle, 'all direct toolbar controls render');
+  const listEl = root.querySelector('.toc-list');
+  const panelTop = root.querySelector('.toc-panel-top');
+  const spacer = root.querySelector('.toc-panel-spacer');
+  assert.equal(root.querySelector('.toc-drag-handle'), null, 'no separate drag grip icon');
+  assert.ok(refreshBtn && pickBtn && configBtn && sideBtn && listToggleBtn && pinBtn && spacer, 'all direct toolbar controls and draggable spacer render');
+  assert.equal(spacer.title, 'Drag to reposition', 'draggable blank spacer carries reposition tooltip');
+  assert.equal(panelTop.title, 'Drag to reposition', 'panel top blank area carries reposition tooltip');
+  assert.ok(
+    panelTop.children.indexOf(sideBtn) < panelTop.children.indexOf(refreshBtn) &&
+    panelTop.children.indexOf(refreshBtn) < panelTop.children.indexOf(listToggleBtn) &&
+    panelTop.children.indexOf(listToggleBtn) < panelTop.children.indexOf(spacer) &&
+    panelTop.children.indexOf(spacer) < panelTop.children.indexOf(pickBtn),
+    'side toggle, refresh, and list toggle sit in the inner group before the draggable spacer'
+  );
+
+  // Toggling hide/show list collapses edge preview to a single line and hides .toc-list, then restores both.
+  assert.equal(dock.isListHidden(), false);
+  assert.equal(listEl.hidden, false);
+  assert.ok(root.querySelector('.toc-edge-dock-preview-line'), 'preview lines exist before hiding list');
+  listToggleBtn.dispatch('click');
+  assert.equal(dock.isListHidden(), true, 'clicking toggle hides list');
+  assert.equal(listEl.hidden, true, 'panel list body is hidden');
+  assert.equal(root.querySelector('.toc-edge-dock-preview-line'), null, 'multi-line preview replaced by single line');
+  assert.ok(root.querySelector('.toc-edge-dock-preview-hidden'), 'single edge line remains visible when list is hidden');
+  listToggleBtn.dispatch('click');
+  assert.equal(dock.isListHidden(), false, 'clicking toggle again shows list');
+  assert.equal(listEl.hidden, false, 'panel list body restored');
+  assert.ok(root.querySelector('.toc-edge-dock-preview-line'), 'multi-line preview restored');
 
   refreshBtn.dispatch('click');
   configBtn.dispatch('click');

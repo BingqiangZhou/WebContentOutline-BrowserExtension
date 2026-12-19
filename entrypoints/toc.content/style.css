@@ -179,7 +179,7 @@
 
 .toc-edge-dock-dragging,
 .toc-edge-dock-dragging .toc-panel-top,
-.toc-edge-dock-dragging .toc-drag-handle {
+.toc-edge-dock-dragging .toc-panel-spacer {
   cursor: grabbing !important;
 }
 
@@ -266,6 +266,11 @@
   border-radius: 999px !important;
   background: var(--toc-preview-line) !important;
   opacity: 0.45 !important;
+}
+
+.toc-edge-dock-preview-hidden {
+  width: 22px !important;
+  opacity: 0.75 !important;
 }
 
 .toc-edge-dock-preview-line-active {
@@ -957,7 +962,8 @@
    .toc-item would otherwise beat the [hidden] attribute. */
 .toc-item[hidden],
 .toc-empty[hidden],
-.toc-panel-top[hidden] {
+.toc-panel-top[hidden],
+.toc-list[hidden] {
   display: none !important;
 }
 
@@ -966,8 +972,20 @@
   flex-direction: row !important;
   align-items: center !important;
   justify-content: flex-end !important;
-  gap: 3px !important;
-  padding: 8px 8px 0 8px !important;
+  gap: 2px !important;
+  padding: 6px 5px 0 5px !important;
+  cursor: grab !important;
+}
+
+.toc-floating.toc-list-hidden .toc-panel-top {
+  padding: 6px 5px !important;
+}
+
+.toc-panel-spacer {
+  display: block !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  height: 26px !important;
   cursor: grab !important;
 }
 
@@ -980,8 +998,8 @@
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  width: 28px !important;
-  height: 28px !important;
+  width: 26px !important;
+  height: 26px !important;
   border-radius: 7px !important;
   color: var(--toc-text-muted) !important;
   background: transparent !important;
@@ -1150,8 +1168,8 @@
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  width: 28px !important;
-  height: 28px !important;
+  width: 26px !important;
+  height: 26px !important;
   border-radius: 7px !important;
   color: var(--toc-text-muted) !important;
   background: transparent !important;
@@ -1188,44 +1206,6 @@
 .toc-tool-btn:focus-visible {
   outline: 2px solid var(--toc-focus-ring, rgba(47, 111, 235, 0.85)) !important;
   outline-offset: 1px !important;
-}
-
-.toc-drag-handle {
-  flex: 0 0 auto !important;
-  display: inline-flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  width: 16px !important;
-  height: 28px !important;
-  margin-right: auto !important;
-  border-radius: 6px !important;
-  color: var(--toc-text-muted) !important;
-  opacity: 0.45 !important;
-  cursor: grab !important;
-  user-select: none !important;
-  transition: opacity 0.15s ease, background-color 0.15s ease !important;
-}
-
-.toc-floating-left .toc-drag-handle {
-  margin-left: auto !important;
-  margin-right: 0 !important;
-}
-
-.toc-drag-handle:hover {
-  opacity: 0.85 !important;
-  background: var(--toc-bg-hover-item) !important;
-}
-
-.toc-drag-handle svg {
-  display: block !important;
-  width: 10px !important;
-  height: 15px !important;
-  pointer-events: none !important;
-}
-
-.toc-drag-handle svg path {
-  fill: currentColor !important;
-  stroke: none !important;
 }
 
 /* ============================================
@@ -1483,7 +1463,6 @@
   .toc-pin-btn,
   .toc-pin-btn svg,
   .toc-tool-btn,
-  .toc-drag-handle,
   .toc-btn,
   .toc-selector-item {
     transition: none !important;

@@ -520,23 +520,66 @@ async function run() {
       assert.equal(items.length, 12);
       assert.equal(findNodes(longPanel, (n) => hasClass(n, 'toc-search')).length, 0, 'no search box on long outlines');
 
+      const sideBtn = findNodes(longPanel, (n) => hasClass(n, 'toc-side-btn'))[0];
       const refreshBtn = findNodes(longPanel, (n) => hasClass(n, 'toc-refresh-btn'))[0];
       const pickBtn = findNodes(longPanel, (n) => hasClass(n, 'toc-pick-btn'))[0];
       const configBtn = findNodes(longPanel, (n) => hasClass(n, 'toc-config-btn'))[0];
-      const sideBtn = findNodes(longPanel, (n) => hasClass(n, 'toc-side-btn'))[0];
+      const listToggleBtn = findNodes(longPanel, (n) => hasClass(n, 'toc-list-toggle-btn'))[0];
       const longPin = findNodes(longPanel, (n) => hasClass(n, 'toc-pin-btn'))[0];
-      assert.ok(refreshBtn && pickBtn && configBtn && sideBtn && longPin, 'all 5 direct top-bar buttons render');
+      assert.equal(findNodes(longPanel, (n) => hasClass(n, 'toc-drag-handle')).length, 0, 'no separate drag grip icon');
+      assert.ok(sideBtn && refreshBtn && pickBtn && configBtn && listToggleBtn && longPin, 'all 6 direct top-bar buttons render');
 
-      const centers = await Promise.all([refreshBtn, pickBtn, configBtn, sideBtn, longPin].map((n) => nodeCenter(cdp, n.nodeId)));
+      const centers = await Promise.all([sideBtn, refreshBtn, listToggleBtn, pickBtn, configBtn, longPin].map((n) => nodeCenter(cdp, n.nodeId)));
       for (const c of centers) {
         assert.ok(
           Math.abs(c.y - centers[0].y) <= 2,
           `toolbar buttons stay aligned on one horizontal row (${c.y} vs ${centers[0].y})`
         );
       }
+      assert.ok(
+        Math.abs(centers[3].x - centers[2].x) > 40,
+        `inner group (side + refresh + list toggle) separated from outer controls (${centers[2].x} vs ${centers[3].x})`
+      );
 
-      // Click Refresh to verify direct action works and focus enters panel, then Escape closes panel.
-      await page.mouse.click(centers[0].x, centers[0].y);
+      // Click hide-list toggle → list hides, moving away collapses to a single edge line,
+      // hovering that single line re-expands toolbar-only panel, and clicking toggle restores list.
+      await page.mouse.click(centers[2].x, centers[2].y);
+      await waitFor(async () => {
+        const res = await getExtensionShadowRoot(cdp);
+        const listEl = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-list'))[0];
+        return listEl && isHiddenNode(listEl);
+      }, { label: 'outline list hidden after clicking toggle' });
+
+      await page.mouse.move(400, 400);
+      const singleLineNode = await waitFor(async () => {
+        const res = await getExtensionShadowRoot(cdp);
+        if (!res || !res.shadow) return null;
+        if (findNodes(res.shadow, (n) => hasClass(n, 'toc-floating'))[0]) return null;
+        const previewLines = findNodes(res.shadow, (n) => hasClass(n, 'toc-edge-dock-preview-line'));
+        if (previewLines.length !== 0) return null;
+        return findNodes(res.shadow, (n) => hasClass(n, 'toc-edge-dock-preview-hidden'))[0] || null;
+      }, { label: 'collapsed dock leaves single indicator line when list is hidden' });
+
+      const singleLineCenter = await nodeCenter(cdp, singleLineNode.nodeId);
+      await page.mouse.move(singleLineCenter.x, singleLineCenter.y);
+      const restoreBtn = await waitFor(async () => {
+        const res = await getExtensionShadowRoot(cdp);
+        const panel = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-floating'))[0];
+        if (!panel || hasClass(panel, 'toc-floating-expand')) return null;
+        const listEl = findNodes(panel, (n) => hasClass(n, 'toc-list'))[0];
+        if (!listEl || !isHiddenNode(listEl)) return null;
+        return findNodes(panel, (n) => hasClass(n, 'toc-list-toggle-btn'))[0] || null;
+      }, { label: 'hovering single line re-expands compact toolbar panel' });
+
+      const restoreCenter = await nodeCenter(cdp, restoreBtn.nodeId);
+      await page.mouse.click(restoreCenter.x, restoreCenter.y);
+      await waitFor(async () => {
+        const res = await getExtensionShadowRoot(cdp);
+        const listEl = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-list'))[0];
+        return listEl && !isHiddenNode(listEl);
+      }, { label: 'clicking toggle again restores outline list' });
+
+      // Escape closes panel directly.
       await page.keyboard.press('Escape');
       await waitFor(async () => {
         const res = await getExtensionShadowRoot(cdp);

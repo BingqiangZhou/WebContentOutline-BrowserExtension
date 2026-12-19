@@ -28,6 +28,7 @@ interface BadgePos {
   y: number;
   anchorX?: string;
   pinned?: boolean;
+  listHidden?: boolean;
 }
 
 function resolveDockSide(pos: BadgePos | null, viewportWidth: number, fallbackSide: string): string {
@@ -153,6 +154,7 @@ interface EdgeDockOptions {
   onNavigate?: (item: DockItem, index: number) => void;
   onSideChange?: (side: string) => void;
   onModeChange?: (next: string, prev: string, info?: { keyboard?: boolean }) => void;
+  onListHiddenChange?: (hidden: boolean) => void;
 }
 
 export function renderEdgeDock(options: EdgeDockOptions) {
@@ -174,6 +176,10 @@ export function renderEdgeDock(options: EdgeDockOptions) {
   // still work. Pages with custom selectors never hide — the picker/settings
   // entry points must stay reachable there.
   var emptyHidden = false;
+  // When true, the user explicitly minimized the outline list: the edge strip
+  // collapses down to a single indicator line, and hovering expands only the
+  // top toolbar so they can toggle the list back on at any time.
+  var listHidden = false;
 
   function applyEmptyState(): void {
     root.classList.toggle('toc-dock-empty', emptyHidden && dockItems.length === 0);
@@ -228,6 +234,15 @@ export function renderEdgeDock(options: EdgeDockOptions) {
       }
     } catch (_) {}
     preview.replaceChildren();
+    if (listHidden) {
+      previewWindowStart = -1;
+      previewWindowSize = 0;
+      var singleLine = document.createElement('span');
+      singleLine.className = 'toc-edge-dock-preview-empty toc-edge-dock-preview-hidden';
+      singleLine.setAttribute('aria-hidden', 'true');
+      preview.appendChild(singleLine);
+      return;
+    }
     var range = previewWindowRange(dockItems.length, activeIndex, 12);
     previewWindowStart = range.start;
     previewWindowSize = range.end - range.start;
@@ -270,6 +285,7 @@ export function renderEdgeDock(options: EdgeDockOptions) {
    * Falls back to full render if the window needs to slide.
    */
   function updatePreviewActive(nextIndex: number): void {
+    if (listHidden) return;
     if (previewWindowStart < 0 || !preview.children.length) {
       renderPreview();
       return;
@@ -362,10 +378,26 @@ export function renderEdgeDock(options: EdgeDockOptions) {
     return rect.top + rect.height / 2;
   }
 
+  function setListHidden(nextHidden: boolean, persist: boolean): boolean {
+    var normalized = !!nextHidden;
+    if (normalized === listHidden) return listHidden;
+    listHidden = normalized;
+    renderPreview();
+    if (persist) persistPosition();
+    options.onListHiddenChange && options.onListHiddenChange(listHidden);
+    return listHidden;
+  }
+
   function persistPosition() {
     var y = centerY();
     var x = side === 'left' ? 0 : window.innerWidth;
-    setBadgePosByHost(location.host, { x: x, y: y, anchorX: side, pinned: controller.getMode() === 'pinned' });
+    setBadgePosByHost(location.host, {
+      x: x,
+      y: y,
+      anchorX: side,
+      pinned: controller.getMode() === 'pinned',
+      listHidden: listHidden
+    });
   }
 
   async function restorePosition() {
@@ -375,6 +407,9 @@ export function renderEdgeDock(options: EdgeDockOptions) {
       var pos = await getBadgePosByHost(location.host);
       if (destroyed || !root.isConnected) return;
       updateSide(resolveDockSide(pos, window.innerWidth, side), false);
+      if (pos && typeof pos.listHidden === 'boolean') {
+        setListHidden(pos.listHidden, false);
+      }
       if (pos && Number.isFinite(pos.y)) setTop(pos.y - dockHeight() / 2);
       root.style.removeProperty('visibility');
       var shouldPin = pos && typeof pos.pinned === 'boolean' ? pos.pinned : !!options.defaultPinned;
@@ -400,7 +435,6 @@ export function renderEdgeDock(options: EdgeDockOptions) {
         return false;
       }
       return !!(
-        t.closest('.toc-drag-handle') ||
         t.closest('.toc-panel-top') ||
         t.closest('.toc-edge-dock-toc')
       );
@@ -580,7 +614,10 @@ export function renderEdgeDock(options: EdgeDockOptions) {
     getMode: controller.getMode,
     getPanelHost: function() { return panelHost; },
     getSide: function() { return side; },
+    isListHidden: function() { return listHidden; },
     isPinned: function() { return controller.getMode() === 'pinned'; },
+    setListHidden: function(nextHidden: boolean) { return setListHidden(nextHidden, true); },
+    toggleListHidden: function() { return setListHidden(!listHidden, true); },
     pin: function() {
       var m = controller.pin();
       persistPosition();

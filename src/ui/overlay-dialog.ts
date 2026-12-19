@@ -79,6 +79,7 @@ export function createOverlayDialog(opts: { owner: string; title: string }): {
     }
     wrap.appendChild(actions);
     (getTocShadowRootSync() ?? document.documentElement).appendChild(wrap);
+    try { focusTarget.focus({ preventScroll: true }); } catch (_) {}
     focusRaf = requestAnimationFrame(function() {
       focusRaf = null;
       if (!wrap || !wrap.isConnected) return;

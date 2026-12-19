@@ -445,6 +445,10 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
         onToggleSide: function() {
           if (dockInstance && dockInstance.toggleSide) dockInstance.toggleSide();
         },
+        listHidden: !!(dockInstance.isListHidden && dockInstance.isListHidden()),
+        onToggleListHidden: function() {
+          if (dockInstance && dockInstance.toggleListHidden) dockInstance.toggleListHidden();
+        },
         panelWidth: currentPrefs.panelWidth,
         onResizeWidth: function(width) {
           persistPrefPatch({ panelWidth: width });
@@ -557,6 +561,11 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
         defaultPinned: !!currentPrefs.defaultPinned,
         items: items,
         onModeChange: onDockModeChange,
+        onListHiddenChange: function(hidden) {
+          if (panelInstance && panelInstance.setListHidden) {
+            panelInstance.setListHidden(hidden);
+          }
+        },
         onNavigate: function(item, index) {
           if (!item || !item.el) return;
           syncActiveIndex(index);

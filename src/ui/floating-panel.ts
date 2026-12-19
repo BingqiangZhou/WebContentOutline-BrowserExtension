@@ -67,6 +67,10 @@ interface FloatingPanelOpts {
   onSiteConfig?: () => void;
   /** Invoked when the user clicks Move to left/right in the top toolbar. */
   onToggleSide?: () => void;
+  /** Whether the outline list body is currently hidden (compact toolbar-only mode). */
+  listHidden?: boolean;
+  /** Invoked when the user toggles showing/hiding the outline list. */
+  onToggleListHidden?: () => void;
   /** Initial panel width in px (persisted preference). */
   panelWidth?: number;
   /** Invoked when the user finishes resizing the panel width. */
@@ -77,7 +81,7 @@ interface FloatingPanelOpts {
   onTogglePromptsOnly?: (next: boolean) => void;
   /** Invoked when the user clicks "Load all turns" on a truncated chat outline. */
   onLoadAllTurns?: () => void;
-  /** Render the vertical-drag grip in the panel top bar (dragging is owned by edge-dock). */
+  /** Mark the blank top-bar area as a vertical-drag zone (dragging is owned by edge-dock). */
   draggable?: boolean;
   navLock?: { lock: (durationMs?: number) => void; unlock: () => void; isLocked: () => boolean };
   [key: string]: any;
@@ -102,6 +106,8 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     var onPick: (() => void) | undefined = typeof opts.onPick === 'function' ? opts.onPick : undefined;
     var onSiteConfig: (() => void) | undefined = typeof opts.onSiteConfig === 'function' ? opts.onSiteConfig : undefined;
     var onToggleSide: (() => void) | undefined = typeof opts.onToggleSide === 'function' ? opts.onToggleSide : undefined;
+    var listHidden = !!opts.listHidden;
+    var onToggleListHidden: (() => void) | undefined = typeof opts.onToggleListHidden === 'function' ? opts.onToggleListHidden : undefined;
     var onResizeWidth: ((width: number) => void) | undefined = typeof opts.onResizeWidth === 'function' ? opts.onResizeWidth : undefined;
     var promptsOnly = !!opts.promptsOnly;
     var onTogglePromptsOnly: ((next: boolean) => void) | undefined = typeof opts.onTogglePromptsOnly === 'function' ? opts.onTogglePromptsOnly : undefined;
@@ -250,37 +256,6 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       }, { signal: listenersController.signal });
     }
 
-    // --- Subtle vertical-drag grip (dragging itself is owned by edge-dock) ---
-    var dragHandle: HTMLSpanElement | null = null;
-    if (opts.draggable) {
-      dragHandle = document.createElement('span');
-      dragHandle.className = 'toc-drag-handle';
-      dragHandle.setAttribute('aria-hidden', 'true');
-      var dragTitleRaw = msg('dockDragTitle');
-      dragHandle.title = (dragTitleRaw && dragTitleRaw !== 'dockDragTitle') ? dragTitleRaw : 'Drag to reposition';
-      try {
-        var gripSvgNs = 'http://www.w3.org/2000/svg';
-        var gripSvg = document.createElementNS(gripSvgNs, 'svg');
-        gripSvg.setAttribute('viewBox', '0 0 12 18');
-        gripSvg.setAttribute('aria-hidden', 'true');
-        gripSvg.setAttribute('focusable', 'false');
-        var gripPaths = [
-          'M4.5 4a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 0 1 2.4 0Z',
-          'M9.9 4a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 0 1 2.4 0Z',
-          'M4.5 9a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 0 1 2.4 0Z',
-          'M9.9 9a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 0 1 2.4 0Z',
-          'M4.5 14a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 0 1 2.4 0Z',
-          'M9.9 14a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 0 1 2.4 0Z'
-        ];
-        for (var g = 0; g < gripPaths.length; g++) {
-          var gp = document.createElementNS(gripSvgNs, 'path');
-          gp.setAttribute('d', gripPaths[g]);
-          gripSvg.appendChild(gp);
-        }
-        dragHandle.appendChild(gripSvg);
-      } catch (_) {}
-    }
-
     // --- Direct action icon buttons in the panel top bar ---
     var refreshBtn: HTMLButtonElement | null = null;
     if (onRefresh) {
@@ -361,6 +336,39 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       }, { signal: listenersController.signal });
     }
 
+    var listToggleBtn: HTMLButtonElement | null = null;
+    function syncListToggleButton(): void {
+      if (!listToggleBtn) return;
+      var label = listHidden
+        ? labelWithFallback('showList', 'Show outline list')
+        : labelWithFallback('hideList', 'Hide outline list');
+      listToggleBtn.setAttribute('aria-pressed', listHidden ? 'true' : 'false');
+      listToggleBtn.setAttribute('aria-label', label);
+      listToggleBtn.title = label;
+      listToggleBtn.classList.toggle('toc-tool-btn-active', listHidden);
+      setBtnSvgPaths(listToggleBtn, listHidden
+        ? [
+            'M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z',
+            'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z'
+          ]
+        : [
+            'M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68',
+            'M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61',
+            'M9.88 9.88a3 3 0 1 0 4.24 4.24',
+            'M2 2l20 20'
+          ]
+      );
+    }
+    if (onToggleListHidden) {
+      listToggleBtn = makeToolbarIconBtn('toc-tool-btn toc-list-toggle-btn', []);
+      syncListToggleButton();
+      listToggleBtn.addEventListener('click', function(e: MouseEvent) {
+        e.preventDefault();
+        e.stopPropagation();
+        onToggleListHidden && onToggleListHidden();
+      }, { signal: listenersController.signal });
+    }
+
     // --- Pin toggle button (top-right when right-docked, top-left when left-docked) ---
     var pinBtn: HTMLButtonElement | null = null;
     function syncPinButton(): void {
@@ -390,6 +398,12 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     var setPinned = function(nextPinned: boolean): void {
       isPinned = !!nextPinned;
       syncPinButton();
+    };
+
+    var setListHidden = function(nextHidden: boolean): void {
+      listHidden = !!nextHidden;
+      syncListToggleButton();
+      applyFilter();
     };
 
     var setPromptsOnly = function(nextVal: boolean): void {
@@ -516,17 +530,19 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
           node.classList.toggle('toc-item-collapsed', hasChild && !!items[i].el && collapsedParents.has(items[i].el));
         }
       }
-      var hasSubToggle = hasChatbotItems() || hasCustomSubHeadings();
+      var hasSubToggle = !listHidden && (hasChatbotItems() || hasCustomSubHeadings());
       if (promptsBtn) {
         promptsBtn.hidden = !hasSubToggle;
         if (hasSubToggle) syncPromptsButton();
       }
+      list.hidden = listHidden;
+      panel.classList.toggle('toc-list-hidden', listHidden);
       var hasVisibleTools = !!(
-        dragHandle ||
         refreshBtn ||
         pickBtn ||
         configBtn ||
         sideBtn ||
+        listToggleBtn ||
         pinBtn ||
         (promptsBtn && !promptsBtn.hidden)
       );
@@ -679,6 +695,12 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     };
 
     var focusActive = function(): void {
+      if (listHidden) {
+        if (listToggleBtn && typeof listToggleBtn.focus === 'function') {
+          try { listToggleBtn.focus({ preventScroll: true }); } catch (_) {}
+        }
+        return;
+      }
       if (!items.length) return;
       var targetIdx = activeIndex >= 0 && activeIndex < items.length ? activeIndex : 0;
       var target = items[targetIdx];
@@ -761,12 +783,22 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     };
     list.addEventListener('keydown', onListKeydown, { signal: listenersController.signal });
 
-    if (dragHandle) panelTop.appendChild(dragHandle);
-    if (promptsBtn) panelTop.appendChild(promptsBtn);
+    var panelSpacer = document.createElement('span');
+    panelSpacer.className = 'toc-panel-spacer';
+    panelSpacer.setAttribute('aria-hidden', 'true');
+    if (opts.draggable) {
+      var dragTitle = labelWithFallback('dockDragTitle', 'Drag to reposition');
+      panelTop.title = dragTitle;
+      panelSpacer.title = dragTitle;
+    }
+
+    if (sideBtn) panelTop.appendChild(sideBtn);
     if (refreshBtn) panelTop.appendChild(refreshBtn);
+    if (promptsBtn) panelTop.appendChild(promptsBtn);
+    if (listToggleBtn) panelTop.appendChild(listToggleBtn);
+    panelTop.appendChild(panelSpacer);
     if (pickBtn) panelTop.appendChild(pickBtn);
     if (configBtn) panelTop.appendChild(configBtn);
-    if (sideBtn) panelTop.appendChild(sideBtn);
     if (pinBtn) panelTop.appendChild(pinBtn);
     if (resizeHandle) panel.appendChild(resizeHandle);
     panel.appendChild(panelTop);
@@ -909,6 +941,7 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       setActiveIndex,
       updateItems,
       focusActive,
+      setListHidden,
       setPinned,
       setPromptsOnly,
       setPanelWidth,
