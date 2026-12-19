@@ -150,6 +150,7 @@ interface EdgeDockOptions {
   items?: DockItem[];
   initialMode?: string;
   defaultPinned?: boolean;
+  promptsOnly?: boolean;
   closeDelayMs?: number;
   onNavigate?: (item: DockItem, index: number) => void;
   onSideChange?: (side: string) => void;
@@ -176,6 +177,7 @@ export function renderEdgeDock(options: EdgeDockOptions) {
   // still work. Pages with custom selectors never hide — the picker/settings
   // entry points must stay reachable there.
   var emptyHidden = false;
+  var promptsOnly = !!options.promptsOnly;
   // When true, the user explicitly minimized the outline list: the edge strip
   // collapses down to a single indicator line, and hovering expands only the
   // top toolbar so they can toggle the list back on at any time.
@@ -221,9 +223,33 @@ export function renderEdgeDock(options: EdgeDockOptions) {
   tocButton.setAttribute('aria-controls', panelHost.id);
   tocButton.setAttribute('aria-expanded', 'false');
 
-  // Track the current preview window to enable incremental active-class updates
+  // Track the current preview window (over visible indices) to enable incremental active-class updates
   var previewWindowStart = -1;
   var previewWindowSize = 0;
+
+  function isPreviewItemVisible(item: DockItem | undefined): boolean {
+    if (!item) return false;
+    if (promptsOnly && (item.source === 'ai' || item.source === 'custom-heading')) return false;
+    return true;
+  }
+
+  function getVisiblePreviewIndices(): number[] {
+    var out: number[] = [];
+    for (var i = 0; i < dockItems.length; i++) {
+      if (isPreviewItemVisible(dockItems[i])) out.push(i);
+    }
+    return out;
+  }
+
+  function resolveVisibleActivePos(visibleIndices: number[], rawIndex: number): number {
+    if (!visibleIndices.length || !Number.isFinite(rawIndex) || rawIndex < 0) return -1;
+    var pos = -1;
+    for (var i = 0; i < visibleIndices.length; i++) {
+      if (visibleIndices[i] <= rawIndex) pos = i;
+      else break;
+    }
+    return pos;
+  }
 
   function renderPreview() {
     var prevFocusedIndex = -1;
@@ -243,17 +269,21 @@ export function renderEdgeDock(options: EdgeDockOptions) {
       preview.appendChild(singleLine);
       return;
     }
-    var range = previewWindowRange(dockItems.length, activeIndex, 12);
+    var visibleIndices = getVisiblePreviewIndices();
+    var visibleActivePos = resolveVisibleActivePos(visibleIndices, activeIndex);
+    var activeOrigIndex = visibleActivePos >= 0 ? visibleIndices[visibleActivePos] : -1;
+    var range = previewWindowRange(visibleIndices.length, visibleActivePos, 12);
     previewWindowStart = range.start;
     previewWindowSize = range.end - range.start;
-    if (dockItems.length === 0 && !emptyHidden) {
+    if (visibleIndices.length === 0 && (dockItems.length > 0 || !emptyHidden)) {
       var placeholder = document.createElement('span');
       placeholder.className = 'toc-edge-dock-preview-empty';
       placeholder.setAttribute('aria-hidden', 'true');
       preview.appendChild(placeholder);
     }
     var restoredFocusBtn: HTMLButtonElement | null = null;
-    for (var idx = range.start; idx < range.end; idx++) {
+    for (var vPos = range.start; vPos < range.end; vPos++) {
+      var idx = visibleIndices[vPos];
       var item = dockItems[idx];
       if (!item) continue;
       var line = document.createElement('button');
@@ -261,14 +291,14 @@ export function renderEdgeDock(options: EdgeDockOptions) {
       line.className = 'toc-edge-dock-preview-line';
       line.dataset.index = String(idx);
       line.setAttribute('aria-label', item && item.text ? item.text : 'TOC item');
-      if (idx === activeIndex) {
+      if (idx === activeOrigIndex) {
         line.classList.add('toc-edge-dock-preview-line-active');
         line.setAttribute('aria-current', 'location');
       }
       line.dataset.level = String(Math.max(1, Math.min(6, Number(item && item.level) || 2)));
       if (item && item.source) line.dataset.source = item.source;
       preview.appendChild(line);
-      if (prevFocusedIndex >= 0 && (idx === prevFocusedIndex || (!restoredFocusBtn && idx === activeIndex))) {
+      if (prevFocusedIndex >= 0 && (idx === prevFocusedIndex || (!restoredFocusBtn && idx === activeOrigIndex))) {
         restoredFocusBtn = line;
       }
     }
@@ -290,8 +320,11 @@ export function renderEdgeDock(options: EdgeDockOptions) {
       renderPreview();
       return;
     }
-    // Check if the new active index is within the current window
-    var inWindow = nextIndex >= previewWindowStart && nextIndex < previewWindowStart + previewWindowSize;
+    var visibleIndices = getVisiblePreviewIndices();
+    var visibleActivePos = resolveVisibleActivePos(visibleIndices, nextIndex);
+    var activeOrigIndex = visibleActivePos >= 0 ? visibleIndices[visibleActivePos] : -1;
+    // Check if the new visible active position is within the current window
+    var inWindow = visibleActivePos < 0 || (visibleActivePos >= previewWindowStart && visibleActivePos < previewWindowStart + previewWindowSize);
     if (!inWindow) {
       renderPreview();
       return;
@@ -301,7 +334,7 @@ export function renderEdgeDock(options: EdgeDockOptions) {
     for (var i = 0; i < children.length; i++) {
       var child = children[i] as HTMLElement;
       var idx = parseInt(child.dataset.index || '-1', 10);
-      if (idx === nextIndex) {
+      if (idx === activeOrigIndex && activeOrigIndex >= 0) {
         child.classList.add('toc-edge-dock-preview-line-active');
         child.setAttribute('aria-current', 'location');
       } else {
@@ -651,6 +684,12 @@ export function renderEdgeDock(options: EdgeDockOptions) {
       emptyHidden = next;
       if (changed && dockItems.length === 0) renderPreview();
       applyEmptyState();
+    },
+    setPromptsOnly: function(nextVal: boolean) {
+      var normalized = !!nextVal;
+      if (normalized === promptsOnly) return;
+      promptsOnly = normalized;
+      renderPreview();
     },
     setSide: function(nextSide: string) { updateSide(nextSide, true); }
   };

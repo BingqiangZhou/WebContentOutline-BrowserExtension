@@ -501,10 +501,33 @@ async function run() {
         const page = await context.newPage();
         const cdp = await context.newCDPSession(page);
         await page.goto(tc.url, { waitUntil: 'load' });
-        const { items } = await expandDockAndReadItems(page, cdp);
+        const { panel: chatPanel, items } = await expandDockAndReadItems(page, cdp);
         const texts = items.map((i) => i.text);
         for (const want of tc.expected) {
           assert.ok(texts.some((t) => t.includes(want)), `expected "${want}" in ${JSON.stringify(texts)}`);
+        }
+        // On Claude (mix of user prompts + AI headings), verify prompts-only also filters collapsed edge preview lines.
+        if (tc.url.includes('claude.ai')) {
+          const userCount = items.filter((i) => i.source === 'user').length;
+          assert.ok(userCount > 0 && userCount < items.length, 'Claude fixture has both user prompts and AI headings');
+          const promptsBtn = findNodes(chatPanel, (n) => hasClass(n, 'toc-prompts-btn'))[0];
+          assert.ok(promptsBtn, 'prompts-only button renders on chatbot outline');
+          const pPos = await nodeCenter(cdp, promptsBtn.nodeId);
+          await page.mouse.click(pPos.x, pPos.y);
+          await waitFor(async () => {
+            const res = await getExtensionShadowRoot(cdp);
+            const lines = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-edge-dock-preview-line'));
+            const visibleFolds = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-item-fold') && !isHiddenNode(n));
+            return lines && lines.length === userCount && visibleFolds && visibleFolds.length === 0;
+          }, { label: 'collapsed edge preview and fold toggles hide AI headings when prompts-only is enabled' });
+          // Toggle back off so persisted pref stays clean for later scenarios.
+          await page.mouse.click(pPos.x, pPos.y);
+          await waitFor(async () => {
+            const res = await getExtensionShadowRoot(cdp);
+            const lines = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-edge-dock-preview-line'));
+            const visibleFolds = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-item-fold') && !isHiddenNode(n));
+            return lines && lines.length === items.length && visibleFolds && visibleFolds.length > 0;
+          }, { label: 'collapsed edge preview and fold toggles restore when prompts-only is disabled' });
         }
         await page.close();
       });

@@ -323,7 +323,7 @@ test('edge dock styles and localized toolbar labels are present', () => {
   assert.match(css, /\.toc-edge-dock-preview\s*\{[^}]*align-items:\s*center[^}]*gap:\s*8px/s);
   assert.match(css, /\.toc-edge-dock-preview-empty\s*\{/);
   assert.match(css, /\.toc-edge-dock-preview-hidden\s*\{/);
-  assert.match(css, /\.toc-list\[hidden\]\s*\{[^}]*display:\s*none/s);
+  assert.match(css, /\.toc-list\[hidden\],[\s\S]*?\.toc-item-fold\[hidden\]\s*\{[^}]*display:\s*none/s);
   assert.match(css, /\.toc-edge-dock\[data-mode="peek"\] \.toc-edge-dock-toc,\s*\.toc-edge-dock\[data-mode="pinned"\] \.toc-edge-dock-toc\s*\{[^}]*visibility:\s*hidden[^}]*pointer-events:\s*none/s);
   assert.match(css, /\.toc-panel-top\s*\{[^}]*display:\s*flex[^}]*align-items:\s*center[^}]*justify-content:\s*flex-end/s);
   assert.match(css, /\.toc-floating-left \.toc-panel-top\s*\{[^}]*flex-direction:\s*row-reverse/s);
@@ -721,5 +721,150 @@ test('panel top bar exposes direct action buttons without dropdown menu, search 
   assert.equal(sideBtn.getAttribute('aria-label'), 'Move to left side');
 
   panel.remove();
+  dock.destroy();
+});
+
+test('promptsOnly hides ai and custom-heading lines in collapsed edge preview and highlights owning parent', () => {
+  const dockFile = path.join(repoRoot, 'src/ui/edge-dock.ts');
+  const dockSrc = fs.readFileSync(dockFile, 'utf8');
+
+  function makeEl(tagName) {
+    const el = {
+      tagName: String(tagName).toUpperCase(),
+      textContent: '',
+      dataset: {},
+      attrs: {},
+      children: [],
+      _parent: null,
+      _classes: new Set(),
+      _listeners: {},
+      hidden: false,
+      isConnected: true,
+      offsetHeight: 75,
+      style: { setProperty() {}, removeProperty() {} }
+    };
+    Object.defineProperty(el, 'firstChild', { get: () => el.children[0] || null });
+    Object.defineProperty(el, 'className', {
+      get: () => [...el._classes].join(' '),
+      set: (v) => { el._classes = new Set(String(v).split(/\s+/).filter(Boolean)); }
+    });
+    el.classList = {
+      add(n) { el._classes.add(n); },
+      remove(n) { el._classes.delete(n); },
+      contains(n) { return el._classes.has(n); },
+      toggle(n, f) { const next = f !== undefined ? !!f : !el._classes.has(n); if (next) el._classes.add(n); else el._classes.delete(n); return next; }
+    };
+    el.setAttribute = (k, v) => { el.attrs[k] = String(v); };
+    el.getAttribute = (k) => (k in el.attrs ? el.attrs[k] : null);
+    el.removeAttribute = (k) => { delete el.attrs[k]; };
+    el.appendChild = (c) => { c._parent = el; el.children.push(c); return c; };
+    el.replaceChildren = (...nodes) => {
+      el.children.forEach((c) => { c._parent = null; });
+      el.children.length = 0;
+      nodes.forEach((n) => el.appendChild(n));
+    };
+    el.remove = () => { el.isConnected = false; };
+    el.contains = (n) => { for (let p = n; p; p = p._parent) if (p === el) return true; return false; };
+    el.closest = (sel) => {
+      const w = sel.replace(/^\./, '');
+      for (let p = el; p; p = p._parent) if (p._classes && p._classes.has(w)) return p;
+      return null;
+    };
+    el.querySelectorAll = (sel) => {
+      const w = sel.replace(/^\./, '');
+      const out = [];
+      (function walk(n) {
+        for (const c of n.children || []) {
+          if (c._classes && c._classes.has(w)) out.push(c);
+          walk(c);
+        }
+      })(el);
+      return out;
+    };
+    el.getBoundingClientRect = () => ({ top: 100, left: 0, right: 40, bottom: 175, width: 40, height: 75 });
+    el.getRootNode = () => shadowRoot;
+    el.addEventListener = (t, fn) => { (el._listeners[t] = el._listeners[t] || []).push(fn); };
+    el.removeEventListener = () => {};
+    el.dispatch = (t, ev = {}) => {
+      ev.target = ev.target || el;
+      ev.preventDefault = () => {};
+      ev.stopPropagation = () => {};
+      for (let p = el; p; p = p._parent) {
+        for (const fn of [...(p._listeners[t] || [])]) fn(ev);
+      }
+    };
+    return el;
+  }
+
+  const shadowRoot = makeEl('#shadow');
+  shadowRoot.activeElement = null;
+  const navigated = [];
+  const sandbox = {
+    console,
+    document: {
+      createElement: makeEl,
+      documentElement: makeEl('html'),
+      addEventListener() {},
+      removeEventListener() {}
+    },
+    window: { innerWidth: 1200, innerHeight: 800, addEventListener() {}, removeEventListener() {} },
+    location: { host: 'example.com' },
+    AbortController,
+    requestAnimationFrame: (fn) => { fn(); return 1; },
+    cancelAnimationFrame() {},
+    setTimeout() { return 1; },
+    clearTimeout() {},
+    EXTENSION_OWNER: 'toc-assistant',
+    msg: (k) => k,
+    getBadgePosByHost: async () => null,
+    setBadgePosByHost() {},
+    cleanupOwnedElements() {},
+    normalizeSide: (s) => (s === 'left' ? 'left' : 'right'),
+    createDragController: () => ({ destroy() {} }),
+    getTocShadowRootSync: () => shadowRoot,
+    __exports: {}
+  };
+  sandbox.globalThis = sandbox;
+  vm.runInNewContext(moduleScript(dockSrc) + '\n__exports.renderEdgeDock = renderEdgeDock;', sandbox, { filename: dockFile });
+
+  const items = [
+    { text: 'Selected 1', level: 1, source: 'custom' },
+    { text: 'Sub H2', level: 2, source: 'custom-heading' },
+    { text: 'Sub H3', level: 3, source: 'custom-heading' },
+    { text: 'Selected 2', level: 1, source: 'custom' },
+    { text: 'AI Reply Heading', level: 2, source: 'ai' }
+  ];
+  const dock = sandbox.__exports.renderEdgeDock({
+    items,
+    onNavigate: (_item, idx) => navigated.push(idx)
+  });
+  const root = shadowRoot.children[0];
+
+  assert.equal(root.querySelectorAll('.toc-edge-dock-preview-line').length, 5, 'all 5 preview lines shown initially');
+
+  // Enable promptsOnly / selected-only: only custom items (indices 0 and 3) remain in collapsed preview.
+  dock.setPromptsOnly(true);
+  const filteredLines = root.querySelectorAll('.toc-edge-dock-preview-line');
+  assert.deepEqual(
+    filteredLines.map((l) => l.dataset.index),
+    ['0', '3'],
+    'hidden custom-heading and ai items are omitted from collapsed edge preview'
+  );
+
+  // Active reading position inside a hidden sub-heading (index 2) highlights owning parent (index 0).
+  dock.setActiveIndex(2);
+  assert.equal(filteredLines[0].classList.contains('toc-edge-dock-preview-line-active'), true);
+  assert.equal(filteredLines[1].classList.contains('toc-edge-dock-preview-line-active'), false);
+
+  // Clicking the second visible preview line still navigates to original index 3.
+  filteredLines[1].dispatch('click');
+  assert.deepEqual(navigated, [3]);
+
+  // Turning promptsOnly back off restores all 5 preview lines and highlights exact index 2.
+  dock.setPromptsOnly(false);
+  const restoredLines = root.querySelectorAll('.toc-edge-dock-preview-line');
+  assert.equal(restoredLines.length, 5);
+  assert.equal(restoredLines[2].classList.contains('toc-edge-dock-preview-line-active'), true);
+
   dock.destroy();
 });

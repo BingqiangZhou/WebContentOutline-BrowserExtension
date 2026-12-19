@@ -558,12 +558,19 @@ test('floating panel shows toggle button and filters custom-heading sub-items wh
   assert.equal(promptsBtn.hidden, false, 'toggle button should be visible');
   assert.equal(items[0]._node.hidden, false);
   assert.equal(items[1]._node.hidden, false);
-  assert.ok(items[0]._node.querySelector('.toc-item-fold'), 'picked level-1 item gets fold toggle when sub-headings follow');
+  const foldToggle = items[0]._node.querySelector('.toc-item-fold');
+  assert.ok(foldToggle, 'picked level-1 item gets fold toggle when sub-headings follow');
+  assert.equal(foldToggle.hidden, false, 'fold toggle visible while sub-headings are shown');
 
   promptsBtn.dispatch('click');
   assert.equal(toggled, true);
   assert.equal(items[0]._node.hidden, false, 'picked custom item remains visible');
   assert.equal(items[1]._node.hidden, true, 'custom-heading sub-item is hidden in custom-only mode');
+  assert.equal(foldToggle.hidden, true, 'fold toggle hides when all child sub-headings are filtered out');
+
+  promptsBtn.dispatch('click');
+  assert.equal(toggled, false);
+  assert.equal(foldToggle.hidden, false, 'fold toggle reappears when sub-headings are shown again');
 
   panel.remove();
 });

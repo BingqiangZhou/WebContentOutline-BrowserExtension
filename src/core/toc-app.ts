@@ -455,6 +455,7 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
         },
         promptsOnly: currentPrefs.promptsOnly,
         onTogglePromptsOnly: function(next) {
+          if (dockInstance && dockInstance.setPromptsOnly) dockInstance.setPromptsOnly(next);
           persistPrefPatch({ promptsOnly: next });
         },
         onLoadAllTurns: function() {
@@ -476,6 +477,9 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
 
         // Toggling between hover peek and pinned keeps the existing panel card
         // mounted (preserving scroll position) and syncs the pin state.
+        if (dockInstance && dockInstance.setPromptsOnly && typeof currentPrefs.promptsOnly === 'boolean') {
+          dockInstance.setPromptsOnly(currentPrefs.promptsOnly);
+        }
         if (panelInstance) {
           panelInstance.setPinned(next === 'pinned');
           return;
@@ -559,6 +563,7 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
         side: currentPrefs.defaultSide || DEFAULT_DOCK_SIDE,
         initialMode: 'collapsed',
         defaultPinned: !!currentPrefs.defaultPinned,
+        promptsOnly: !!currentPrefs.promptsOnly,
         items: items,
         onModeChange: onDockModeChange,
         onListHiddenChange: function(hidden) {
@@ -594,6 +599,9 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
         var prevMaxLevel = currentPrefs.maxHeadingLevel;
         currentPrefs = Object.assign({}, currentPrefs, nextPrefs);
         cfg.maxHeadingLevel = currentPrefs.maxHeadingLevel;
+        if (dockInstance && dockInstance.setPromptsOnly && typeof currentPrefs.promptsOnly === 'boolean') {
+          dockInstance.setPromptsOnly(currentPrefs.promptsOnly);
+        }
         if (panelInstance) {
           if (panelInstance.setPanelWidth && typeof currentPrefs.panelWidth === 'number') {
             panelInstance.setPanelWidth(currentPrefs.panelWidth);

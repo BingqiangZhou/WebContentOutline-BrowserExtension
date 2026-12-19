@@ -158,9 +158,9 @@ export function loadTocApp(opts = {}) {
     renderEdgeDock: (options) => {
       dockOptions = options;
       return {
-        setEmptyHidden() {}, setItems() {}, setActiveIndex() {},
+        setEmptyHidden() {}, setItems() {}, setActiveIndex() {}, setPromptsOnly() {},
         getSide: () => 'right', getPanelHost: () => null, getMode: () => dockMode,
-        isPinned: () => dockMode === 'pinned', togglePinned() {}, toggleSide() {},
+        isPinned: () => dockMode === 'pinned', isListHidden: () => false, togglePinned() {}, toggleSide() {}, toggleListHidden() {},
         destroy() {}, collapse() { dockMode = 'collapsed'; }, peek() { dockMode = 'peek'; options.onModeChange && options.onModeChange('peek', 'collapsed'); }
       };
     },

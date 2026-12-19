@@ -486,6 +486,16 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       return nextLvl > curLvl;
     }
 
+    function itemHasVisibleChildren(index: number): boolean {
+      if (index < 0 || index >= items.length) return false;
+      var curLvl = items[index].level || 2;
+      for (var j = index + 1; j < items.length; j++) {
+        if (promptsOnly && (items[j].source === 'ai' || items[j].source === 'custom-heading')) continue;
+        return (items[j].level || 2) > curLvl;
+      }
+      return false;
+    }
+
     function isHiddenByCollapse(index: number): boolean {
       var curLvl = items[index].level || 2;
       var minLvl = curLvl;
@@ -526,7 +536,10 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
         var hit = isItemShown(items[i], i);
         if (node) {
           node.hidden = !hit;
-          var hasChild = itemHasChildren(i) && !(promptsOnly && (items[i].source === 'user' || items[i].source === 'custom'));
+          var hasChild = itemHasVisibleChildren(i);
+          var foldEl = node.querySelector ? node.querySelector('.toc-item-fold') as HTMLElement | null : null;
+          if (foldEl) foldEl.hidden = !hasChild;
+          node.classList.toggle('toc-item-has-children', hasChild);
           node.classList.toggle('toc-item-collapsed', hasChild && !!items[i].el && collapsedParents.has(items[i].el));
         }
       }
@@ -737,7 +750,7 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       var idx = parseInt(node.dataset.index || '0', 10);
       var item = items[idx];
       if (!item) return;
-      if (foldEl && item.el && itemHasChildren(idx)) {
+      if (foldEl && item.el && itemHasVisibleChildren(idx)) {
         e.preventDefault();
         e.stopPropagation();
         if (collapsedParents.has(item.el)) collapsedParents.delete(item.el);
