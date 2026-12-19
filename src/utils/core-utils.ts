@@ -150,8 +150,9 @@ export function isTocContentIdentical(prevItems: Array<{ text: string; el: Eleme
     // collapse legitimate repeats in the standard path.
     var ar = a.right, ab = a.bottom, br = b.right, bb = b.bottom;
     if (typeof ar !== 'number' || typeof ab !== 'number' || typeof br !== 'number' || typeof bb !== 'number') return false;
-    var aContainsB = a.left <= b.left && a.top <= b.top && ar >= br && ab >= bb;
-    var bContainsA = b.left <= a.left && b.top <= a.top && br >= ar && bb >= ab;
+    // Allow 2px subpixel/border tolerance when checking nested rect containment.
+    var aContainsB = a.left <= b.left + 2 && a.top <= b.top + 2 && ar >= br - 2 && ab >= bb - 2;
+    var bContainsA = b.left <= a.left + 2 && b.top <= a.top + 2 && br >= ar - 2 && bb >= ab - 2;
     return aContainsB || bContainsA;
   }
 

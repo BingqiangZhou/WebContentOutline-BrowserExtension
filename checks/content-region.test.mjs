@@ -517,3 +517,30 @@ test('Layer 2: detects .content rendered inside an open shadow root', () => {
   assert.equal(result.root, shadowContent);
   assert.equal(result.source, 'heuristic-class');
 });
+
+test('Layer 1: multiple equal <article> elements do not lock onto only the first article', () => {
+  const mkArt = () => {
+    const h2 = makeHeading('H2', null);
+    const art = makeElement('article', { children: [h2] });
+    h2.parentElement = art;
+    return art;
+  };
+  const a1 = mkArt();
+  const a2 = mkArt();
+  const a3 = mkArt();
+
+  const doc = {
+    querySelector(sel) {
+      if (sel === 'article') return a1;
+      return null;
+    },
+    querySelectorAll(sel) {
+      if (sel === 'article') return [a1, a2, a3];
+      return [];
+    },
+  };
+
+  const { detectContentRegion } = loadModule(doc);
+  const result = detectContentRegion();
+  assert.notEqual(result.root, a1, 'must not narrow a multi-article list to only the first article');
+});

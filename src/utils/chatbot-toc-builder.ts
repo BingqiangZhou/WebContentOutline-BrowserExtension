@@ -222,7 +222,10 @@ export function cachedResultUsable(cached: { items: ChatbotTocItem[] }): boolean
  * Build TOC items for a detected chatbot page.
  * User prompts become level-1 items, assistant headings get level + 1.
  */
-export function buildChatbotTocItems(profile: ChatbotProfile): ChatbotBuildResult | null {
+export function buildChatbotTocItems(profile: ChatbotProfile, opts?: { maxTurns?: number }): ChatbotBuildResult | null {
+  var maxTurns = opts && Number.isFinite(opts.maxTurns) && (opts.maxTurns as number) > 0
+    ? Math.floor(opts.maxTurns as number)
+    : MAX_TURNS;
   var userMessages: HTMLElement[] = [];
   try { userMessages = Array.from(document.querySelectorAll(profile.userSelector)) as HTMLElement[]; } catch (_) { return null; }
 
@@ -258,8 +261,8 @@ export function buildChatbotTocItems(profile: ChatbotProfile): ChatbotBuildResul
   // flag truncation — a >50-turn conversation must not silently lose its
   // early turns in the TOC without the panel's truncated notice.
   var totalUserTurns = userMessages.length;
-  if (totalUserTurns > MAX_TURNS) {
-    userMessages = userMessages.slice(userMessages.length - MAX_TURNS);
+  if (totalUserTurns > maxTurns) {
+    userMessages = userMessages.slice(userMessages.length - maxTurns);
   }
 
   var items: ChatbotTocItem[] = [];
@@ -298,7 +301,11 @@ export function buildChatbotTocItems(profile: ChatbotProfile): ChatbotBuildResul
       _pos: readHeadingPos(visibleUserEl),
     });
 
-    // Find nearest following assistant message using forward cursor — O(N+M) total
+    // Find nearest following assistant message using forward cursor — O(N+M) total.
+    // Guard against consecutive user messages (e.g. an aborted/empty turn):
+    // if the next assistant candidate appears AFTER userMessages[i + 1], it
+    // belongs to a later turn, not this one.
+    var nextUserEl = i + 1 < userMessages.length ? userMessages[i + 1] : null;
     var assistantEl: HTMLElement | null = null;
     while (assistantIdx < allAssistants.length) {
       var cand = allAssistants[assistantIdx];
@@ -309,9 +316,16 @@ export function buildChatbotTocItems(profile: ChatbotProfile): ChatbotBuildResul
           assistantIdx++;
           continue;
         }
-        if (pos & 4) { // DOCUMENT_POSITION_FOLLOWING — this is the next assistant
+        if (pos & 4) { // DOCUMENT_POSITION_FOLLOWING — candidate follows this user turn
+          if (nextUserEl) {
+            var nextPos = nextUserEl.compareDocumentPosition(cand);
+            if (nextPos & 4) {
+              // Candidate is AFTER the next user message — leave cursor here for the next turn.
+              break;
+            }
+          }
           assistantEl = cand;
-          // Don't increment assistantIdx — next user message might also match
+          assistantIdx++;
           break;
         }
       } catch (_) { assistantIdx++; continue; }
@@ -389,14 +403,14 @@ export function buildChatbotTocItems(profile: ChatbotProfile): ChatbotBuildResul
 
   // Truncation semantics differ by cause: item cap (generic 400-item notice)
   // vs turn cap (only the most recent turns are listed — different message).
-  var turnTruncated = totalUserTurns > MAX_TURNS;
+  var turnTruncated = totalUserTurns > maxTurns;
   var itemCapped = items.length >= MAX_ITEMS;
 
   return {
     items: items,
     meta: {
       truncated: turnTruncated || itemCapped,
-      maxItems: turnTruncated && !itemCapped ? MAX_TURNS : MAX_ITEMS,
+      maxItems: turnTruncated && !itemCapped ? maxTurns : MAX_ITEMS,
       reason: turnTruncated ? 'max-turns' : undefined,
       totalCandidates: totalUserTurns,
     },

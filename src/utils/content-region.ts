@@ -127,11 +127,11 @@ function isVisibleElement(el: Element): boolean {
 }
 
 /**
- * Check if an element contains any heading (h1-h6).
+ * Check if an element contains any heading (h1-h6 or ARIA role="heading").
  */
 function containsHeading(el: Element): boolean {
   try {
-    return el.querySelector('h1, h2, h3, h4, h5, h6') !== null;
+    return el.querySelector('h1, h2, h3, h4, h5, h6, [role="heading"]') !== null;
   } catch (_) {
     return false;
   }
@@ -167,15 +167,28 @@ function evaluatePatterns(el: Element): number {
   return 0;
 }
 
+function headingLevelTag(el: Element): string {
+  var tag = el && el.tagName;
+  if (tag === 'H1' || tag === 'H2' || tag === 'H3' || tag === 'H4' || tag === 'H5' || tag === 'H6') return tag;
+  try {
+    if (el && el.getAttribute && el.getAttribute('role') === 'heading') {
+      var lvl = parseInt(el.getAttribute('aria-level') || '2', 10);
+      if (lvl >= 1 && lvl <= 6) return 'H' + lvl;
+      return 'H2';
+    }
+  } catch (_) {}
+  return '';
+}
+
 /**
- * Count h2-h4 headings inside an element (used for scoring).
+ * Count h2-h4 headings (including ARIA role="heading" with aria-level 2-4) inside an element.
  */
 function countHeadings(el: Element): { h2: number; h3: number; h4: number } {
   var counts = { h2: 0, h3: 0, h4: 0 };
   try {
-    var headings = el.querySelectorAll('h2, h3, h4');
+    var headings = el.querySelectorAll('h2, h3, h4, [role="heading"]');
     for (var i = 0; i < headings.length; i++) {
-      var tag = headings[i].tagName;
+      var tag = headingLevelTag(headings[i]);
       if (tag === 'H2') counts.h2++;
       else if (tag === 'H3') counts.h3++;
       else if (tag === 'H4') counts.h4++;
@@ -312,21 +325,28 @@ function detectByLandmark(roots: QueryRoot[]): ContentRegionResult | null {
         if (LANDMARK_SELECTORS[i] === 'article' || LANDMARK_SELECTORS[i] === '[role="article"]') {
           var allArticles = queryAcrossRoots(roots, LANDMARK_SELECTORS[i]);
           if (allArticles.length > 1) {
-            // Pick the article with the most h2-h4 headings
+            // Pick the article with the most h2-h4 headings ONLY if it clearly
+            // dominates the rest (e.g. a main article alongside small promo cards).
+            // When multiple articles have comparable headings (blog list, forum
+            // thread, chat turns), fall through so we don't lock onto just the 1st one.
             var bestArticle: Element | null = null;
             var bestCount = 0;
+            var secondBestCount = 0;
             for (var a = 0; a < allArticles.length; a++) {
               var c = countHeadings(allArticles[a]);
               var total = c.h2 * 3 + c.h3 * 2 + c.h4;
               if (total > bestCount) {
+                secondBestCount = bestCount;
                 bestCount = total;
                 bestArticle = allArticles[a];
+              } else if (total > secondBestCount) {
+                secondBestCount = total;
               }
             }
-            if (bestArticle && bestCount > 0) {
+            if (bestArticle && bestCount > 0 && (secondBestCount === 0 || bestCount >= secondBestCount * 2)) {
               return { root: bestArticle, source: 'landmark' };
             }
-            // Multiple equal articles — fall through to Layer 2
+            // Multiple comparable articles — fall through to Layer 2
             continue;
           }
         }
@@ -388,10 +408,10 @@ function detectByClassHeuristic(roots: QueryRoot[]): ContentRegionResult | null 
 // ---------------------------------------------------------------------------
 
 function detectByAncestorScoring(roots: QueryRoot[]): ContentRegionResult | null {
-  // Step 1: Collect headings (light DOM + open shadow roots)
+  // Step 1: Collect headings (light DOM + open shadow roots), including ARIA headings
   var headings: Element[];
   try {
-    headings = queryAcrossRoots(roots, 'h2, h3, h4');
+    headings = queryAcrossRoots(roots, 'h2, h3, h4, [role="heading"]');
   } catch (_) {
     return null;
   }
@@ -414,7 +434,7 @@ function detectByAncestorScoring(roots: QueryRoot[]): ContentRegionResult | null
 
   for (var i = 0; i < headings.length; i++) {
     var heading = headings[i];
-    var weight = HEADING_WEIGHTS[heading.tagName] || 0;
+    var weight = HEADING_WEIGHTS[headingLevelTag(heading)] || 0;
     if (weight === 0) continue;
 
     var ancestor = heading.parentElement;
@@ -477,7 +497,7 @@ function detectByAncestorScoring(roots: QueryRoot[]): ContentRegionResult | null
 
       // Heading density
       var childCount = el.querySelectorAll('*').length;
-      var headingCount = el.querySelectorAll('h2, h3, h4').length;
+      var headingCount = el.querySelectorAll('h2, h3, h4, [role="heading"]').length;
       if (childCount > 0) {
         var density = headingCount / childCount;
         if (density > 0.005 && density < 0.15) baseScore += 50;

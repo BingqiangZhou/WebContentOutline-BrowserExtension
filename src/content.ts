@@ -3,21 +3,24 @@ import {
   msg,
   debug,
   getConfigs,
+  getPrefs,
   findMatchingConfig,
   getSiteEnabledByOrigin,
   isContextInvalidatedError,
   cleanupOwnedElements,
   STORAGE_KEYS,
-  buildSitePattern
+  buildSitePattern,
+  type TocPrefs
 } from './utils/toc-utils.js';
 import { initForConfig } from './core/toc-app.js';
 import { TOC_MESSAGE, type TocRequest } from './shared/messages.js';
-import { getTocShadowRoot, disposeTocShadowRoot } from './ui/shadow-root.js';
+import { getTocShadowRoot, disposeTocShadowRoot, setTocTheme } from './ui/shadow-root.js';
 
 interface TocAppInstance {
   destroy?: () => void;
   expand?: (opts?: any) => Promise<void>;
   collapse?: () => void;
+  applyPrefs?: (prefs: Partial<TocPrefs>) => void;
   // 'ok' | 'fail' | 'halt' — toc-app's RebuildStatus contract (never rejects).
   refreshConfig?: () => Promise<'ok' | 'fail' | 'halt'>;
 }
@@ -122,9 +125,18 @@ export function startTocContent(ctx: any) {
       // Ensure the shared shadow root (host + CSS) exists before any UI renders,
       // so the dock/panel mount into the shadow and are style-isolated from the
       // host page. Failure is non-fatal (UI falls back to the host document).
+      var prefs: Partial<TocPrefs> = {};
+      try {
+        if (typeof getPrefs === 'function') prefs = await getPrefs();
+      } catch (_) {}
+      if (disposed || !currentEnabled || gen !== enabledGeneration) return;
+      try {
+        if (typeof setTocTheme === 'function' && prefs.theme) setTocTheme(prefs.theme);
+      } catch (_) {}
       await getTocShadowRoot();
       if (disposed || !currentEnabled || gen !== enabledGeneration) return;
       appInstance = initForConfig(cfg, {
+        prefs: prefs,
         onDeactivate: function() {
           // Page-side "Close TOC" → persist disabled state to background, then self-disable
           try {
@@ -249,18 +261,6 @@ export function startTocContent(ctx: any) {
           }
           if (disposed) { respondOnce({ ok: false, disposed: true }); return; }
 
-          if (msgObj.type === TOC_MESSAGE.OPEN_PANEL) {
-            (async function() {
-              try {
-                await applyEnabledState(true, { expandPanel: true, focus: true });
-                respondOnce({ ok: true });
-              } catch (err) {
-                respondOnce({ ok: false, error: String(err) });
-              }
-            })();
-            return true;
-          }
-
           // Cross-tab sync: background tells us the new enabled state
           if (msgObj.type === TOC_MESSAGE.UPDATE_ENABLED) {
             var enabled = !!msgObj.enabled;
@@ -291,11 +291,20 @@ export function startTocContent(ctx: any) {
 
     try {
       var TOC_CONFIGS_KEY = STORAGE_KEYS?.TOC_CONFIGS || 'tocConfigs';
+      var TOC_PREFS_KEY = STORAGE_KEYS?.TOC_PREFS || 'tocPrefs';
       storageListener = function(changes: { [key: string]: chrome.storage.StorageChange }, areaName: string) {
         if (disposed || areaName !== 'local') return;
         var configChange = changes?.[TOC_CONFIGS_KEY];
         if (configChange && currentEnabled && appInstance?.refreshConfig) {
           Promise.resolve(appInstance.refreshConfig()).catch(function() {});
+        }
+        var prefsChange = changes?.[TOC_PREFS_KEY];
+        if (prefsChange && currentEnabled) {
+          var nextPrefs = (prefsChange.newValue && typeof prefsChange.newValue === 'object') ? prefsChange.newValue as Partial<TocPrefs> : null;
+          if (nextPrefs) {
+            try { if (typeof setTocTheme === 'function' && nextPrefs.theme) setTocTheme(nextPrefs.theme); } catch (_) {}
+            if (appInstance?.applyPrefs) appInstance.applyPrefs(nextPrefs);
+          }
         }
       };
       if (chrome.storage?.onChanged?.addListener) {

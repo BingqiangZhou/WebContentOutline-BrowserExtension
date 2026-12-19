@@ -16,14 +16,15 @@ import {
   scrollToElement,
   invalidateScrollCaches
 } from '../utils/toc-utils.js';
-import { buildClassSelector, cssPathFor } from '../utils/css-selector.js';
+import { buildClassSelector, cssPathFor, buildPickerSelectors } from '../utils/css-selector.js';
 import {
   isContextInvalidatedError,
   isExtensionContextInvalidated,
   isTocContentIdentical,
   debug
 } from '../utils/core-utils.js';
-import { EXTENSION_OWNER } from '../utils/constants.js';
+import { EXTENSION_OWNER, DEFAULT_PREFS, type TocPrefs } from '../utils/constants.js';
+import { TOC_MESSAGE, type TocRequest } from '../shared/messages.js';
 import { getTocShadowRootSync } from '../ui/shadow-root.js';
 
   /** Navigation lock: prevents IntersectionObserver interference during user scroll navigation. */
@@ -48,11 +49,19 @@ import { getTocShadowRootSync } from '../ui/shadow-root.js';
    *  array by the time it arrives, but typed optional to match the upstream
    *  config-manager / findMatchingConfig contracts. */
   interface TocAppConfig {
+    urlPattern?: string;
     selectors?: Array<{ type: string; expr: string }>;
+    disableChatbot?: boolean;
+    includeHeadings?: boolean;
+    maxTurns?: number;
+    maxHeadingLevel?: number;
     __markConfigDirty?: () => void;
   }
 
-  interface TocAppOptions { onDeactivate?: () => void; }
+  interface TocAppOptions {
+    onDeactivate?: () => void;
+    prefs?: Partial<TocPrefs>;
+  }
 
   // Live rebuild callbacks for all active instances. A single module-level
   // fan-out callback is registered once; each initForConfig adds its own
@@ -70,6 +79,23 @@ import { getTocShadowRootSync } from '../ui/shadow-root.js';
 export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
     options = options || {};
     var onDeactivate = options.onDeactivate;
+    var basePrefs: TocPrefs = typeof DEFAULT_PREFS !== 'undefined'
+      ? Object.assign({}, DEFAULT_PREFS)
+      : { theme: 'system', defaultSide: 'right', maxHeadingLevel: 6, panelWidth: 320, promptsOnly: false, defaultPinned: false };
+    var currentPrefs: TocPrefs = Object.assign({}, basePrefs, options.prefs || {});
+    cfg.maxHeadingLevel = currentPrefs.maxHeadingLevel;
+
+    var persistPrefPatch = function(patch: Partial<TocPrefs>) {
+      currentPrefs = Object.assign({}, currentPrefs, patch);
+      try {
+        if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage && typeof TOC_MESSAGE !== 'undefined') {
+          chrome.runtime.sendMessage(
+            { type: TOC_MESSAGE.MUTATE_PREFS, patch: patch as Record<string, unknown> } satisfies TocRequest,
+            function() { void chrome.runtime.lastError; }
+          );
+        }
+      } catch (_) {}
+    };
 
     // Clean up any existing TOC elements from previous instances (e.g., after extension restart)
     cleanupOwnedElements('.toc-edge-dock[data-toc-owner="' + EXTENSION_OWNER + '"], .toc-floating[data-toc-owner="' + EXTENSION_OWNER + '"]');
@@ -257,9 +283,16 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
         }
 
         if (!incrementalDone) {
+          var hadFocusInPanel = false;
+          try {
+            var host = dockInstance && dockInstance.getPanelHost ? dockInstance.getPanelHost() : null;
+            var rootNode = host && host.getRootNode ? (host.getRootNode() as ShadowRoot | Document) : null;
+            var activeEl = (rootNode && (rootNode as any).activeElement) || document.activeElement;
+            hadFocusInPanel = !!(host && activeEl && host.contains && host.contains(activeEl as Node));
+          } catch (_) {}
           panelInstance.remove();
           panelInstance = null;
-          renderPanelCard();
+          renderPanelCard({ skipAnimation: true, focusOnOpen: hadFocusInPanel });
         }
 
         syncItemViews(previousActiveItem, previousActiveIndex);
@@ -334,13 +367,24 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
         pickerInstance = createElementPicker(function(el) {
           pickerInstance = null;
           var sel = '';
-          var cls = buildClassSelector(el);
-          if (cls && el && el.tagName) sel = String(el.tagName).toLowerCase() + cls;
-          if (!sel) sel = cssPathFor(el);
+          var alt: string | null = null;
+          if (typeof buildPickerSelectors === 'function') {
+            var picked = buildPickerSelectors(el);
+            sel = picked.primary;
+            alt = picked.alt;
+          } else {
+            var cls = buildClassSelector(el);
+            if (cls && el && el.tagName) sel = String(el.tagName).toLowerCase() + cls;
+            if (!sel) sel = cssPathFor(el);
+          }
 
-          showPickerResult(sel, async function(selector: string, onDone?: () => void) {
+          var existingCustomCount = (Array.isArray(cfg.selectors) ? cfg.selectors : []).filter(function(s) {
+            return !!(s && s.expr && !(s as any)._tocSentinel);
+          }).length;
+
+          showPickerResult(sel, async function(selector: string, onDone?: () => void, pickOpts?: { includeHeadings: boolean; replace?: boolean }) {
             try {
-              var success = await saveSelector(selector, cfg);
+              var success = await saveSelector(selector, cfg, pickOpts);
               if (success) {
                 onDone && onDone();
                 await rebuild();
@@ -352,6 +396,11 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
                 debug('[toc] save selector failed', e);
               }
             }
+          }, {
+            altSelector: alt,
+            includeHeadings: !!cfg.includeHeadings,
+            maxHeadingLevel: currentPrefs.maxHeadingLevel,
+            existingSelectorCount: existingCustomCount
           });
         }, function() {
           // canceled
@@ -368,7 +417,7 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
       panelInstance = null;
     }
 
-    function renderPanelCard(panelOpts?: { focusOnOpen?: boolean; focusSearchOnOpen?: boolean }) {
+    function renderPanelCard(panelOpts?: { focusOnOpen?: boolean; focusSearchOnOpen?: boolean; skipAnimation?: boolean }) {
       if (destroyed || panelInstance) return panelInstance;
       if (!dockInstance) return panelInstance;
       panelInstance = renderFloatingPanel({
@@ -381,6 +430,7 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
         setPendingRebuild: rebuildScheduler ? rebuildScheduler.setPendingRebuild : function() {},
         mountTarget: dockInstance.getPanelHost(),
         tocMeta: tocMeta,
+        skipAnimation: !!(panelOpts && panelOpts.skipAnimation),
         activeIndex: activeIndex,
         onNavigate: function(_item, index) { syncActiveIndex(index); },
         focusOnOpen: !!(panelOpts && panelOpts.focusOnOpen),
@@ -388,6 +438,18 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
         pinned: dockInstance.isPinned(),
         onTogglePin: function() {
           if (dockInstance) dockInstance.togglePinned();
+        },
+        panelWidth: currentPrefs.panelWidth,
+        onResizeWidth: function(width) {
+          persistPrefPatch({ panelWidth: width });
+        },
+        promptsOnly: currentPrefs.promptsOnly,
+        onTogglePromptsOnly: function(next) {
+          persistPrefPatch({ promptsOnly: next });
+        },
+        onLoadAllTurns: function() {
+          cfg.maxTurns = 1000;
+          void rebuild();
         },
       });
       return panelInstance;
@@ -485,8 +547,9 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
       });
       rebuildScheduler.start(cfg);
       dockInstance = renderEdgeDock({
-        side: DEFAULT_DOCK_SIDE,
+        side: currentPrefs.defaultSide || DEFAULT_DOCK_SIDE,
         initialMode: 'collapsed',
+        defaultPinned: !!currentPrefs.defaultPinned,
         items: items,
         onModeChange: onDockModeChange,
         onRefresh: rebuild,
@@ -516,6 +579,24 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
       syncActiveIndex(activeIndex);
       syncEmptyDockState();
 
+      var applyPrefs = function(nextPrefs: Partial<TocPrefs>) {
+        if (destroyed || !nextPrefs) return;
+        var prevMaxLevel = currentPrefs.maxHeadingLevel;
+        currentPrefs = Object.assign({}, currentPrefs, nextPrefs);
+        cfg.maxHeadingLevel = currentPrefs.maxHeadingLevel;
+        if (panelInstance) {
+          if (panelInstance.setPanelWidth && typeof currentPrefs.panelWidth === 'number') {
+            panelInstance.setPanelWidth(currentPrefs.panelWidth);
+          }
+          if (panelInstance.setPromptsOnly && typeof currentPrefs.promptsOnly === 'boolean') {
+            panelInstance.setPromptsOnly(currentPrefs.promptsOnly);
+          }
+        }
+        if (prevMaxLevel !== currentPrefs.maxHeadingLevel) {
+          void rebuild();
+        }
+      };
+
       // Kick off the first (async, chunked) build now that the dock, scheduler
       // and active-item tracker are wired. rebuild() dedupes via rebuildInFlight.
       rebuild();
@@ -523,6 +604,7 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
       return {
         rebuild: rebuild,
         refreshConfig: refreshConfig,
+        applyPrefs: applyPrefs,
         collapse: collapse,
         expand: expand,
         destroy: destroy

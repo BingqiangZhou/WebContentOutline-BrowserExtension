@@ -12,10 +12,13 @@ import {
 } from '../utils/toc-utils.js';
 import { EXTENSION_OWNER } from '../utils/constants.js';
 import { TOC_MESSAGE } from '../shared/messages.js';
+import { isSameOriginPattern } from '../shared/primitives.js';
 
   interface StoredConfig {
     urlPattern?: string;
     selectors?: Array<{ type: string; expr: string }>;
+    disableChatbot?: boolean;
+    includeHeadings?: boolean;
   }
 
   // Callback set by toc-app.js via setOnConfigChanged()
@@ -29,7 +32,7 @@ import { TOC_MESSAGE } from '../shared/messages.js';
     if (_onConfigChanged) _onConfigChanged();
   }
 
-  function requestConfigMutation(mutation: Record<string, unknown>): Promise<{ ok: boolean; reason?: string; config?: { selectors?: Array<{ type: string; expr: string }> } }> {
+  function requestConfigMutation(mutation: Record<string, unknown>): Promise<{ ok: boolean; reason?: string; config?: { selectors?: Array<{ type: string; expr: string }>; disableChatbot?: boolean; includeHeadings?: boolean } }> {
     return new Promise(function(resolve) {
       try {
         if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) {
@@ -54,19 +57,49 @@ import { TOC_MESSAGE } from '../shared/messages.js';
     return entry && Array.isArray(entry.selectors) ? entry.selectors.slice() : [];
   }
 
-export async function siteConfig(cfg: { selectors?: Array<{ type: string; expr: string }>; __markConfigDirty?: () => void }) {
+export async function siteConfig(cfg: { urlPattern?: string; selectors?: Array<{ type: string; expr: string }>; disableChatbot?: boolean; includeHeadings?: boolean; maxHeadingLevel?: number; __markConfigDirty?: () => void }) {
     var dlg: ReturnType<typeof createOverlayDialog> | undefined;
+    var clearConfirmTimer: ReturnType<typeof setTimeout> | null = null;
     try {
       var configs = await getConfigs() as StoredConfig[];
-      var urlPattern = buildSitePattern();
-      var idx = configs.findIndex(function(c) { return c && c.urlPattern === urlPattern; });
-      var list: Array<{ type: string; expr: string }> = (idx >= 0 && Array.isArray(configs[idx].selectors) ? configs[idx].selectors : null) || [];
+      var defaultPattern = buildSitePattern();
+      var matched = findMatchingConfig(configs, location.href) as StoredConfig | null;
+      var activePattern = (matched && matched.urlPattern) || defaultPattern;
+      var entryForPattern = function(pat: string): StoredConfig | null {
+        return configs.find(function(c) { return c && c.urlPattern === pat; }) || null;
+      };
+      var curEntry = entryForPattern(activePattern);
+      var list: Array<{ type: string; expr: string }> = (curEntry && Array.isArray(curEntry.selectors) ? curEntry.selectors : null) || [];
 
-      dlg = createOverlayDialog({ owner: EXTENSION_OWNER, title: msg('configDialogTitle') + ' - ' + urlPattern });
+      dlg = createOverlayDialog({ owner: EXTENSION_OWNER, title: msg('configDialogTitle') });
       var box = dlg.wrap;
       var body = dlg.body;
       var actions = dlg.actions;
-      var close = dlg.close;
+      var origClose = dlg.close;
+      var close = function() {
+        if (clearConfirmTimer) { clearTimeout(clearConfirmTimer); clearConfirmTimer = null; }
+        origClose();
+      };
+
+      // URL pattern input (supports same-origin path-scoped patterns like https://site/docs/*)
+      var patternRow = document.createElement('div');
+      patternRow.className = 'toc-config-pattern-row';
+      var patternLabel = document.createElement('label');
+      patternLabel.className = 'toc-config-add-title';
+      patternLabel.textContent = msg('configUrlPatternLabel') !== 'configUrlPatternLabel' ? msg('configUrlPatternLabel') : 'URL Pattern';
+      var patternInput = document.createElement('input');
+      patternInput.type = 'text';
+      patternInput.className = 'toc-config-add-input';
+      patternInput.value = activePattern;
+      patternInput.setAttribute('aria-label', patternLabel.textContent);
+      patternRow.appendChild(patternLabel);
+      patternRow.appendChild(patternInput);
+      body.appendChild(patternRow);
+
+      var getTargetPattern = function(): string {
+        var val = String(patternInput.value || '').trim();
+        return val || defaultPattern;
+      };
 
       var countLabel = document.createElement('div');
       countLabel.className = 'toc-config-count';
@@ -104,9 +137,10 @@ export async function siteConfig(cfg: { selectors?: Array<{ type: string; expr: 
                 var selExpr = String(deleteBtn.dataset.selExpr || '').trim();
                 if (!selType || !selExpr) return;
 
+                var targetPattern = getTargetPattern();
                 var result = await requestConfigMutation({
                   operation: 'remove-selector',
-                  urlPattern: urlPattern,
+                  urlPattern: targetPattern,
                   selector: { type: selType, expr: selExpr }
                 });
 
@@ -137,98 +171,105 @@ export async function siteConfig(cfg: { selectors?: Array<{ type: string; expr: 
       };
 
       await refreshList(list);
-
       body.appendChild(listDiv);
 
-      // Manual selector entry. The element picker only generates CSS selectors;
-      // without this form the XPath path of the builder is unreachable from the
-      // UI, and there is no way to type a selector by hand at all.
-      var addForm = document.createElement('div');
-      addForm.className = 'toc-config-add';
-
-      var addTitle = document.createElement('div');
-      addTitle.className = 'toc-config-add-title';
-      addTitle.textContent = msg('configAddSelectorTitle');
-      addForm.appendChild(addTitle);
-
-      var addRow = document.createElement('div');
-      addRow.className = 'toc-config-add-row';
-
-      var typeSelect = document.createElement('select');
-      typeSelect.className = 'toc-config-add-type';
-      typeSelect.setAttribute('aria-label', msg('configAddSelectorTitle'));
-      var cssOption = document.createElement('option');
-      cssOption.value = 'css';
-      cssOption.textContent = msg('configSelectorTypeCss');
-      var xpathOption = document.createElement('option');
-      xpathOption.value = 'xpath';
-      xpathOption.textContent = msg('configSelectorTypeXpath');
-      typeSelect.replaceChildren(cssOption, xpathOption);
-
-      var exprInput = document.createElement('input');
-      exprInput.type = 'text';
-      exprInput.className = 'toc-config-add-input';
-      exprInput.placeholder = msg('configSelectorPlaceholder');
-      exprInput.setAttribute('aria-label', msg('configSelectorExprLabel'));
-
-      var btnAdd = document.createElement('button');
-      btnAdd.type = 'button';
-      btnAdd.className = 'toc-btn';
-      btnAdd.dataset.act = 'add';
-      btnAdd.textContent = msg('buttonAddSelector');
-      btnAdd.setAttribute('aria-label', msg('buttonAddSelector'));
-
-      addRow.appendChild(typeSelect);
-      addRow.appendChild(exprInput);
-      addRow.appendChild(btnAdd);
-      addForm.appendChild(addRow);
-      body.appendChild(addForm);
-
-      var addSelectorFromInput = async function() {
-        try {
-          var selType = typeSelect.value === 'xpath' ? 'xpath' : 'css';
-          var selExpr = String(exprInput.value || '').trim();
-          if (!selExpr || !validateSelectorExpression(selType, selExpr)) {
-            showToast(msg('errorInvalidSelector'), { type: 'error' });
-            return;
-          }
-
-          var addResult = await requestConfigMutation({
-            operation: 'add-selector',
-            urlPattern: urlPattern,
-            selector: { type: selType, expr: selExpr }
-          });
-          if (!addResult || !addResult.ok) {
-            showToast(msg('errorOperationFailed'), { type: 'error' });
-            return;
-          }
-
-          var addedSelectors = selectorsFromMutationResult(addResult);
-          cfg.selectors = addedSelectors;
-          if (cfg.__markConfigDirty) cfg.__markConfigDirty();
-          exprInput.value = '';
-          await refreshList(addedSelectors);
-          countLabel.textContent = msg('configSavedSelectors') + ' (' + addedSelectors.length + ')';
-          notifyConfigChanged();
-        } catch (e) {
-          console.warn(msg('logSaveConfigFailed'), e);
-          showToast(msg('errorOperationFailed'), { type: 'error' });
-        }
-      };
-
-      btnAdd.addEventListener('click', function() { void addSelectorFromInput(); });
-      exprInput.addEventListener('keydown', function(e) {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          void addSelectorFromInput();
-        }
+      // Reload list when user switches pattern to another saved pattern on the same origin
+      patternInput.addEventListener('change', async function() {
+        configs = await getConfigs() as StoredConfig[];
+        var pat = getTargetPattern();
+        var hit = entryForPattern(pat);
+        var nextSels = (hit && Array.isArray(hit.selectors)) ? hit.selectors : [];
+        await refreshList(nextSels);
+        countLabel.textContent = msg('configSavedSelectors') + ' (' + nextSels.length + ')';
+        disableChatbotCheckbox.checked = !!(hit && hit.disableChatbot);
+        includeHeadingsCheckbox.checked = !!(hit && hit.includeHeadings);
       });
 
+      // Per-site toggle: also include H1–H6 sub-headings with custom selectors
+      var includeRow = document.createElement('label');
+      includeRow.className = 'toc-config-option-row';
+      var includeHeadingsCheckbox = document.createElement('input');
+      includeHeadingsCheckbox.type = 'checkbox';
+      includeHeadingsCheckbox.checked = !!(curEntry ? curEntry.includeHeadings : cfg.includeHeadings);
+      var includeText = document.createElement('span');
+      var includeLabel = msg('configIncludeHeadings');
+      includeText.textContent = (includeLabel && includeLabel !== 'configIncludeHeadings')
+        ? includeLabel
+        : 'Also include H1–H6 as sub-headings';
+      includeRow.appendChild(includeHeadingsCheckbox);
+      includeRow.appendChild(includeText);
+      body.appendChild(includeRow);
+
+      includeHeadingsCheckbox.addEventListener('change', async function() {
+        var targetPattern = getTargetPattern();
+        if (!isSameOriginPattern(targetPattern, location.href)) {
+          includeHeadingsCheckbox.checked = !includeHeadingsCheckbox.checked;
+          showToast(msg('errorInvalidUrlPattern') !== 'errorInvalidUrlPattern' ? msg('errorInvalidUrlPattern') : 'URL pattern must match this site.', { type: 'error' });
+          return;
+        }
+        var res = await requestConfigMutation({
+          operation: 'set-site-options',
+          urlPattern: targetPattern,
+          includeHeadings: includeHeadingsCheckbox.checked
+        });
+        if (!res || !res.ok) {
+          includeHeadingsCheckbox.checked = !includeHeadingsCheckbox.checked;
+          showToast(msg('errorOperationFailed'), { type: 'error' });
+          return;
+        }
+        cfg.includeHeadings = includeHeadingsCheckbox.checked;
+        if (cfg.__markConfigDirty) cfg.__markConfigDirty();
+        notifyConfigChanged();
+      });
+
+      // Per-site chatbot mode opt-out toggle
+      var optRow = document.createElement('label');
+      optRow.className = 'toc-config-option-row';
+      var disableChatbotCheckbox = document.createElement('input');
+      disableChatbotCheckbox.type = 'checkbox';
+      disableChatbotCheckbox.checked = !!(curEntry ? curEntry.disableChatbot : cfg.disableChatbot);
+      var optText = document.createElement('span');
+      var optLabel = msg('configDisableChatbot');
+      optText.textContent = (optLabel && optLabel !== 'configDisableChatbot') ? optLabel : 'Disable AI chat mode on this site';
+      optRow.appendChild(disableChatbotCheckbox);
+      optRow.appendChild(optText);
+      body.appendChild(optRow);
+
+      disableChatbotCheckbox.addEventListener('change', async function() {
+        var targetPattern = getTargetPattern();
+        if (!isSameOriginPattern(targetPattern, location.href)) {
+          disableChatbotCheckbox.checked = !disableChatbotCheckbox.checked;
+          showToast(msg('errorInvalidUrlPattern') !== 'errorInvalidUrlPattern' ? msg('errorInvalidUrlPattern') : 'URL pattern must match this site.', { type: 'error' });
+          return;
+        }
+        var res = await requestConfigMutation({
+          operation: 'set-site-options',
+          urlPattern: targetPattern,
+          disableChatbot: disableChatbotCheckbox.checked
+        });
+        if (!res || !res.ok) {
+          disableChatbotCheckbox.checked = !disableChatbotCheckbox.checked;
+          showToast(msg('errorOperationFailed'), { type: 'error' });
+          return;
+        }
+        cfg.disableChatbot = disableChatbotCheckbox.checked;
+        if (cfg.__markConfigDirty) cfg.__markConfigDirty();
+        notifyConfigChanged();
+      });
+
+      // Two-step inline clear confirmation (avoids destructive accidental one-click clear)
+      var clearArmed = false;
       var btnClear = document.createElement('button');
       btnClear.type = 'button';
       btnClear.className = 'toc-btn toc-btn-danger';
       btnClear.dataset.act = 'clear';
       btnClear.textContent = msg('buttonClearConfig');
+
+      var disarmClear = function() {
+        clearArmed = false;
+        if (clearConfirmTimer) { clearTimeout(clearConfirmTimer); clearConfirmTimer = null; }
+        btnClear.textContent = msg('buttonClearConfig');
+      };
 
       var btnClose = document.createElement('button');
       btnClose.type = 'button';
@@ -247,15 +288,26 @@ export async function siteConfig(cfg: { selectors?: Array<{ type: string; expr: 
           var act = btn.dataset.act;
           if (act === 'close') { close(); return; }
           if (act === 'clear') {
+            if (!clearArmed) {
+              clearArmed = true;
+              var confirmLabel = msg('buttonConfirmClear');
+              btnClear.textContent = (confirmLabel && confirmLabel !== 'buttonConfirmClear') ? confirmLabel : 'Confirm clear?';
+              clearConfirmTimer = setTimeout(disarmClear, 4000);
+              return;
+            }
+            disarmClear();
+            var targetPattern = getTargetPattern();
             var result = await requestConfigMutation({
               operation: 'clear-site',
-              urlPattern: urlPattern
+              urlPattern: targetPattern
             });
             if (!result || !result.ok) {
               showToast(msg('errorOperationFailed'), { type: 'error' });
               return;
             }
             cfg.selectors = [];
+            cfg.disableChatbot = false;
+            cfg.includeHeadings = false;
             if (cfg.__markConfigDirty) cfg.__markConfigDirty();
             await refreshList([]);
             countLabel.textContent = msg('configSavedSelectors') + ' (0)';
@@ -271,13 +323,18 @@ export async function siteConfig(cfg: { selectors?: Array<{ type: string; expr: 
 
       dlg.mount(btnClose);
     } catch (e) {
+      if (clearConfirmTimer) { clearTimeout(clearConfirmTimer); clearConfirmTimer = null; }
       if (dlg && dlg.wrap.isConnected) dlg.wrap.remove();
       console.error(msg('logClearConfigFailed'), e);
       showToast(msg('errorOperationFailed'), { type: 'error' });
     }
   }
 
-export async function saveSelector(selector: string, cfg: { selectors?: Array<{ type: string; expr: string }>; __markConfigDirty?: () => void }) {
+export async function saveSelector(
+  selector: string,
+  cfg: { selectors?: Array<{ type: string; expr: string }>; includeHeadings?: boolean; __markConfigDirty?: () => void },
+  opts?: { includeHeadings?: boolean; replace?: boolean }
+) {
     try {
       if (!cfg) {
         showToast(msg('errorOperationFailed') || 'No config found', { type: 'error' });
@@ -291,14 +348,26 @@ export async function saveSelector(selector: string, cfg: { selectors?: Array<{ 
 
       var urlPattern = buildSitePattern();
       var entry = { type: 'css', expr: expr };
-
-      var result = await requestConfigMutation({
+      var payload: Record<string, unknown> = {
         operation: 'add-selector',
         urlPattern: urlPattern,
         selector: entry
-      });
+      };
+      if (opts && opts.replace === true) {
+        payload.replace = true;
+      }
+      if (opts && typeof opts.includeHeadings === 'boolean') {
+        payload.includeHeadings = opts.includeHeadings;
+      }
+
+      var result = await requestConfigMutation(payload);
       if (result && result.ok) {
         cfg.selectors = selectorsFromMutationResult(result);
+        if (result.config && typeof result.config.includeHeadings === 'boolean') {
+          cfg.includeHeadings = result.config.includeHeadings;
+        } else if (opts && typeof opts.includeHeadings === 'boolean') {
+          cfg.includeHeadings = opts.includeHeadings;
+        }
         if (cfg.__markConfigDirty) cfg.__markConfigDirty();
       }
       return !!(result && result.ok);
@@ -308,7 +377,7 @@ export async function saveSelector(selector: string, cfg: { selectors?: Array<{ 
     }
   }
 
-export async function updateConfigFromStorage(cfg: { selectors?: Array<{ type: string; expr: string }>; __markConfigDirty?: () => void }) {
+export async function updateConfigFromStorage(cfg: { selectors?: Array<{ type: string; expr: string }>; disableChatbot?: boolean; includeHeadings?: boolean; __markConfigDirty?: () => void }) {
     try {
       var configs = await getConfigs() as StoredConfig[];
       var urlPattern = buildSitePattern();
@@ -319,8 +388,12 @@ export async function updateConfigFromStorage(cfg: { selectors?: Array<{ type: s
 
       if (latest) {
         cfg.selectors = Array.isArray(latest.selectors) ? latest.selectors.slice() : [];
+        cfg.disableChatbot = !!latest.disableChatbot;
+        cfg.includeHeadings = !!latest.includeHeadings;
       } else {
         cfg.selectors = [];
+        cfg.disableChatbot = false;
+        cfg.includeHeadings = false;
       }
     } catch (e) {
       console.warn(msg('logReadConfigFailed'), e);

@@ -66,20 +66,6 @@ export default defineConfig({
       default_title: '__MSG_browserActionTitle__',
       default_icon: disabledIcon,
     },
-    // `_execute_action` is the browser's own name for "click the toolbar icon":
-    // it toggles the TOC for the current site. `toggle-panel` opens the outline
-    // with the filter box focused. Both can be rebound in the browser's
-    // extension-shortcuts settings.
-    commands: {
-      _execute_action: {
-        suggested_key: { default: 'Alt+Shift+T' },
-        description: '__MSG_commandToggleSite__',
-      },
-      'toggle-panel': {
-        suggested_key: { default: 'Alt+Shift+O' },
-        description: '__MSG_commandTogglePanel__',
-      },
-    },
   }),
   zip: {
     artifactTemplate: `webtoc-assistant-v{{version}}${zipBrowserSuffix}${zipBranchSuffix}.zip`,

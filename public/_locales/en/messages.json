@@ -278,7 +278,7 @@
     "description": "Quick-start step 2"
   },
   "optionsHowToStep3": {
-    "message": "Hover the bar at the edge of the page to preview the outline, or press Alt+Shift+O to open it from the keyboard.",
+    "message": "Hover the bar at the edge of the page to preview the outline, or pin it open while reading.",
     "description": "Quick-start step 3"
   },
   "optionsQuickHeading": {
@@ -293,14 +293,6 @@
     "message": "Enable",
     "description": "Button that enables the TOC for one AI chat site"
   },
-  "commandTogglePanel": {
-    "message": "Open the TOC outline on this page",
-    "description": "Description of the keyboard shortcut that opens the outline"
-  },
-  "commandToggleSite": {
-    "message": "Turn the TOC on or off for this site",
-    "description": "Description of the keyboard shortcut that toggles the current site"
-  },
   "pinPanel": {
     "message": "Pin outline open",
     "description": "Tooltip and accessible label to pin the expanded TOC panel open"
@@ -308,5 +300,177 @@
   "unpinPanel": {
     "message": "Unpin outline",
     "description": "Tooltip and accessible label to unpin the expanded TOC panel"
+  },
+  "promptsOnlyMode": {
+    "message": "Show prompts only",
+    "description": "Tooltip to filter chatbot outline to user prompts only"
+  },
+  "showAllChatItems": {
+    "message": "Show AI headings",
+    "description": "Tooltip to restore AI response headings in chatbot outline"
+  },
+  "customOnlyMode": {
+    "message": "Show selected items only",
+    "description": "Tooltip to hide merged H1-H6 sub-headings and show only picked custom items"
+  },
+  "showCustomHeadings": {
+    "message": "Show H1–H6 sub-headings",
+    "description": "Tooltip to restore merged H1-H6 sub-headings beneath picked custom items"
+  },
+  "loadAllTurns": {
+    "message": "Show all",
+    "description": "Action link to load all turns in a long chatbot conversation"
+  },
+  "pickerMatchCount": {
+    "message": "Matched $COUNT$ elements",
+    "description": "Live match count in the picker and site-config dialogs",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "12"
+      }
+    }
+  },
+  "pickerMatchCountWithHeadings": {
+    "message": "Matched $CUSTOM$ selected + $HEADINGS$ headings",
+    "description": "Live match breakdown when custom selector also merges page H1-H6 headings",
+    "placeholders": {
+      "custom": {
+        "content": "$1",
+        "example": "3"
+      },
+      "headings": {
+        "content": "$2",
+        "example": "12"
+      }
+    }
+  },
+  "pickerIncludeHeadings": {
+    "message": "Also include page H1–H6 as sub-headings",
+    "description": "Checkbox in picker dialog to merge page H1-H6 headings beneath picked items"
+  },
+  "pickerUseSimilar": {
+    "message": "Match similar",
+    "description": "Button to switch picker selector to generalized sibling-matching selector"
+  },
+  "pickerUseExact": {
+    "message": "Exact match",
+    "description": "Button to switch picker selector to the exact element selector"
+  },
+  "configUrlPatternLabel": {
+    "message": "URL pattern (supports *)",
+    "description": "Label for the URL pattern input in Site Config"
+  },
+  "configDisableChatbot": {
+    "message": "Disable AI chat mode on this site",
+    "description": "Checkbox label in Site Config to opt out of chatbot detection on this site"
+  },
+  "configIncludeHeadings": {
+    "message": "Also include H1–H6 as sub-headings",
+    "description": "Checkbox label in Site Config to merge page H1-H6 headings beneath custom selector items"
+  },
+  "errorInvalidUrlPattern": {
+    "message": "URL pattern must stay on this site.",
+    "description": "Error toast when a site-config URL pattern does not match the current origin"
+  },
+  "buttonConfirmClear": {
+    "message": "Confirm clear?",
+    "description": "Second-click confirmation label on Clear Site Config"
+  },
+  "buttonReplaceConfig": {
+    "message": "Replace existing",
+    "description": "Primary button in picker result dialog when site already has saved selectors"
+  },
+  "buttonAppendSelector": {
+    "message": "Append",
+    "description": "Secondary button in picker result dialog to keep existing selectors and add the new one"
+  },
+  "optionsPrefsHeading": {
+    "message": "Preferences",
+    "description": "Heading of the global preferences section on the options page"
+  },
+  "optionsPrefTheme": {
+    "message": "Theme",
+    "description": "Label for theme selector"
+  },
+  "optionsThemeSystem": {
+    "message": "Follow system",
+    "description": "System theme option"
+  },
+  "optionsThemeLight": {
+    "message": "Light",
+    "description": "Light theme option"
+  },
+  "optionsThemeDark": {
+    "message": "Dark",
+    "description": "Dark theme option"
+  },
+  "optionsThemeAuto": {
+    "message": "Match page",
+    "description": "Auto page-luminance theme option"
+  },
+  "optionsPrefDefaultSide": {
+    "message": "Default dock side",
+    "description": "Label for default dock side preference"
+  },
+  "optionsSideRight": {
+    "message": "Right",
+    "description": "Right side option"
+  },
+  "optionsSideLeft": {
+    "message": "Left",
+    "description": "Left side option"
+  },
+  "optionsPrefMaxLevel": {
+    "message": "Maximum heading level",
+    "description": "Label for max heading level preference"
+  },
+  "optionsPrefDefaultPinned": {
+    "message": "Keep outline pinned open by default",
+    "description": "Label for default pinned state preference"
+  },
+  "optionsPrefPromptsOnly": {
+    "message": "Show only user prompts in AI chats",
+    "description": "Label for chatbot prompts-only preference"
+  },
+  "optionsRemoveSite": {
+    "message": "Remove site entry",
+    "description": "Tooltip and aria-label to remove a site from the activation list"
+  },
+  "optionsChatbotDisabledBadge": {
+    "message": "AI chat mode off",
+    "description": "Metadata tag when chatbot detection is disabled for a site config"
+  },
+  "optionsIncludeHeadingsBadge": {
+    "message": "Includes H1–H6",
+    "description": "Metadata tag when a site config merges H1-H6 sub-headings with custom selectors"
+  },
+  "optionsPatternPlaceholder": {
+    "message": "https://example.com/docs/*",
+    "description": "Placeholder for adding a URL pattern config on the options page"
+  },
+  "optionsBackupHeading": {
+    "message": "Backup & restore",
+    "description": "Heading for JSON import/export section"
+  },
+  "optionsBackupDescription": {
+    "message": "Export your enabled sites, selector rules, and preferences to JSON, or restore from a backup file.",
+    "description": "Description for backup and restore section"
+  },
+  "optionsExportBtn": {
+    "message": "Export JSON",
+    "description": "Button to export settings backup"
+  },
+  "optionsImportBtn": {
+    "message": "Import JSON",
+    "description": "Button to import settings backup"
+  },
+  "optionsImportSuccess": {
+    "message": "Backup imported.",
+    "description": "Status message when JSON import succeeds"
+  },
+  "optionsImportInvalid": {
+    "message": "Invalid backup file.",
+    "description": "Error message when imported file is not valid JSON"
   }
 }

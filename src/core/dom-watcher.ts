@@ -6,6 +6,7 @@
     'style',
     'class',
     'id',
+    'role',
     'aria-hidden',
     'aria-expanded',
     'open'
@@ -18,6 +19,7 @@
   // batch, so capping defers (never loses) detection.
   var RECORD_SCAN_CAP = 500;
   var DEFAULT_HEADING_SELECTOR = 'h1, h2, h3, h4, h5, h6';
+  var ARIA_HEADING_SELECTOR = '[role="heading"]';
 
   /**
    * Creates a MutationObserver-based DOM watcher that detects meaningful
@@ -66,8 +68,8 @@ export function createDomWatcher(onMutation: () => void, cfg: { selectors?: Arra
       try {
         var element: Element | null = node && node.nodeType === 3 ? (node as Text).parentElement : node as Element;
         if (!element) return false;
-        if (element.closest && element.closest(DEFAULT_HEADING_SELECTOR)) return true;
-        return !!(scanDescendants && element.querySelector && element.querySelector(DEFAULT_HEADING_SELECTOR));
+        if (element.closest && (element.closest(DEFAULT_HEADING_SELECTOR) || element.closest(ARIA_HEADING_SELECTOR))) return true;
+        return !!(scanDescendants && element.querySelector && (element.querySelector(DEFAULT_HEADING_SELECTOR) || element.querySelector(ARIA_HEADING_SELECTOR)));
       } catch (_) {
         return false;
       }

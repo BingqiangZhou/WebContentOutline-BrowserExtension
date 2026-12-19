@@ -12,11 +12,13 @@
 export const TOC_MESSAGE = {
   PING: 'toc:ping',
   ENSURE_ICON: 'toc:ensureIcon',
-  OPEN_PANEL: 'toc:openPanel',
   UPDATE_ENABLED: 'toc:updateEnabled',
   PERSIST_ACTIVE_STATE: 'toc:persistActiveState',
+  REMOVE_SITE_ENABLED: 'toc:removeSiteEnabled',
   MUTATE_CONFIG: 'toc:mutateConfig',
   MUTATE_UI_STATE: 'toc:mutateUiState',
+  MUTATE_PREFS: 'toc:mutatePrefs',
+  IMPORT_DATA: 'toc:importData',
 } as const;
 
 export type TocMessageType = (typeof TOC_MESSAGE)[keyof typeof TOC_MESSAGE];
@@ -33,26 +35,38 @@ export type TocRequest =
   | { type: typeof TOC_MESSAGE.PING }
   // Content → background: ask the SW to refresh this tab's action icon.
   | { type: typeof TOC_MESSAGE.ENSURE_ICON }
-  // Background → content: open the TOC outline and focus its filter box (the
-  // keyboard shortcut). Only ever sent for a site the user has enabled.
-  | { type: typeof TOC_MESSAGE.OPEN_PANEL }
   // Background → content: broadcast the new per-origin enabled state (cross-tab).
   | { type: typeof TOC_MESSAGE.UPDATE_ENABLED; enabled: boolean }
   // The in-page "Close TOC" menu entry (content script) or the options page →
   // background: persist the per-origin enabled state.
   | { type: typeof TOC_MESSAGE.PERSIST_ACTIVE_STATE; enabled: boolean; origin: string }
+  // Options page → background: delete a site entry from tocSiteEnabledMap.
+  | { type: typeof TOC_MESSAGE.REMOVE_SITE_ENABLED; origin: string }
   // The in-page config dialog (content script) or the options page → background:
-  // add/remove a selector or clear a site's config.
+  // add/remove a selector, update site options, or clear a site's config.
   | {
       type: typeof TOC_MESSAGE.MUTATE_CONFIG;
-      operation: 'add-selector' | 'remove-selector' | 'clear-site';
+      operation: 'add-selector' | 'remove-selector' | 'clear-site' | 'set-site-options';
       urlPattern: string;
       selector?: SelectorPayload;
+      replace?: boolean;
+      disableChatbot?: boolean;
+      includeHeadings?: boolean;
     }
-  // Content → background: persist UI state (e.g. badge/dock position per host).
+  // Content → background: persist UI state (e.g. badge/dock position & pinned state per host).
   | {
       type: typeof TOC_MESSAGE.MUTATE_UI_STATE;
       operation: 'set-badge-position';
       key: string;
       value: unknown;
+    }
+  // Options page or content script → background: merge global user preferences.
+  | {
+      type: typeof TOC_MESSAGE.MUTATE_PREFS;
+      patch: Record<string, unknown>;
+    }
+  // Options page → background: import backup JSON (sites, configs, prefs).
+  | {
+      type: typeof TOC_MESSAGE.IMPORT_DATA;
+      data: Record<string, unknown>;
     };

@@ -20,6 +20,47 @@
         <ul id="quick-list" class="card-list"></ul>
       </section>
 
+      <section aria-labelledby="prefs-heading">
+        <h2 id="prefs-heading"></h2>
+        <div id="prefs-card" class="prefs-card">
+          <label class="pref-row" for="pref-theme">
+            <span id="pref-theme-label"></span>
+            <select id="pref-theme" class="pref-select">
+              <option value="system" id="pref-theme-system"></option>
+              <option value="light" id="pref-theme-light"></option>
+              <option value="dark" id="pref-theme-dark"></option>
+              <option value="auto" id="pref-theme-auto"></option>
+            </select>
+          </label>
+          <label class="pref-row" for="pref-side">
+            <span id="pref-side-label"></span>
+            <select id="pref-side" class="pref-select">
+              <option value="right" id="pref-side-right"></option>
+              <option value="left" id="pref-side-left"></option>
+            </select>
+          </label>
+          <label class="pref-row" for="pref-max-level">
+            <span id="pref-max-level-label"></span>
+            <select id="pref-max-level" class="pref-select">
+              <option value="6">H1 – H6</option>
+              <option value="5">H1 – H5</option>
+              <option value="4">H1 – H4</option>
+              <option value="3">H1 – H3</option>
+              <option value="2">H1 – H2</option>
+              <option value="1">H1</option>
+            </select>
+          </label>
+          <label class="pref-row" for="pref-default-pinned">
+            <span id="pref-default-pinned-label"></span>
+            <input type="checkbox" id="pref-default-pinned" />
+          </label>
+          <label class="pref-row" for="pref-prompts-only">
+            <span id="pref-prompts-only-label"></span>
+            <input type="checkbox" id="pref-prompts-only" />
+          </label>
+        </div>
+      </section>
+
       <section aria-labelledby="sites-heading">
         <h2 id="sites-heading"></h2>
         <p id="sites-description" class="section-note"></p>
@@ -29,8 +70,27 @@
 
       <section aria-labelledby="configs-heading">
         <h2 id="configs-heading"></h2>
+        <div id="config-add-bar" class="config-add-bar">
+          <input type="text" id="new-config-pattern" class="inline-input" />
+          <select id="new-config-type" class="pref-select">
+            <option value="css">CSS</option>
+            <option value="xpath">XPath</option>
+          </select>
+          <input type="text" id="new-config-expr" class="inline-input" />
+          <button type="button" id="btn-add-config" class="enable"></button>
+        </div>
         <ul id="configs-list" class="card-list"></ul>
         <p id="configs-empty" class="empty" hidden></p>
+      </section>
+
+      <section aria-labelledby="backup-heading">
+        <h2 id="backup-heading"></h2>
+        <p id="backup-description" class="section-note"></p>
+        <div class="backup-actions">
+          <button type="button" id="btn-export" class="enable"></button>
+          <button type="button" id="btn-import" class="enable"></button>
+          <input type="file" id="import-file" accept=".json,application/json" hidden />
+        </div>
       </section>
     </main>
     <script type="module" src="./main.ts"></script>

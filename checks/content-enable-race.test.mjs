@@ -103,11 +103,6 @@ function loadContentScript(opts = {}) {
       messageListener({ type: sandbox.TOC_MESSAGE.UPDATE_ENABLED, enabled }, { id: 'ext-id' }, () => {});
       await settle();
     },
-    // What a future popup/command would send: start the app with the panel open.
-    async openPanel() {
-      messageListener({ type: sandbox.TOC_MESSAGE.OPEN_PANEL }, { id: 'ext-id' }, () => {});
-      await settle();
-    },
     releaseConfigReads() { pendingConfigReads.splice(0).forEach((resolve) => resolve([])); },
     releaseShadowRoots() { pendingShadowRoots.splice(0).forEach((resolve) => resolve({})); },
     // Release only the OLDEST parked call, so a test can choose the resumption order.
@@ -201,29 +196,6 @@ test('a redundant "enabled" notice does not retire a start that is still in flig
   await env.settle();
 
   assert.equal(env.instances().length, 1);
-  await env.send(false);
-  assert.equal(env.alive().length, 0);
-});
-
-test('an open-panel request whose start was retired does not expand the newer instance', async () => {
-  // OPEN_PANEL starts the app and then wants the panel expanded. If that start
-  // is retired by a disable + re-enable, the app that exists afterwards belongs
-  // to the newer enable — which asked for nothing.
-  const env = loadContentScript();
-  await env.openPanel();                             // startApp #1 parks in getConfigs(); wants the panel open
-  env.releaseOneConfigRead();                        // #1 moves on and parks at the shadow root
-  await env.settle();
-  await env.send(false);
-  await env.send(true);                              // startApp #2: a plain enable
-  env.releaseOneConfigRead();                        // #2 moves on and parks at the shadow root
-  await env.settle();
-  env.releaseLastShadowRoot();                       // #2 completes first …
-  await env.settle();
-  env.releaseOneShadowRoot();                        // … then the retired #1 comes back
-  await env.settle();
-
-  assert.equal(env.instances().length, 1);
-  assert.equal(env.instances()[0].expands, 0, 'the retired request must not expand the newer instance');
   await env.send(false);
   assert.equal(env.alive().length, 0);
 });

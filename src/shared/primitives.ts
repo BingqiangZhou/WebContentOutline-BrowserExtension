@@ -2,7 +2,7 @@
 // Shared primitives for storage, config, and UI state mutations.
 // WXT bundles this ESM module into the background and content script entrypoints.
 
-import { SELECTOR_EXPR_MAX_LENGTH } from '../utils/constants.js';
+import { SELECTOR_EXPR_MAX_LENGTH, DEFAULT_PREFS, PANEL_WIDTH_MIN, PANEL_WIDTH_MAX } from '../utils/constants.js';
 
 // --- Storage primitives ---
 
@@ -127,6 +127,8 @@ interface ConfigLimits {
 interface NormalizedConfig {
   urlPattern: string;
   selectors: NormalizedSelector[];
+  disableChatbot?: boolean;
+  includeHeadings?: boolean;
   updatedAt: number;
   [key: string]: unknown;
 }
@@ -146,6 +148,10 @@ function normalizeConfigs(configs: unknown, limits: ConfigLimits | null): Normal
       selectors: normalizeSelectors(raw.selectors, maxSels),
       updatedAt: Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0
     }) as NormalizedConfig;
+    if (raw.disableChatbot === true) cfg.disableChatbot = true;
+    else delete cfg.disableChatbot;
+    if (raw.includeHeadings === true) cfg.includeHeadings = true;
+    else delete cfg.includeHeadings;
     // Legacy field: the dock's side is a per-host preference the dock saves
     // itself (tocBadgePosMap.anchorX). A `side` copied into the site config was
     // a write-once second copy that went stale when the dock was moved.
@@ -184,7 +190,7 @@ function applyTocConfigMutation(configs: unknown, mutation: unknown, now: number
   var operation = mut.operation as string;
   var urlPattern = String(mut.urlPattern || '').trim();
   if (!urlPattern) return unchanged('invalid-url-pattern');
-  if (operation !== 'add-selector' && operation !== 'remove-selector' && operation !== 'clear-site') {
+  if (operation !== 'add-selector' && operation !== 'remove-selector' && operation !== 'clear-site' && operation !== 'set-site-options') {
     return unchanged('invalid-operation');
   }
 
@@ -192,6 +198,62 @@ function applyTocConfigMutation(configs: unknown, mutation: unknown, now: number
   if (operation === 'clear-site') {
     var cleared = normalized.filter(function(cfg) { return cfg.urlPattern !== urlPattern; });
     return { ok: true, reason: null, configs: cleared, config: null, changed: cleared.length !== normalized.length };
+  }
+
+  if (operation === 'set-site-options') {
+    var hasDisable = typeof mut.disableChatbot === 'boolean';
+    var hasInclude = typeof mut.includeHeadings === 'boolean';
+    var optIdx = normalized.findIndex(function(cfg) { return cfg.urlPattern === urlPattern; });
+    if (optIdx < 0) {
+      var initDisable = hasDisable ? !!mut.disableChatbot : false;
+      var initInclude = hasInclude ? !!mut.includeHeadings : false;
+      if (!initDisable && !initInclude) {
+        return { ok: true, reason: null, configs: normalized, config: null, changed: false };
+      }
+      var createdOpt: NormalizedConfig = {
+        urlPattern: urlPattern,
+        selectors: [],
+        updatedAt: timestamp
+      };
+      if (initDisable) createdOpt.disableChatbot = true;
+      if (initInclude) createdOpt.includeHeadings = true;
+      var withOpt = normalized.concat([createdOpt]);
+      var finalWithOpt = normalizeConfigs(withOpt, limits);
+      return {
+        ok: true,
+        reason: null,
+        configs: finalWithOpt,
+        config: finalWithOpt.find(function(c) { return c.urlPattern === urlPattern; }) || null,
+        changed: true
+      };
+    }
+    var curOpt = normalized[optIdx];
+    var prevDisable = !!curOpt.disableChatbot;
+    var prevInclude = !!curOpt.includeHeadings;
+    var nextDisable = hasDisable ? !!mut.disableChatbot : prevDisable;
+    var nextInclude = hasInclude ? !!mut.includeHeadings : prevInclude;
+    if (prevDisable === nextDisable && prevInclude === nextInclude) {
+      return { ok: true, reason: null, configs: normalized, config: curOpt, changed: false };
+    }
+    var afterOpt = normalized.slice();
+    if (!nextDisable && !nextInclude && (!curOpt.selectors || curOpt.selectors.length === 0)) {
+      afterOpt.splice(optIdx, 1);
+      return { ok: true, reason: null, configs: normalizeConfigs(afterOpt, limits), config: null, changed: true };
+    }
+    var updatedOpt = Object.assign({}, curOpt, { updatedAt: timestamp }) as NormalizedConfig;
+    if (nextDisable) updatedOpt.disableChatbot = true;
+    else delete updatedOpt.disableChatbot;
+    if (nextInclude) updatedOpt.includeHeadings = true;
+    else delete updatedOpt.includeHeadings;
+    afterOpt[optIdx] = updatedOpt;
+    var finalOptConfigs = normalizeConfigs(afterOpt, limits);
+    return {
+      ok: true,
+      reason: null,
+      configs: finalOptConfigs,
+      config: finalOptConfigs.find(function(c) { return c.urlPattern === urlPattern; }) || null,
+      changed: true
+    };
   }
 
   var selector = normalizeSelector(mut.selector);
@@ -219,16 +281,25 @@ function applyTocConfigMutation(configs: unknown, mutation: unknown, now: number
     selectors: [],
     updatedAt: 0
   };
-  var nextSels = current.selectors.filter(function(item: NormalizedSelector) {
-    return !(item.type === selector!.type && item.expr === selector!.expr);
-  });
-  nextSels.unshift(selector);
-  nextSels = nextSels.slice(0, maxSels);
+  var nextSels: NormalizedSelector[];
+  if (mut.replace === true) {
+    nextSels = [selector];
+  } else {
+    nextSels = current.selectors.filter(function(item: NormalizedSelector) {
+      return !(item.type === selector!.type && item.expr === selector!.expr);
+    });
+    nextSels.unshift(selector);
+    nextSels = nextSels.slice(0, maxSels);
+  }
   var nextConfig = Object.assign({}, current, {
     urlPattern: urlPattern,
     selectors: nextSels,
     updatedAt: timestamp
   }) as NormalizedConfig;
+  if (typeof mut.includeHeadings === 'boolean') {
+    if (mut.includeHeadings) nextConfig.includeHeadings = true;
+    else delete nextConfig.includeHeadings;
+  }
   var afterAdd = normalized.slice();
   if (index >= 0) afterAdd[index] = nextConfig;
   else afterAdd.push(nextConfig);
@@ -244,6 +315,7 @@ interface NormalizedPosition {
   y: number;
   updatedAt?: number;
   anchorX?: string;
+  pinned?: boolean;
 }
 
 function normalizePosition(value: unknown): NormalizedPosition | null {
@@ -256,7 +328,49 @@ function normalizePosition(value: unknown): NormalizedPosition | null {
   var updatedAt = Number(val.updatedAt);
   if (Number.isFinite(updatedAt)) result.updatedAt = updatedAt;
   if (val.anchorX === 'left' || val.anchorX === 'right') result.anchorX = val.anchorX as string;
+  if (typeof val.pinned === 'boolean') result.pinned = val.pinned;
   return result;
+}
+
+function normalizePrefs(value: unknown) {
+  var base = Object.assign({}, DEFAULT_PREFS);
+  if (!isPlainObject(value)) return base;
+  var v = value as Record<string, unknown>;
+  if (v.theme === 'system' || v.theme === 'light' || v.theme === 'dark' || v.theme === 'auto') {
+    base.theme = v.theme;
+  }
+  if (v.defaultSide === 'left' || v.defaultSide === 'right') {
+    base.defaultSide = v.defaultSide;
+  }
+  var lvl = Number(v.maxHeadingLevel);
+  if (Number.isFinite(lvl)) {
+    base.maxHeadingLevel = Math.max(1, Math.min(6, Math.floor(lvl)));
+  }
+  var width = Number(v.panelWidth);
+  if (Number.isFinite(width)) {
+    base.panelWidth = Math.max(PANEL_WIDTH_MIN, Math.min(PANEL_WIDTH_MAX, Math.round(width)));
+  }
+  if (typeof v.promptsOnly === 'boolean') base.promptsOnly = v.promptsOnly;
+  if (typeof v.defaultPinned === 'boolean') base.defaultPinned = v.defaultPinned;
+  return base;
+}
+
+/**
+ * True when `urlPattern` is scoped to the same HTTP(S) origin as `senderUrl`.
+ * Accepts `${origin}/*` as well as narrower path-scoped wildcard patterns
+ * like `${origin}/docs/*`.
+ */
+function isSameOriginPattern(urlPattern: string, senderUrl: string): boolean {
+  try {
+    var trimmed = String(urlPattern || '').trim();
+    if (!trimmed || trimmed.length > 512 || /\s/.test(trimmed)) return false;
+    var parsed = new URL(senderUrl);
+    if (!/^https?:$/.test(parsed.protocol)) return false;
+    var prefix = parsed.origin + '/';
+    return trimmed.startsWith(prefix);
+  } catch (_) {
+    return false;
+  }
 }
 
 interface UiStateValidationResult {
@@ -327,7 +441,8 @@ function normalizeSide(side: unknown): 'left' | 'right' {
 export {
   serializedWrite, isQuotaExceededError, touchObjectKey, pruneObjectToLimit,
   isPlainObject, isHighRiskBroadCssSelector,
-  normalizeSide, originFromUrl, normalizeSelectorList,
+  normalizeSide, originFromUrl, normalizeSelectorList, normalizeConfigs, normalizePrefs,
+  isSameOriginPattern,
   applyTocConfigMutation,
   validateUiStateMutationSource, applyUiStateMutation
 };

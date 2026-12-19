@@ -10,6 +10,7 @@ interface BadgePos {
   x: number;
   y: number;
   anchorX?: string;
+  pinned?: boolean;
   updatedAt?: number;
 }
 
@@ -18,7 +19,7 @@ export async function getBadgePosByHost(host: string) {
   return (map && map[host]) || null;
 }
 
-export async function setBadgePosByHost(host: string, pos: { x: number; y: number; anchorX?: string; updatedAt?: number }) {
+export async function setBadgePosByHost(host: string, pos: { x: number; y: number; anchorX?: string; pinned?: boolean; updatedAt?: number }) {
   if (!host || !pos) return null;
 
   var enriched: BadgePos = {
@@ -27,6 +28,7 @@ export async function setBadgePosByHost(host: string, pos: { x: number; y: numbe
     updatedAt: typeof (pos as Record<string, unknown>).updatedAt === 'number' ? (pos as Record<string, unknown>).updatedAt as number : Date.now()
   };
   if ((pos as Record<string, unknown>).anchorX === 'left' || (pos as Record<string, unknown>).anchorX === 'right') enriched.anchorX = (pos as Record<string, unknown>).anchorX as string;
+  if (typeof (pos as Record<string, unknown>).pinned === 'boolean') enriched.pinned = (pos as Record<string, unknown>).pinned as boolean;
 
   // Try background message first for cross-tab consistency
   try {

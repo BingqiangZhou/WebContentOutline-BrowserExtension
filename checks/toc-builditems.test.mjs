@@ -313,3 +313,201 @@ test('a sentinel-only selector list is not retried outside the content region', 
   assert.equal(env.calls.collectBySelector.length, 1, 'no whole-page retry for a selector the user did not choose');
   assert.equal(result.items.length, 0);
 });
+
+test('specific user-picked selector expands beyond a narrow content region when whole page has more matches', async () => {
+  var regionRoot = { id: 'card-1' };
+  var item1 = visibleHeading('DIV', 'Card 1', { top: 100, bottom: 130, left: 0, right: 200, width: 200, height: 30 });
+  var item2 = visibleHeading('DIV', 'Card 2', { top: 300, bottom: 330, left: 0, right: 200, width: 200, height: 30 });
+  var item3 = visibleHeading('DIV', 'Card 3', { top: 500, bottom: 530, left: 0, right: 200, width: 200, height: 30 });
+  var env = loadBuildTocItems({
+    confidence: 0,
+    regionRoot: regionRoot,
+    regionSource: 'landmark',
+    collectElements: function (selector) { return selector._root ? [item1] : [item1, item2, item3]; }
+  });
+
+  var result = await env.buildTocItems({ selectors: [{ type: 'css', expr: 'div.card-title' }] });
+
+  assert.equal(env.calls.collectBySelector.length, 2, 'specific selector retries unscoped to avoid truncating sibling cards');
+  assert.deepEqual(Array.from(result.items, function (i) { return i.text; }), ['Card 1', 'Card 2', 'Card 3']);
+});
+
+test('items inside an internal scroll container are not dropped by the document-height offscreen check', async () => {
+  // SPA with viewport-locked html/body (scrollHeight = 900, window.scrollY = 0)
+  // scrolling inside an inner overflow:auto container (scrollTop = 2500, scrollHeight = 6000).
+  var scrollBox = {
+    scrollTop: 2500,
+    scrollLeft: 0,
+    scrollHeight: 6000,
+    clientHeight: 900,
+    scrollWidth: 1000,
+    clientWidth: 1000,
+    offsetWidth: 1000,
+    parentElement: null,
+    getBoundingClientRect: function () { return { top: 0, left: 0, right: 1000, bottom: 900, width: 1000, height: 900 }; }
+  };
+  var mk = function (text, top) {
+    var el = visibleHeading('DIV', text, { top: top, bottom: top + 24, left: 0, right: 200, width: 200, height: 24 });
+    el.parentElement = scrollBox;
+    return el;
+  };
+  var above = mk('Turn 1 (scrolled above)', -2200);
+  var middle = mk('Turn 2 (in view)', 200);
+  var below = mk('Turn 3 (below fold)', 2400);
+
+  var env = loadBuildTocItems({
+    confidence: 0,
+    regionRoot: null,
+    regionSource: 'fallback',
+    scrollY: 0,
+    scrollHeight: 900,
+    collectElements: [above, middle, below]
+  });
+
+  var result = await env.buildTocItems({ selectors: [{ type: 'css', expr: 'div.turn-title' }] });
+  assert.deepEqual(Array.from(result.items, function (i) { return i.text; }), [
+    'Turn 1 (scrolled above)',
+    'Turn 2 (in view)',
+    'Turn 3 (below fold)'
+  ]);
+});
+
+test('custom selectors with includeHeadings merge H1-H6 as shifted sub-headings in document order', async () => {
+  var ordered = [];
+  var mkNode = function (tag, text, top) {
+    var el = visibleHeading(tag, text, { top: top, bottom: top + 24, left: 0, right: 200, width: 200, height: 24 });
+    el._order = ordered.length;
+    el.compareDocumentPosition = function (other) {
+      if (!other || typeof other._order !== 'number') return 0;
+      return this._order < other._order ? 4 : (this._order > other._order ? 2 : 0);
+    };
+    ordered.push(el);
+    return el;
+  };
+  var p1 = mkNode('DIV', 'User prompt 1', 100);
+  var h1 = mkNode('H1', 'Reply Title', 160);
+  var h2 = mkNode('H2', 'Reply Section', 220);
+  var h4 = mkNode('H4', 'Too Deep Heading', 260);
+  var p2 = mkNode('DIV', 'User prompt 2', 320);
+  var h3 = mkNode('H3', 'Second Reply Heading', 380);
+
+  var env = loadBuildTocItems({
+    confidence: 0,
+    regionRoot: null,
+    regionSource: 'fallback',
+    collectElements: function (selector) {
+      if (selector.expr === 'div.user-msg') return [p1, p2];
+      return [h1, h2, h4, h3];
+    }
+  });
+
+  // Default (includeHeadings off): strictly returns only custom items
+  var onlyCustom = await env.buildTocItems({
+    selectors: [{ type: 'css', expr: 'div.user-msg' }]
+  });
+  assert.deepEqual(Array.from(onlyCustom.items, function (i) { return i.text; }), ['User prompt 1', 'User prompt 2']);
+
+  // Hybrid (includeHeadings on, maxHeadingLevel = 3): custom items at level 1, H1-H3 shifted +1, H4 filtered
+  var hybrid = await env.buildTocItems({
+    selectors: [{ type: 'css', expr: 'div.user-msg' }],
+    includeHeadings: true,
+    maxHeadingLevel: 3
+  });
+  assert.deepEqual(Array.from(hybrid.items, function (i) {
+    return { text: i.text, level: i.level, source: i.source };
+  }), [
+    { text: 'User prompt 1', level: 1, source: 'custom' },
+    { text: 'Reply Title', level: 2, source: 'custom-heading' },
+    { text: 'Reply Section', level: 3, source: 'custom-heading' },
+    { text: 'User prompt 2', level: 1, source: 'custom' },
+    { text: 'Second Reply Heading', level: 4, source: 'custom-heading' }
+  ]);
+  assert.equal(hybrid.meta.customCount, 2);
+  assert.equal(hybrid.meta.headingCount, 3);
+});
+
+test('includeHeadings deduplicates headings that are identical to or matched by custom selectors', async () => {
+  var h2 = visibleHeading('H2', 'Picked Heading', { top: 100, bottom: 124, left: 0, right: 200, width: 200, height: 24 });
+  var h3 = visibleHeading('H3', 'Sub Heading', { top: 160, bottom: 184, left: 0, right: 200, width: 200, height: 24 });
+  h2.compareDocumentPosition = function () { return 4; };
+  h3.compareDocumentPosition = function () { return 2; };
+
+  var env = loadBuildTocItems({
+    confidence: 0,
+    regionRoot: null,
+    regionSource: 'fallback',
+    collectElements: function (selector) {
+      if (selector.expr === 'h2.picked') return [h2];
+      return [h2, h3];
+    }
+  });
+
+  var res = await env.buildTocItems({
+    selectors: [{ type: 'css', expr: 'h2.picked' }],
+    includeHeadings: true
+  });
+  assert.deepEqual(Array.from(res.items, function (i) {
+    return { text: i.text, level: i.level, source: i.source };
+  }), [
+    { text: 'Picked Heading', level: 1, source: 'custom' },
+    { text: 'Sub Heading', level: 4, source: 'custom-heading' }
+  ]);
+  assert.equal(res.meta.customCount, 1);
+  assert.equal(res.meta.headingCount, 1);
+});
+
+test('nested custom selector matches (outer wrapper + inner text) collapse to the inner element even when text differs', async () => {
+  var inner = visibleHeading('P', 'Hello world', { top: 120, bottom: 144, left: 20, right: 200, width: 180, height: 24 });
+  var outer = visibleHeading('DIV', 'You 10:23 Hello world Copy', { top: 100, bottom: 160, left: 0, right: 240, width: 240, height: 60 });
+  outer.contains = function (n) { return n === outer || n === inner; };
+  inner.contains = function (n) { return n === inner; };
+
+  var env = loadBuildTocItems({
+    confidence: 0,
+    regionRoot: null,
+    regionSource: 'fallback',
+    collectElements: function (selector) {
+      if (selector.expr === 'div.turn-wrap') return [outer];
+      if (selector.expr === 'p.turn-text') return [inner];
+      return [];
+    }
+  });
+
+  var res = await env.buildTocItems({
+    selectors: [
+      { type: 'css', expr: 'div.turn-wrap' },
+      { type: 'css', expr: 'p.turn-text' }
+    ]
+  });
+  assert.deepEqual(Array.from(res.items, function (i) { return i.text; }), ['Hello world']);
+});
+
+test('includeHeadings skips an enclosing heading that wraps a picked inner span', async () => {
+  var span = visibleHeading('SPAN', 'Chapter 1', { top: 100, bottom: 124, left: 0, right: 120, width: 120, height: 24 });
+  var h2 = visibleHeading('H2', 'Chapter 1', { top: 100, bottom: 124, left: 0, right: 140, width: 140, height: 24 });
+  var h3 = visibleHeading('H3', 'Detail', { top: 160, bottom: 184, left: 0, right: 120, width: 120, height: 24 });
+  h2.contains = function (n) { return n === h2 || n === span; };
+  span.contains = function (n) { return n === span; };
+  h3.contains = function (n) { return n === h3; };
+  span.compareDocumentPosition = function (o) { return o === h3 ? 4 : 0; };
+  h3.compareDocumentPosition = function (o) { return o === span ? 2 : 0; };
+
+  var env = loadBuildTocItems({
+    confidence: 0,
+    regionRoot: null,
+    regionSource: 'fallback',
+    collectElements: function (selector) {
+      if (selector.expr === 'span.ch-title') return [span];
+      return [h2, h3];
+    }
+  });
+
+  var res = await env.buildTocItems({
+    selectors: [{ type: 'css', expr: 'span.ch-title' }],
+    includeHeadings: true
+  });
+  assert.deepEqual(Array.from(res.items, function (i) { return { text: i.text, source: i.source }; }), [
+    { text: 'Chapter 1', source: 'custom' },
+    { text: 'Detail', source: 'custom-heading' }
+  ]);
+});

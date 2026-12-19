@@ -87,10 +87,10 @@ test('using the element picker tells the host page nothing', async () => {
   app.destroy();
 });
 
-test('message protocol keeps no unused response type and background wires OPEN_PANEL', () => {
+test('message protocol keeps no unused response type or removed shortcut messages', () => {
   const messages = read('src/shared/messages.ts');
   const background = read('entrypoints/background.ts');
   assert.doesNotMatch(messages, /TocResponse/);
-  assert.match(messages, /OPEN_PANEL:\s*'toc:openPanel'/);
-  assert.match(background, /TOC_MESSAGE\.OPEN_PANEL/);
+  assert.doesNotMatch(messages, /OPEN_PANEL/);
+  assert.doesNotMatch(background, /commands\.onCommand/);
 });

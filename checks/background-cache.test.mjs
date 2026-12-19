@@ -163,6 +163,18 @@ function loadBackground(initialMap, overrides, stored) {
     applyTocConfigMutation: realApplyTocConfigMutation,
     applyUiStateMutation: function () { return { ok: true, map: {} }; },
     validateUiStateMutationSource: function () { return { ok: true }; },
+    isPlainObject: function (v) { return !!v && typeof v === 'object' && !Array.isArray(v); },
+    normalizeConfigs: function (c) { return Array.isArray(c) ? c : []; },
+    normalizePrefs: function (p) { return Object.assign({ theme: 'system', defaultSide: 'right', maxHeadingLevel: 6, panelWidth: 320, promptsOnly: false, defaultPinned: false }, p || {}); },
+    isSameOriginPattern: function (pattern, senderUrl) {
+      try {
+        const trimmed = String(pattern || '').trim();
+        if (!trimmed || /\s/.test(trimmed)) return false;
+        const parsed = new URL(senderUrl);
+        if (!/^https?:$/.test(parsed.protocol)) return false;
+        return trimmed.startsWith(parsed.origin + '/');
+      } catch (_) { return false; }
+    },
     originFromUrl: function (url) {
       try { return new URL(url).origin; } catch (_) { return ''; }
     },
@@ -454,19 +466,61 @@ test('enabling the chat site takes the hint away, disabling brings it back', asy
   assert.equal(env.badgeTexts().filter((b) => b.tabId === 1).pop().text, '+', 'hint returns');
 });
 
-test('the open-outline shortcut reaches enabled sites only', async () => {
-  const on = loadBackground({ 'https://a.example': true });
-  on.setTabs([{ id: 1, url: 'https://a.example/x', active: true }]);
-  await on.fireCommand('toggle-panel');
-  assert.ok(on.sentMessages().some((m) => m.tabId === 1 && m.type === 'toc:openPanel'));
+test('global keyboard shortcuts are removed (no commands.onCommand listener registered)', async () => {
+  const env = loadBackground({ 'https://a.example': true });
+  const manifest = fs.readFileSync(path.join(repoRoot, 'wxt.config.ts'), 'utf8');
+  assert.doesNotMatch(manifest, /\bcommands\s*:/, 'manifest must not declare global commands');
+  await assert.rejects(() => env.fireCommand('toggle-panel'), /commands\.onCommand listener should be registered/);
+});
 
-  const off = loadBackground({ 'https://a.example': false });
-  off.setTabs([{ id: 1, url: 'https://a.example/x', active: true }]);
-  await off.fireCommand('toggle-panel');
-  assert.ok(!off.sentMessages().some((m) => m.type === 'toc:openPanel'), 'a disabled site is never forced on');
+test('content scripts can save path-scoped same-origin URL patterns, but not cross-origin patterns', async () => {
+  const env = loadBackground({});
+  const sameOriginPath = await env.fireMessage({
+    type: loadTocMessage().MUTATE_CONFIG,
+    operation: 'add-selector',
+    urlPattern: 'https://docs.example/v2/*',
+    selector: { type: 'css', expr: 'h2' }
+  }, { id: 'test-extension', tab: { id: 1, url: 'https://docs.example/v2/guide' } });
+  assert.equal(sameOriginPath.ok, true);
 
-  const other = loadBackground({ 'https://a.example': true });
-  other.setTabs([{ id: 1, url: 'https://a.example/x', active: true }]);
-  await other.fireCommand('some-other-command');
-  assert.equal(other.sentMessages().length, 0);
+  const crossOrigin = await env.fireMessage({
+    type: loadTocMessage().MUTATE_CONFIG,
+    operation: 'add-selector',
+    urlPattern: 'https://evil.example/*',
+    selector: { type: 'css', expr: 'h2' }
+  }, { id: 'test-extension', tab: { id: 1, url: 'https://docs.example/v2/guide' } });
+  assert.equal(crossOrigin.ok, false);
+  assert.equal(crossOrigin.reason, 'bad-site');
+});
+
+test('options page can remove site enabled entry, update prefs, and import backup data', async () => {
+  const env = loadBackground({ 'https://a.example': false, 'https://b.example': true });
+  const extSender = { id: 'test-extension', url: 'chrome-extension://test-extension/options.html' };
+  const pageSender = { id: 'test-extension', tab: { id: 2, url: 'https://a.example/' }, url: 'https://a.example/' };
+
+  const deniedRemove = await env.fireMessage({ type: loadTocMessage().REMOVE_SITE_ENABLED, origin: 'https://a.example' }, pageSender);
+  assert.equal(deniedRemove.ok, false);
+  const deniedImport = await env.fireMessage({ type: loadTocMessage().IMPORT_DATA, data: {} }, pageSender);
+  assert.equal(deniedImport.ok, false);
+
+  const removed = await env.fireMessage({ type: loadTocMessage().REMOVE_SITE_ENABLED, origin: 'https://a.example' }, extSender);
+  assert.equal(removed.ok, true);
+  assert.equal(Object.prototype.hasOwnProperty.call(env.storedMap(), 'https://a.example'), false);
+
+  const prefRes = await env.fireMessage({ type: loadTocMessage().MUTATE_PREFS, patch: { theme: 'dark', panelWidth: 380 } }, extSender);
+  assert.equal(prefRes.ok, true);
+  assert.equal(prefRes.prefs.theme, 'dark');
+  assert.equal(prefRes.prefs.panelWidth, 380);
+
+  const imported = await env.fireMessage({
+    type: loadTocMessage().IMPORT_DATA,
+    data: {
+      tocSiteEnabledMap: { 'https://restored.example': true },
+      tocConfigs: [{ urlPattern: 'https://restored.example/*', selectors: [{ type: 'css', expr: 'h2' }] }],
+      tocPrefs: { theme: 'auto', maxHeadingLevel: 3 }
+    }
+  }, extSender);
+  assert.equal(imported.ok, true);
+  assert.equal(env.storedMap()['https://restored.example'], true);
+  assert.equal(env.storedConfigs().length, 1);
 });

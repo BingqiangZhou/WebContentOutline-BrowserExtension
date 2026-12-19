@@ -5,8 +5,30 @@
 export var STORAGE_KEYS = {
   TOC_CONFIGS: 'tocConfigs',
   SITE_ENABLE_MAP: 'tocSiteEnabledMap',
-  BADGE_POS_MAP: 'tocBadgePosMap'
+  BADGE_POS_MAP: 'tocBadgePosMap',
+  TOC_PREFS: 'tocPrefs'
 };
+
+export interface TocPrefs {
+  theme: 'system' | 'light' | 'dark' | 'auto';
+  defaultSide: 'left' | 'right';
+  maxHeadingLevel: number;
+  panelWidth: number;
+  promptsOnly: boolean;
+  defaultPinned: boolean;
+}
+
+export var DEFAULT_PREFS: TocPrefs = {
+  theme: 'system',
+  defaultSide: 'right',
+  maxHeadingLevel: 6,
+  panelWidth: 320,
+  promptsOnly: false,
+  defaultPinned: false
+};
+
+export var PANEL_WIDTH_MIN = 220;
+export var PANEL_WIDTH_MAX = 520;
 
 /**
  * Maximum allowed length for a single selector expression (CSS or XPath).

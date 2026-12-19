@@ -25,6 +25,7 @@ var TOC_CSS_PATH = 'content-scripts/toc.css';
 var _shadowHost: HTMLElement | null = null;
 var _shadowRoot: ShadowRoot | null = null;
 var _initPromise: Promise<ShadowRoot | null> | null = null;
+var _currentTheme: 'system' | 'light' | 'dark' | 'auto' = 'system';
 // Bumped by every teardown. An initialization that is still loading its
 // stylesheet when a teardown happens must not attach its host afterwards —
 // that left an empty shell on the page that nobody owned.
@@ -33,6 +34,56 @@ var _lifecycleGeneration = 0;
 // is gone from this tab on purpose (the site was disabled), so UI that arrives
 // late must not be mounted at all — see isTocShadowRootTornDown().
 var _tornDown = false;
+
+function parseCssRgb(color: string): [number, number, number, number] | null {
+  var m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/.exec(String(color || '').trim());
+  if (!m) return null;
+  var a = m[4] === undefined ? 1 : parseFloat(m[4]);
+  return [parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3]), Number.isFinite(a) ? a : 1];
+}
+
+function detectHostPageTheme(): 'light' | 'dark' | null {
+  try {
+    var nodes = [document.body, document.documentElement];
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      if (!el) continue;
+      var bg = window.getComputedStyle(el).backgroundColor;
+      var rgba = parseCssRgb(bg);
+      if (!rgba || rgba[3] < 0.1) continue;
+      var lum = (0.2126 * rgba[0] + 0.7152 * rgba[1] + 0.0722 * rgba[2]) / 255;
+      return lum < 0.45 ? 'dark' : 'light';
+    }
+  } catch (_) {}
+  return null;
+}
+
+function applyThemeToHost(host: HTMLElement | null, theme: 'system' | 'light' | 'dark' | 'auto'): void {
+  if (!host) return;
+  if (theme === 'light' || theme === 'dark') {
+    host.setAttribute('data-toc-theme', theme);
+    return;
+  }
+  if (theme === 'auto') {
+    var detected = detectHostPageTheme();
+    if (detected) {
+      host.setAttribute('data-toc-theme', detected);
+      return;
+    }
+  }
+  if (typeof host.removeAttribute === 'function') {
+    host.removeAttribute('data-toc-theme');
+  }
+}
+
+/**
+ * Apply the user's theme preference ('system' | 'light' | 'dark' | 'auto')
+ * to the shadow host element. Safe to call before or after getTocShadowRoot().
+ */
+export function setTocTheme(theme: 'system' | 'light' | 'dark' | 'auto'): void {
+  _currentTheme = theme === 'light' || theme === 'dark' || theme === 'auto' ? theme : 'system';
+  applyThemeToHost(_shadowHost, _currentTheme);
+}
 
 /**
  * The shared shadow root (null until getTocShadowRoot() resolves). The only way
@@ -133,6 +184,7 @@ export function getTocShadowRoot(): Promise<ShadowRoot | null> {
       // Torn down while the stylesheet was loading (the site was disabled, or
       // the script was reinjected): attaching now would leave a host nobody owns.
       if (generation !== _lifecycleGeneration) return null;
+      applyThemeToHost(host, _currentTheme);
       document.documentElement.appendChild(host);
       _shadowHost = host;
       _shadowRoot = root;

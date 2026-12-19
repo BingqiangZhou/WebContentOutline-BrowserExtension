@@ -203,3 +203,127 @@ button.enable:focus-visible {
   outline-offset: 2px;
 }
 
+.prefs-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 6px 14px;
+  display: flex;
+  flex-direction: column;
+}
+
+.pref-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13.5px;
+}
+
+.pref-row:last-child {
+  border-bottom: none;
+}
+
+.pref-select,
+.inline-input {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-size: 13px;
+  font-family: inherit;
+}
+
+.site-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+button.remove-site {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 6px;
+  width: 24px;
+  height: 24px;
+  line-height: 1;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+button.remove-site:hover {
+  color: var(--danger);
+  background: rgba(217, 48, 37, 0.08);
+}
+
+.card-list li.config-card {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.config-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.config-selector-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+.config-selector-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--bg);
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+
+.config-selector-code {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+  word-break: break-all;
+}
+
+.config-add-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.config-add-bar .inline-input {
+  flex: 1 1 180px;
+  min-width: 140px;
+}
+
+.backup-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.save-error {
+  color: var(--danger);
+  font-size: 12.5px;
+  margin: 8px 0 0;
+}
+
+.save-info {
+  color: var(--accent);
+  font-size: 12.5px;
+  margin: 8px 0 0;
+}
+

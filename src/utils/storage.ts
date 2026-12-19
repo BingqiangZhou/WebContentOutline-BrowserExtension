@@ -1,5 +1,5 @@
 
-import { STORAGE_KEYS, SELECTOR_EXPR_MAX_LENGTH, MAP_MAX_KEYS } from './constants.js';
+import { STORAGE_KEYS, SELECTOR_EXPR_MAX_LENGTH, MAP_MAX_KEYS, DEFAULT_PREFS, type TocPrefs } from './constants.js';
 // 'tocPanelExpandedMap' is a legacy key of the removed Classic UI. It is no
 // longer in STORAGE_KEYS and nothing writes it; a value left in storage by an
 // older version is simply never read.
@@ -9,7 +9,7 @@ import {
   isContextInvalidatedError,
   validateSelectorExpression
 } from './core-utils.js';
-import { pruneObjectToLimit, normalizeSelectorList } from '../shared/primitives.js';
+import { pruneObjectToLimit, normalizeSelectorList, normalizePrefs } from '../shared/primitives.js';
 
 function normalizeSelectorEntry(entry: any) {
     if (!entry || typeof entry !== 'object') return null;
@@ -62,12 +62,14 @@ function validateStorageValue(key: string, value: unknown) {
     if (key === STORAGE_KEYS.TOC_CONFIGS) return Array.isArray(value);
     if (key === STORAGE_KEYS.SITE_ENABLE_MAP) return isPlainObject(value);
     if (key === STORAGE_KEYS.BADGE_POS_MAP) return isPlainObject(value);
+    if (key === STORAGE_KEYS.TOC_PREFS) return isPlainObject(value);
 
     return true;
   }
 
 function normalizeStorageValue(key: string, value: unknown) {
     if (key === STORAGE_KEYS.TOC_CONFIGS) return normalizeTocConfigs(value);
+    if (key === STORAGE_KEYS.TOC_PREFS) return normalizePrefs(value);
 
     if (key === STORAGE_KEYS.SITE_ENABLE_MAP || key === STORAGE_KEYS.BADGE_POS_MAP) {
       var map = isPlainObject(value) ? Object.assign({}, value) : {};
@@ -114,7 +116,7 @@ async function setStorage(key: string, value: unknown): Promise<boolean> {
   // Convenience accessors
 
 export function getConfigs() {
-    return getStorage<Array<{ urlPattern?: string; selectors?: Array<{ type: string; expr: string }> }>>(STORAGE_KEYS.TOC_CONFIGS, []);
+    return getStorage<Array<{ urlPattern?: string; selectors?: Array<{ type: string; expr: string }>; disableChatbot?: boolean }>>(STORAGE_KEYS.TOC_CONFIGS, []);
   }
 
 export function getEnabledMap() {
@@ -127,5 +129,13 @@ export function getBadgePosMap() {
 
 export function saveBadgePosMap(map: Record<string, unknown>) {
     return setStorage(STORAGE_KEYS.BADGE_POS_MAP, map);
+  }
+
+export function getPrefs(): Promise<TocPrefs> {
+    return getStorage<TocPrefs>(STORAGE_KEYS.TOC_PREFS, Object.assign({}, DEFAULT_PREFS));
+  }
+
+export function savePrefs(prefs: Partial<TocPrefs>): Promise<boolean> {
+    return setStorage(STORAGE_KEYS.TOC_PREFS, prefs);
   }
 

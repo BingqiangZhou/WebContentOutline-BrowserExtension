@@ -314,14 +314,64 @@ export var CHATBOT_ADAPTERS: ChatbotAdapter[] = [
     sentinelSelector: '.from-user-message-inner-content, .to-user-message-inner-content',
   },
   {
-    // Qwen / Tongyi
+    // Qwen / Tongyi (domestic + international chat.qwen.ai)
     id: 'qwen',
     name: 'Qwen',
-    origins: ['https://tongyi.aliyun.com', 'https://qianwen.aliyun.com'],
-    hosts: ['tongyi.aliyun.com', 'qianwen.aliyun.com'],
-    userSelector: '[class*="user-msg"], [class*="user-message"]',
-    assistantSelector: '[class*="bot-msg"], [class*="assistant-message"], [class*="ai-msg"]',
-    sentinelSelector: '[class*="user-msg"], [class*="bot-msg"], [class*="ai-msg"]',
+    origins: ['https://chat.qwen.ai', 'https://tongyi.aliyun.com', 'https://qianwen.aliyun.com'],
+    hosts: ['chat.qwen.ai', 'tongyi.aliyun.com', 'qianwen.aliyun.com'],
+    userSelector: '[class*="user-msg"], [class*="user-message"], [data-role="user"]',
+    assistantSelector: '[class*="bot-msg"], [class*="assistant-message"], [class*="ai-msg"], [data-role="assistant"]',
+    sentinelSelector: '[class*="user-msg"], [class*="bot-msg"], [class*="ai-msg"], [class*="user-message"], [class*="assistant-message"]',
+  },
+  {
+    // Doubao (ByteDance)
+    id: 'doubao',
+    name: 'Doubao',
+    origins: ['https://www.doubao.com'],
+    hosts: ['doubao.com'],
+    userSelector: '[data-testid="send_message"], [class*="send-message"], [class*="user-message"]',
+    assistantSelector: '[data-testid="receive_message"], [class*="receive-message"], [class*="assistant-message"]',
+    sentinelSelector: '[data-testid="send_message"], [data-testid="receive_message"], [class*="message-content"]',
+  },
+  {
+    // Tencent Yuanbao
+    id: 'yuanbao',
+    name: 'Yuanbao',
+    origins: ['https://yuanbao.tencent.com'],
+    hosts: ['yuanbao.tencent.com'],
+    userSelector: '[class*="agent-chat__bubble--human"], [class*="human-message"], [class*="user-message"]',
+    assistantSelector: '[class*="agent-chat__bubble--ai"], [class*="assistant-message"], .hyc-content-markdown',
+    sentinelSelector: '[class*="agent-chat__bubble"], .hyc-content-markdown',
+  },
+  {
+    // ChatGLM / Z.ai (Zhipu)
+    id: 'chatglm',
+    name: 'ChatGLM / Z.ai',
+    origins: ['https://chatglm.cn', 'https://chat.z.ai'],
+    hosts: ['chatglm.cn', 'chat.z.ai'],
+    userSelector: '[class*="user-message"], [class*="question-content"], [data-role="user"]',
+    assistantSelector: '[class*="assistant-message"], [class*="answer-content"], [class*="markdown-body"]',
+    sentinelSelector: '[class*="user-message"], [class*="assistant-message"], [class*="question-content"], [class*="answer-content"]',
+  },
+  {
+    // Poe
+    id: 'poe',
+    name: 'Poe',
+    origins: ['https://poe.com'],
+    hosts: ['poe.com'],
+    userSelector: '[class*="Message_humanMessageBubble"], [class*="humanMessage"]',
+    assistantSelector: '[class*="Message_botMessageBubble"], [class*="botMessage"]',
+    sentinelSelector: '[class*="Message_humanMessageBubble"], [class*="Message_botMessageBubble"]',
+  },
+  {
+    // Google AI Studio
+    id: 'aistudio',
+    name: 'Google AI Studio',
+    origins: ['https://aistudio.google.com'],
+    hosts: ['aistudio.google.com'],
+    userSelector: 'ms-chat-turn [data-turn-role="User"], .chat-turn-container.user, [data-turn-role="user"]',
+    assistantSelector: 'ms-chat-turn [data-turn-role="Model"], .chat-turn-container.model, [data-turn-role="model"]',
+    sentinelSelector: 'ms-chat-turn, .chat-turn-container, [data-turn-role]',
   },
   {
     // GitHub Copilot Chat (github.com with /copilot path)

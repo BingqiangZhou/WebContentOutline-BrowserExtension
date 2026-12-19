@@ -159,8 +159,42 @@ async function buildTocItemsFromSelectors(selectors: Array<{ type: string; expr:
         var sy = (typeof window.scrollY === 'number' ? window.scrollY : (window.pageYOffset || 0)) || 0;
         var docLeft = rect.left + sx;
         var docTop = rect.top + sy;
+        var maxAllowedW = docScrollW + 1000;
+        var maxAllowedH = docScrollH + 1000;
         var farOffscreen = docLeft < -1000 || docTop < -1000
-                        || docLeft > (docScrollW + 1000) || docTop > (docScrollH + 1000);
+                        || docLeft > maxAllowedW || docTop > maxAllowedH;
+        // On SPAs where html/body is viewport-locked (height: 100vh; overflow: hidden)
+        // and content scrolls inside an inner overflow:auto container, docScrollH is
+        // only the viewport height while legitimate items inside that scroll container
+        // can sit far above (scrollTop > 1000) or below (rect.top > docScrollH + 1000).
+        // Expand the effective scroll coordinates using scrollable ancestors before
+        // treating the element as offscreen-hidden.
+        if (farOffscreen) {
+          var effLeft = docLeft;
+          var effTop = docTop;
+          var effMaxW = maxAllowedW;
+          var effMaxH = maxAllowedH;
+          var sAnc = el.parentElement;
+          for (var sd = 0; sd < 10 && sAnc; sd++) {
+            try {
+              if (sAnc.scrollHeight > sAnc.clientHeight + 2) {
+                effTop += sAnc.scrollTop || 0;
+                var ancRectY = sAnc.getBoundingClientRect ? sAnc.getBoundingClientRect().top : 0;
+                var ancExtentH = ancRectY + sy + sAnc.scrollHeight + 1000;
+                if (ancExtentH > effMaxH) effMaxH = ancExtentH;
+              }
+              if (sAnc.scrollWidth > sAnc.clientWidth + 2) {
+                effLeft += sAnc.scrollLeft || 0;
+                var ancRectX = sAnc.getBoundingClientRect ? sAnc.getBoundingClientRect().left : 0;
+                var ancExtentW = ancRectX + sx + sAnc.scrollWidth + 1000;
+                if (ancExtentW > effMaxW) effMaxW = ancExtentW;
+              }
+            } catch (_) {}
+            sAnc = sAnc.parentElement;
+          }
+          farOffscreen = effLeft < -1000 || effTop < -1000
+                      || effLeft > effMaxW || effTop > effMaxH;
+        }
         if (farOffscreen) { geoData.push(null); continue; }
         geoData.push({ el: el, rect: rect });
       }
@@ -274,7 +308,46 @@ async function buildTocItemsFromSelectors(selectors: Array<{ type: string; expr:
       };
     }
 
-export async function buildTocItems(cfg: { selectors?: Array<{ type: string; expr: string; _root?: Element | Document }>; keepEmptyText?: boolean }, signal?: { aborted?: boolean }) {
+function buildDefaultHeadingExpr(maxLvl: number): string {
+      var tags: string[] = [];
+      for (var hl = 1; hl <= maxLvl; hl++) tags.push('h' + hl);
+      tags.push('[role="heading"]');
+      return tags.join(', ');
+    }
+
+/**
+ * When multiple custom selectors (or a broad selector) match BOTH an outer
+ * container and an inner descendant element (e.g. `.message-row` + `.message-text`),
+ * drop the outer container and keep the more specific inner element so the same
+ * block never appears twice in the TOC.
+ */
+function dedupeNestedItems<T extends { id: string; el: Element }>(items: T[]): T[] {
+      if (!items || items.length <= 1) return items;
+      var filtered: T[] = [];
+      for (var i = 0; i < items.length; i++) {
+        var elA = items[i] && items[i].el;
+        var wrapsAnother = false;
+        if (elA && typeof elA.contains === 'function') {
+          for (var j = 0; j < items.length; j++) {
+            if (i === j) continue;
+            var elB = items[j] && items[j].el;
+            if (elB && elB !== elA && elA.contains(elB)) {
+              wrapsAnother = true;
+              break;
+            }
+          }
+        }
+        if (!wrapsAnother) filtered.push(items[i]);
+      }
+      if (filtered.length !== items.length) {
+        for (var k = 0; k < filtered.length; k++) {
+          filtered[k].id = 'toc-item-' + k;
+        }
+      }
+      return filtered;
+    }
+
+export async function buildTocItems(cfg: { selectors?: Array<{ type: string; expr: string; _root?: Element | Document }>; keepEmptyText?: boolean; disableChatbot?: boolean; includeHeadings?: boolean; maxTurns?: number; maxHeadingLevel?: number }, signal?: { aborted?: boolean }) {
       if (signal && signal.aborted) return { aborted: true };
       var base = Array.isArray(cfg.selectors) ? cfg.selectors : [];
       // "Custom" = the USER configured selectors. The chatbot sentinel we inject
@@ -297,9 +370,9 @@ export async function buildTocItems(cfg: { selectors?: Array<{ type: string; exp
       var regionRoot = (region && region.root && region.source !== 'fallback') ? region.root : null;
 
       // User-defined selectors take priority: when the user has explicitly
-      // configured selectors, do NOT let high-confidence chatbot detection
-      // override them.
-      if (!isCustom) {
+      // configured selectors (or explicitly disabled chatbot mode for this site),
+      // do NOT let high-confidence chatbot detection override them.
+      if (!isCustom && !cfg.disableChatbot) {
         var chatbotResult = null;
         try {
           var chatConfidence = getChatbotConfidence();
@@ -307,7 +380,7 @@ export async function buildTocItems(cfg: { selectors?: Array<{ type: string; exp
           // Lower scores may be embedded chat widgets (Intercom, Crisp, Drift)
           // on otherwise regular pages.
           if (chatConfidence >= 0.7) {
-            chatbotResult = tryBuildChatbotTocItems();
+            chatbotResult = tryBuildChatbotTocItems(cfg.maxTurns ? { maxTurns: cfg.maxTurns } : undefined);
           }
         } catch (_) {}
         if (chatbotResult !== null) {
@@ -330,10 +403,11 @@ export async function buildTocItems(cfg: { selectors?: Array<{ type: string; exp
         }
       }
 
+      var maxLvl = Number.isFinite(cfg.maxHeadingLevel) ? Math.max(1, Math.min(6, Math.floor(cfg.maxHeadingLevel as number))) : 6;
       var scopedToRegion = false;
       if (combined.length === 0) {
-        // Auto path: default heading selector, including ARIA headings.
-        combined = [{ type: 'css', expr: 'h1, h2, h3, h4, h5, h6, [role="heading"]', _root: regionRoot || undefined }];
+        // Auto path: default heading selector up to maxHeadingLevel, including ARIA headings.
+        combined = [{ type: 'css', expr: buildDefaultHeadingExpr(maxLvl), _root: regionRoot || undefined }];
       } else if (regionRoot) {
         scopedToRegion = true;
         // Custom path: scope each selector to the content region (copy so the
@@ -348,26 +422,150 @@ export async function buildTocItems(cfg: { selectors?: Array<{ type: string; exp
       var result = await buildTocItemsFromSelectors(combined, cfg, signal);
       if (result && (result as any).aborted) return { aborted: true };
 
+      // True when every custom selector is just a generic heading tag list
+      // (e.g. `h2`, `h1, h2, h3`) where region scoping is needed to keep
+      // sidebar/footer headings out. More specific user-picked selectors
+      // (classes, attributes, combinators, XPath) are allowed to expand beyond
+      // a narrow auto-detected content region when the whole page has more matches.
+      var isGenericHeadingOnly = function(sels: Array<{ type: string; expr: string }>): boolean {
+        for (var gi = 0; gi < sels.length; gi++) {
+          var s = sels[gi];
+          if (!s || (s as any)._tocSentinel) continue;
+          if (s.type !== 'css') return false;
+          var parts = String(s.expr || '').split(',');
+          for (var pi = 0; pi < parts.length; pi++) {
+            var p = parts[pi].trim().toLowerCase();
+            if (!p) continue;
+            if (!/^(?:h[1-6]|\[role=["']heading["']\])$/.test(p)) return false;
+          }
+        }
+        return true;
+      };
+
       // The user may have picked an element OUTSIDE the detected content region
-      // (sidebar nav, header): scoped to the region, the selectors match nothing
-      // and the TOC came up empty. An empty pass is cheap, so retry against the
-      // whole page. Only for selectors the USER chose:
-      //  - the automatic heading path is not retried — a region without headings
-      //    is the detector's verdict there, and the nav/footer headings outside
-      //    it must stay out of the TOC;
-      //  - a list holding only the chatbot sentinel is not retried either — the
-      //    sentinel is ours, not the user's, and would turn raw message
-      //    elements into TOC items.
-      if (scopedToRegion && isCustom && result.items && result.items.length === 0) {
+      // (sidebar nav, header), OR picked a specific repeating selector (cards,
+      // posts, chat turns) where the auto-detected region only covers one card
+      // instead of all matching elements on the page.
+      //  - Generic heading selectors (`h2`, `h1, h2`): retry unscoped only when
+      //    the region has 0 matches (keeps sidebar/nav headings out).
+      //  - Specific custom selectors (picked classes/paths/XPath): retry unscoped
+      //    and prefer it whenever the whole page yields strictly more matches.
+      //  - The automatic heading path and sentinel-only lists are never retried.
+      var currentCount = result.items ? result.items.length : 0;
+      var shouldRetryUnscoped = scopedToRegion && isCustom && result.items && (
+        currentCount === 0 || !isGenericHeadingOnly(combined)
+      );
+      if (shouldRetryUnscoped) {
         var unscoped = combined.map(function(s) { return { type: s.type, expr: s.expr }; });
         var retry = await buildTocItemsFromSelectors(unscoped, cfg, signal);
         if (retry && (retry as any).aborted) return { aborted: true };
-        if (retry.items && retry.items.length > 0) result = retry;
+        if (retry.items && retry.items.length > currentCount) result = retry;
+      }
+      // Filter ARIA headings beyond maxHeadingLevel on the auto path.
+      if (!isCustom && maxLvl < 6 && result.items && result.items.length > 0) {
+        result.items = result.items.filter(function(item) {
+          return (item.level || 2) <= maxLvl;
+        });
       }
       // Mark items from user-configured selectors
       if (isCustom && result.items) {
+        // Drop outer containers that wrap another matched custom item (common
+        // when two saved selectors hit a wrapper and its inner text node).
+        result.items = dedupeNestedItems(result.items);
         for (var si = 0; si < result.items.length; si++) {
           result.items[si].source = 'custom';
+        }
+        // Optional hybrid mode: merge page H1–H6 headings as indented sub-items
+        // under the user-picked elements (level 1), in true document order.
+        if (cfg.includeHeadings) {
+          var customItems = result.items;
+          if (customItems.length > 0) {
+            for (var ci2 = 0; ci2 < customItems.length; ci2++) {
+              customItems[ci2].level = 1;
+            }
+          }
+          var headingRoot: Element | Document | undefined = regionRoot || undefined;
+          if (headingRoot && customItems.length > 0 && typeof headingRoot.contains === 'function') {
+            for (var hc = 0; hc < customItems.length; hc++) {
+              if (customItems[hc].el && !headingRoot.contains(customItems[hc].el)) {
+                headingRoot = undefined;
+                break;
+              }
+            }
+          }
+          var headingRes = await buildTocItemsFromSelectors(
+            [{ type: 'css', expr: buildDefaultHeadingExpr(maxLvl), _root: headingRoot }],
+            cfg,
+            signal
+          );
+          if (headingRes && (headingRes as any).aborted) return { aborted: true };
+          var rawHeadings = (headingRes && Array.isArray(headingRes.items)) ? headingRes.items : [];
+          var customElSet = new Set<Element>();
+          for (var ce = 0; ce < customItems.length; ce++) {
+            if (customItems[ce].el) customElSet.add(customItems[ce].el);
+          }
+          var headingItems: typeof customItems = [];
+          for (var hi = 0; hi < rawHeadings.length; hi++) {
+            var hItem = rawHeadings[hi];
+            if (!hItem || !hItem.el) continue;
+            if (maxLvl < 6 && (hItem.level || 2) > maxLvl) continue;
+            if (customElSet.has(hItem.el)) continue;
+            // Avoid duplicating a heading wrapped inside a picked element with identical text,
+            // or a heading that wraps a picked inner element (e.g. <h2><span>Title</span></h2>).
+            var dupWithCustom = false;
+            for (var ck = 0; ck < customItems.length; ck++) {
+              var cEl = customItems[ck].el;
+              if (!cEl) continue;
+              if (typeof cEl.contains === 'function' && cEl.contains(hItem.el) && customItems[ck].text === hItem.text) {
+                dupWithCustom = true;
+                break;
+              }
+              if (typeof hItem.el.contains === 'function' && hItem.el.contains(cEl)) {
+                dupWithCustom = true;
+                break;
+              }
+            }
+            if (dupWithCustom) continue;
+            if (customItems.length > 0) {
+              hItem.level = Math.min(6, (hItem.level || 2) + 1);
+            }
+            hItem.source = 'custom-heading';
+            headingItems.push(hItem);
+          }
+          var merged = customItems.concat(headingItems);
+          merged.sort(function(a, b) {
+            if (a.el === b.el) return a.source === 'custom' ? -1 : 1;
+            try {
+              if (a.el && typeof a.el.compareDocumentPosition === 'function') {
+                var pos = a.el.compareDocumentPosition(b.el);
+                if (pos & 4) return -1;
+                if (pos & 2) return 1;
+              }
+            } catch (_) {}
+            return 0;
+          });
+          var mergedTruncated = !!(
+            (result.meta && result.meta.truncated) ||
+            (headingRes && headingRes.meta && headingRes.meta.truncated)
+          );
+          if (merged.length > TOC_MAX_ITEMS) {
+            merged = merged.slice(0, TOC_MAX_ITEMS);
+            mergedTruncated = true;
+          }
+          for (var mi = 0; mi < merged.length; mi++) {
+            merged[mi].id = 'toc-item-' + mi;
+          }
+          result = {
+            items: merged,
+            meta: {
+              truncated: mergedTruncated,
+              maxItems: TOC_MAX_ITEMS,
+              totalCandidates: ((result.meta && result.meta.totalCandidates) || customItems.length) +
+                ((headingRes && headingRes.meta && headingRes.meta.totalCandidates) || headingItems.length),
+              customCount: customItems.length,
+              headingCount: headingItems.length
+            } as any
+          };
         }
       }
       return result;

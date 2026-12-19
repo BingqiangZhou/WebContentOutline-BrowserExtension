@@ -29,6 +29,7 @@ interface BadgePos {
   x: number;
   y: number;
   anchorX?: string;
+  pinned?: boolean;
 }
 
 function resolveDockSide(pos: BadgePos | null, viewportWidth: number, fallbackSide: string): string {
@@ -193,6 +194,7 @@ interface EdgeDockOptions {
   side?: string;
   items?: DockItem[];
   initialMode?: string;
+  defaultPinned?: boolean;
   closeDelayMs?: number;
   onNavigate?: (item: DockItem, index: number) => void;
   onRefresh?: () => void;
@@ -210,6 +212,7 @@ export function renderEdgeDock(options: EdgeDockOptions) {
   var side: string = normalizeSide(options.side);
   var destroyed = false;
   var lastPointerType: string = 'mouse';
+  var pointerInsideRoot = false;
   var suppressClick = false;
   var persistTimer: ReturnType<typeof setTimeout> | null = null;
   var resizeRaf: number | null = null;
@@ -282,10 +285,18 @@ export function renderEdgeDock(options: EdgeDockOptions) {
   var previewWindowSize = 0;
 
   function renderPreview() {
+    var prevFocusedIndex = -1;
+    try {
+      var activeEl = (root.getRootNode() as ShadowRoot | Document).activeElement as HTMLElement | null;
+      if (activeEl && preview.contains(activeEl)) {
+        prevFocusedIndex = parseInt(activeEl.dataset && activeEl.dataset.index || '-1', 10);
+      }
+    } catch (_) {}
     preview.replaceChildren();
     var range = previewWindowRange(dockItems.length, activeIndex, 12);
     previewWindowStart = range.start;
     previewWindowSize = range.end - range.start;
+    var restoredFocusBtn: HTMLButtonElement | null = null;
     for (var idx = range.start; idx < range.end; idx++) {
       var item = dockItems[idx];
       if (!item) continue;
@@ -301,6 +312,15 @@ export function renderEdgeDock(options: EdgeDockOptions) {
       line.dataset.level = String(Math.max(1, Math.min(6, Number(item && item.level) || 2)));
       if (item && item.source) line.dataset.source = item.source;
       preview.appendChild(line);
+      if (prevFocusedIndex >= 0 && (idx === prevFocusedIndex || (!restoredFocusBtn && idx === activeIndex))) {
+        restoredFocusBtn = line;
+      }
+    }
+    if (prevFocusedIndex >= 0) {
+      var fallbackLine = restoredFocusBtn || (preview.firstChild as HTMLElement | null);
+      if (fallbackLine && typeof fallbackLine.focus === 'function') {
+        try { fallbackLine.focus({ preventScroll: true }); } catch (_) {}
+      }
     }
   }
 
@@ -469,7 +489,7 @@ export function renderEdgeDock(options: EdgeDockOptions) {
   function persistPosition() {
     var y = centerY();
     var x = side === 'left' ? 0 : window.innerWidth;
-    setBadgePosByHost(location.host, { x: x, y: y, anchorX: side });
+    setBadgePosByHost(location.host, { x: x, y: y, anchorX: side, pinned: controller.getMode() === 'pinned' });
   }
 
   async function restorePosition() {
@@ -481,6 +501,10 @@ export function renderEdgeDock(options: EdgeDockOptions) {
       updateSide(resolveDockSide(pos, window.innerWidth, side), false);
       if (pos && Number.isFinite(pos.y)) setTop(pos.y - dockHeight() / 2);
       root.style.removeProperty('visibility');
+      var shouldPin = pos && typeof pos.pinned === 'boolean' ? pos.pinned : !!options.defaultPinned;
+      if (shouldPin && controller.getMode() === 'collapsed') {
+        controller.pin();
+      }
     } catch (_) {
       if (!destroyed && root.isConnected) root.style.removeProperty('visibility');
     }
@@ -516,7 +540,17 @@ export function renderEdgeDock(options: EdgeDockOptions) {
     }
   });
 
+  function isPointerInsideRoot(): boolean {
+    if (pointerInsideRoot) return true;
+    try {
+      return !!(root.matches && root.matches(':hover'));
+    } catch (_) {
+      return false;
+    }
+  }
+
   function onRootPointerEnter() {
+    pointerInsideRoot = true;
     controller.cancelCollapse();
     cancelMenuClose();
   }
@@ -532,6 +566,7 @@ export function renderEdgeDock(options: EdgeDockOptions) {
 
   function onRootPointerLeave(e: PointerEvent): void {
     if (e && e.relatedTarget && root.contains(e.relatedTarget as Node)) return;
+    pointerInsideRoot = false;
     // Typing in the outline's filter box: leaving with the pointer must not
     // close the panel under the user's hands.
     if (searchHasFocus()) return;
@@ -589,6 +624,11 @@ export function renderEdgeDock(options: EdgeDockOptions) {
 
   function onRootFocusOut(e: FocusEvent): void {
     if (e && e.relatedTarget && root.contains(e.relatedTarget as Node)) return;
+    // A TOC refresh rebuilds the list DOM and detaches whichever item button
+    // the user just clicked, firing focusout with relatedTarget === null.
+    // Never collapse while the pointer is still hovering inside the dock/panel
+    // (or in touch mode, where peeks close only via outside tap / toggle).
+    if (isPointerInsideRoot() || lastPointerType === 'touch') return;
     controller.scheduleCollapse();
     scheduleMenuClose();
   }
@@ -597,7 +637,9 @@ export function renderEdgeDock(options: EdgeDockOptions) {
     lastInputWasKeyboard = true;
     if (e && (e.key === 'Enter' || e.key === ' ') && e.target === tocButton) {
       e.preventDefault();
-      onTocClick();
+      // Activate directly for keyboard users (onTocClick is touch-only).
+      closeMenu();
+      controller.activate();
       return;
     }
     // role="menu" arrow-key navigation between items (the menu contract).
@@ -724,11 +766,15 @@ export function renderEdgeDock(options: EdgeDockOptions) {
     isPinned: function() { return controller.getMode() === 'pinned'; },
     pin: function() {
       closeMenu();
-      controller.pin();
+      var m = controller.pin();
+      persistPosition();
+      return m;
     },
     togglePinned: function() {
       closeMenu();
-      return controller.togglePinned();
+      var m = controller.togglePinned();
+      persistPosition();
+      return m;
     },
     peek: function(opts?: { autoCollapse?: boolean }) {
       closeMenu();

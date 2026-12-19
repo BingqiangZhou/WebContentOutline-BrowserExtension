@@ -993,16 +993,17 @@ function detectChatPage(): ChatbotProfile | null {
  * build conversation-aware TOC items.
  * Returns null for non-chatbot pages (fall through to standard heading detection).
  */
-export function tryBuildChatbotTocItems() {
+export function tryBuildChatbotTocItems(opts?: { maxTurns?: number }) {
   var profile = detectChatPage();
   if (!profile) return null;
   // Same conversation state as the last build → reuse its items. toc-app's
   // isTocContentIdentical check then skips the whole rebuild pipeline.
-  var sig = computeBuildSignature(profile);
+  var maxTurnsKey = opts && Number.isFinite(opts.maxTurns) ? String(opts.maxTurns) : '';
+  var sig = computeBuildSignature(profile) + '|' + maxTurnsKey;
   if (_lastBuildResult && sig === _lastBuildSig && cachedResultUsable(_lastBuildResult)) {
     return _lastBuildResult;
   }
-  var built = buildChatbotTocItems(profile);
+  var built = buildChatbotTocItems(profile, opts);
   if (!built) return null;
   _lastBuildSig = sig;
   _lastBuildResult = built;

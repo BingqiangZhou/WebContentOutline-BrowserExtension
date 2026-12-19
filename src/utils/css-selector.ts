@@ -36,6 +36,20 @@ export function buildClassSelector(el: Element): string {
   return '.' + meaningful.map(function(c) { return escapeCssIdentifier(c); }).join('.');
 }
 
+var DYNAMIC_CLASS_RE = /^(?:hover:|focus:|focus-visible:|active:|group-hover:|peer-|dark:|motion-|aria-|data-|css-[a-z0-9]{4,}$|sc-[a-zA-Z0-9]{5,}$|_[a-zA-Z0-9]{6,}$)/;
+
+function getStableClasses(el: Element): string[] {
+  var meaningful = getMeaningfulClasses(el);
+  var stable = meaningful.filter(function(cls) {
+    if (!cls || cls.indexOf('[') >= 0 || cls.indexOf(']') >= 0) return false;
+    if (DYNAMIC_CLASS_RE.test(cls)) return false;
+    // Skip classes with random-looking hex/alnum hash suffixes like `title_a9f3e2` or `Title__1x9ab`
+    if (/[_-][0-9a-f]{6,}$/i.test(cls) || /__[A-Za-z0-9]{5,}$/.test(cls)) return false;
+    return true;
+  });
+  return stable;
+}
+
 export function cssPathFor(el: Element): string {
   if (!el || el.nodeType !== 1) return '';
   var path: string[] = [];
@@ -65,4 +79,45 @@ export function cssPathFor(el: Element): string {
     current = current.parentElement;
   }
   return path.join(' > ');
+}
+
+/**
+ * Build both a primary (generalized for repeating headings) and an optional
+ * alternative selector for the element picker. Avoids overly brittle single-node
+ * selectors (like trailing :nth-of-type(N) or Tailwind state/hash classes) when
+ * a cleaner sibling-matching selector is available.
+ */
+export function buildPickerSelectors(el: Element): { primary: string; alt: string | null } {
+  if (!el || el.nodeType !== 1) return { primary: '', alt: null };
+  var tag = String(el.tagName || '').toLowerCase();
+  var stable = getStableClasses(el);
+  var fullCls = buildClassSelector(el);
+  var exact = (fullCls && tag) ? (tag + fullCls) : cssPathFor(el);
+
+  var generalized = '';
+  if (stable.length > 0 && tag) {
+    // Prefer up to 2 stable semantic classes to avoid over-constraining on utility chains
+    generalized = tag + '.' + stable.slice(0, 2).map(function(c) { return escapeCssIdentifier(c); }).join('.');
+  } else {
+    // No usable classes: strip trailing :nth-of-type(...) and leaf #id so sibling headings match
+    var rawPath = cssPathFor(el);
+    if (rawPath) {
+      var segs = rawPath.split(' > ');
+      if (segs.length > 0) {
+        var last = segs[segs.length - 1].replace(/:nth-of-type\(\d+\)$/, '');
+        if (last.indexOf('#') >= 0 && el.parentElement) {
+          var parentPath = cssPathFor(el.parentElement).replace(/:nth-of-type\(\d+\)$/, '');
+          generalized = parentPath ? (parentPath + ' > ' + tag) : tag;
+        } else {
+          segs[segs.length - 1] = last;
+          generalized = segs.join(' > ');
+        }
+      }
+    }
+  }
+
+  if (generalized && generalized !== exact) {
+    return { primary: generalized, alt: exact };
+  }
+  return { primary: exact, alt: null };
 }

@@ -278,7 +278,7 @@
     "description": "快速上手第 2 步"
   },
   "optionsHowToStep3": {
-    "message": "将鼠标移到页面边缘的目录条上预览目录，或按 Alt+Shift+O 用键盘展开。",
+    "message": "将鼠标移到页面边缘的目录条上预览目录，点击固定按钮可保持面板展开。",
     "description": "快速上手第 3 步"
   },
   "optionsQuickHeading": {
@@ -293,14 +293,6 @@
     "message": "开启",
     "description": "为单个 AI 对话站点开启目录的按钮"
   },
-  "commandTogglePanel": {
-    "message": "展开当前页面的目录",
-    "description": "展开目录的键盘快捷键说明"
-  },
-  "commandToggleSite": {
-    "message": "为当前站点开启或关闭目录",
-    "description": "切换当前站点开关的键盘快捷键说明"
-  },
   "pinPanel": {
     "message": "固定目录面板",
     "description": "固定展开目录面板的按钮提示与无障碍标签"
@@ -308,5 +300,177 @@
   "unpinPanel": {
     "message": "取消固定",
     "description": "取消固定展开目录面板的按钮提示与无障碍标签"
+  },
+  "promptsOnlyMode": {
+    "message": "仅看我的提问",
+    "description": "筛选 AI 对话目录仅显示用户提问的提示"
+  },
+  "showAllChatItems": {
+    "message": "显示 AI 回复标题",
+    "description": "恢复显示 AI 回复内标题的提示"
+  },
+  "customOnlyMode": {
+    "message": "仅看自选元素",
+    "description": "筛选自定义混合目录仅显示自选元素的提示"
+  },
+  "showCustomHeadings": {
+    "message": "显示 H1–H6 子标题",
+    "description": "恢复显示合并进自定义目录的 H1–H6 子标题的提示"
+  },
+  "loadAllTurns": {
+    "message": "显示全部",
+    "description": "在被截断的长对话提示中加载全部轮次的链接文字"
+  },
+  "pickerMatchCount": {
+    "message": "匹配到 $COUNT$ 个元素",
+    "description": "拾取器与站点配置弹窗中的实时匹配数量",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "12"
+      }
+    }
+  },
+  "pickerMatchCountWithHeadings": {
+    "message": "匹配到 $CUSTOM$ 个自选元素 + $HEADINGS$ 个标题",
+    "description": "开启同时包含 H1-H6 时的实时匹配拆分数量",
+    "placeholders": {
+      "custom": {
+        "content": "$1",
+        "example": "3"
+      },
+      "headings": {
+        "content": "$2",
+        "example": "12"
+      }
+    }
+  },
+  "pickerIncludeHeadings": {
+    "message": "同时包含页面 H1–H6 作为子标题",
+    "description": "拾取器弹窗中将页面 H1–H6 标题合并为子项的复选框标签"
+  },
+  "pickerUseSimilar": {
+    "message": "匹配同类元素",
+    "description": "切换拾取器为泛化同类选择器的按钮"
+  },
+  "pickerUseExact": {
+    "message": "精确匹配",
+    "description": "切换拾取器为精确元素选择器的按钮"
+  },
+  "configUrlPatternLabel": {
+    "message": "URL 匹配规则（支持 * 通配符）",
+    "description": "站点配置中 URL 匹配规则输入框的标签"
+  },
+  "configDisableChatbot": {
+    "message": "在此站点关闭 AI 对话模式",
+    "description": "站点配置中关闭 AI 对话自动检测的复选框标签"
+  },
+  "configIncludeHeadings": {
+    "message": "自定义选择器同时包含 H1–H6 子标题",
+    "description": "站点配置中为自定义选择器合并页面 H1–H6 子标题的复选框标签"
+  },
+  "errorInvalidUrlPattern": {
+    "message": "URL 规则必须属于当前站点。",
+    "description": "站点配置中 URL 规则不属于当前源时的错误提示"
+  },
+  "buttonConfirmClear": {
+    "message": "确认清空？",
+    "description": "清空站点配置按钮的二次确认文本"
+  },
+  "buttonReplaceConfig": {
+    "message": "替换现有规则",
+    "description": "站点已有选择器时拾取弹窗的主操作按钮，用新选择器替换原有配置"
+  },
+  "buttonAppendSelector": {
+    "message": "追加规则",
+    "description": "站点已有选择器时拾取弹窗的次操作按钮，保留原有选择器并追加新选择器"
+  },
+  "optionsPrefsHeading": {
+    "message": "全局偏好设置",
+    "description": "选项页全局偏好分区的标题"
+  },
+  "optionsPrefTheme": {
+    "message": "外观主题",
+    "description": "主题选择下拉框标签"
+  },
+  "optionsThemeSystem": {
+    "message": "跟随系统",
+    "description": "跟随系统主题选项"
+  },
+  "optionsThemeLight": {
+    "message": "浅色",
+    "description": "浅色主题选项"
+  },
+  "optionsThemeDark": {
+    "message": "深色",
+    "description": "深色主题选项"
+  },
+  "optionsThemeAuto": {
+    "message": "自适应网页明暗",
+    "description": "根据宿主网页背景自动切换深浅色的选项"
+  },
+  "optionsPrefDefaultSide": {
+    "message": "默认停靠位置",
+    "description": "默认停靠侧标签"
+  },
+  "optionsSideRight": {
+    "message": "右侧",
+    "description": "右侧停靠选项"
+  },
+  "optionsSideLeft": {
+    "message": "左侧",
+    "description": "左侧停靠选项"
+  },
+  "optionsPrefMaxLevel": {
+    "message": "最大标题层级",
+    "description": "最大标题层级选择标签"
+  },
+  "optionsPrefDefaultPinned": {
+    "message": "默认固定展开目录面板",
+    "description": "默认固定展开偏好开关标签"
+  },
+  "optionsPrefPromptsOnly": {
+    "message": "AI 对话默认仅显示我的提问",
+    "description": "AI 对话仅显示提问偏好开关标签"
+  },
+  "optionsRemoveSite": {
+    "message": "移除站点记录",
+    "description": "从站点启用列表中删除条目的按钮提示"
+  },
+  "optionsChatbotDisabledBadge": {
+    "message": "已关闭 AI 模式",
+    "description": "站点配置禁用 AI 对话模式时的状态标记"
+  },
+  "optionsIncludeHeadingsBadge": {
+    "message": "含 H1–H6 子标题",
+    "description": "站点配置开启自定义选择器合并 H1–H6 子标题时的状态标记"
+  },
+  "optionsPatternPlaceholder": {
+    "message": "https://example.com/docs/*",
+    "description": "选项页新增 URL 规则输入框占位符"
+  },
+  "optionsBackupHeading": {
+    "message": "备份与恢复",
+    "description": "导入导出配置分区标题"
+  },
+  "optionsBackupDescription": {
+    "message": "将已启用站点、选择器规则与全局偏好导出为 JSON，或从备份文件恢复。",
+    "description": "备份与恢复分区说明"
+  },
+  "optionsExportBtn": {
+    "message": "导出 JSON",
+    "description": "导出配置按钮"
+  },
+  "optionsImportBtn": {
+    "message": "导入 JSON",
+    "description": "导入配置按钮"
+  },
+  "optionsImportSuccess": {
+    "message": "备份已导入。",
+    "description": "导入配置成功后的提示"
+  },
+  "optionsImportInvalid": {
+    "message": "无效的备份文件。",
+    "description": "导入文件格式无效时的错误提示"
   }
 }

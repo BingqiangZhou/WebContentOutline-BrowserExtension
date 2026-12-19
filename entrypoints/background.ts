@@ -10,6 +10,10 @@ import {
   applyUiStateMutation,
   validateUiStateMutationSource,
   originFromUrl,
+  isPlainObject,
+  normalizeConfigs,
+  normalizePrefs,
+  isSameOriginPattern,
 } from '../src/shared/primitives.js';
 import { MAP_MAX_KEYS } from '../src/utils/constants.js';
 import { TOC_MESSAGE, type TocRequest } from '../src/shared/messages.js';
@@ -19,7 +23,8 @@ import { findChatbotAdapter } from '../src/utils/chatbot-adapters.js';
 const BG_STORAGE_KEYS = {
   SITE_ENABLE_MAP: 'tocSiteEnabledMap',
   TOC_CONFIGS: 'tocConfigs',
-  BADGE_POS_MAP: 'tocBadgePosMap'
+  BADGE_POS_MAP: 'tocBadgePosMap',
+  TOC_PREFS: 'tocPrefs'
 };
 
 const CONTENT_SCRIPTS = ['content-scripts/toc.js'];
@@ -125,7 +130,23 @@ async function setEnabledByOrigin(origin: string, enabled: boolean): Promise<{ o
   }) as Promise<{ ok: boolean; enabled: boolean; error: Error | null }>;
 }
 
-async function mutateTocConfigs(mutation: { operation: string; urlPattern: string; selector?: any }): Promise<any> {
+async function removeEnabledByOrigin(origin: string): Promise<{ ok: boolean; removed: boolean; error: Error | null }> {
+  if (!origin) return { ok: false, removed: false, error: null };
+  return serializedWrite('tocSiteEnabledMap', async () => {
+    const map = await getEnabledMap();
+    if (!Object.prototype.hasOwnProperty.call(map, origin)) {
+      return { ok: true, removed: false, error: null };
+    }
+    delete map[origin];
+    const res = await saveEnabledMap(map);
+    if (!res || !res.ok) {
+      return { ok: false, removed: false, error: res && res.error ? res.error : null };
+    }
+    return { ok: true, removed: true, error: null };
+  }) as Promise<{ ok: boolean; removed: boolean; error: Error | null }>;
+}
+
+async function mutateTocConfigs(mutation: { operation: string; urlPattern: string; selector?: any; replace?: boolean; disableChatbot?: boolean; includeHeadings?: boolean }): Promise<any> {
   const KEY = BG_STORAGE_KEYS.TOC_CONFIGS;
   return serializedWrite('tocConfigs', async () => {
     try {
@@ -165,6 +186,64 @@ async function mutateUiState(mutation: { operation: string; key: string; value: 
       return { ok: false, reason: isQuotaExceededError(e) ? 'quota-exceeded' : 'storage-write-failed' };
     }
   });
+}
+
+async function mutatePrefs(patch: Record<string, unknown>): Promise<{ ok: boolean; prefs?: any; reason?: string }> {
+  const KEY = BG_STORAGE_KEYS.TOC_PREFS;
+  if (!isPlainObject(patch)) return { ok: false, reason: 'invalid-patch' };
+  return serializedWrite(KEY, async () => {
+    try {
+      if (!browser?.storage?.local) return { ok: false, reason: 'storage-unavailable' };
+      const stored = await browser.storage.local.get([KEY]);
+      const current = normalizePrefs(stored[KEY]);
+      const next = normalizePrefs(Object.assign({}, current, patch));
+      await browser.storage.local.set({ [KEY]: next });
+      return { ok: true, prefs: next };
+    } catch (e) {
+      console.warn('[toc] mutatePrefs failed:', e);
+      return { ok: false, reason: isQuotaExceededError(e) ? 'quota-exceeded' : 'storage-write-failed' };
+    }
+  }) as Promise<{ ok: boolean; prefs?: any; reason?: string }>;
+}
+
+async function importBackupData(data: Record<string, unknown>): Promise<{ ok: boolean; reason?: string }> {
+  if (!isPlainObject(data)) return { ok: false, reason: 'invalid-data' };
+  try {
+    if (!browser?.storage?.local) return { ok: false, reason: 'storage-unavailable' };
+    if (isPlainObject(data.tocSiteEnabledMap)) {
+      const rawMap = data.tocSiteEnabledMap as Record<string, unknown>;
+      const cleanMap: Record<string, boolean> = {};
+      for (const [k, v] of Object.entries(rawMap)) {
+        const origin = originFromUrl(k);
+        if (!origin || origin === 'null') continue;
+        cleanMap[origin] = v === true;
+      }
+      pruneObjectToLimit(cleanMap, BG_MAX_MAP_KEYS);
+      await serializedWrite('tocSiteEnabledMap', async () => {
+        const res = await saveEnabledMap(cleanMap);
+        if (!res || !res.ok) throw res?.error || new Error('saveEnabledMap failed');
+      });
+    }
+    if (Array.isArray(data.tocConfigs)) {
+      const cleanConfigs = normalizeConfigs(data.tocConfigs, {
+        maxSites: BG_MAX_CONFIG_SITES,
+        maxSelectorsPerSite: BG_MAX_SELECTORS_PER_SITE
+      });
+      await serializedWrite('tocConfigs', async () => {
+        await browser.storage.local.set({ [BG_STORAGE_KEYS.TOC_CONFIGS]: cleanConfigs });
+      });
+    }
+    if (isPlainObject(data.tocPrefs)) {
+      const cleanPrefs = normalizePrefs(data.tocPrefs);
+      await serializedWrite(BG_STORAGE_KEYS.TOC_PREFS, async () => {
+        await browser.storage.local.set({ [BG_STORAGE_KEYS.TOC_PREFS]: cleanPrefs });
+      });
+    }
+    return { ok: true };
+  } catch (e) {
+    console.warn('[toc] importBackupData failed:', e);
+    return { ok: false, reason: isQuotaExceededError(e) ? 'quota-exceeded' : 'storage-write-failed' };
+  }
 }
 
 function sitePatternFromUrl(url: string): string {
@@ -436,27 +515,6 @@ function startBackground() {
 
 browser.action.onClicked.addListener(handleActionClick);
 
-// Keyboard shortcuts (manifest `commands`). `_execute_action` — turn the TOC on
-// or off for the site — is delivered as an action click above; this handles
-// the custom `toggle-panel`: open the outline and land in its filter box.
-browser.commands.onCommand.addListener(async (command: string) => {
-  if (command !== 'toggle-panel') return;
-  try {
-    const [tab] = await browser.tabs.query({ active: true, currentWindow: true });
-    if (!tab || !tab.id || !tab.url || !isHttpUrl(tab.url)) return;
-    if (!(await getEnabledByOrigin(originFromUrl(tab.url)))) {
-      // Not enabled here: say so, then put the icon's own badge back.
-      await flashUnsupportedTabBadge(tab.id);
-      const tabId = tab.id;
-      const tabUrl = tab.url;
-      setTimeout(() => { updateIconForTab(tabId, tabUrl).catch(bgWarn); }, 1800);
-      return;
-    }
-    await ensureContentScript(tab.id, tab.url);
-    await sendTabMessage(tab.id, { type: TOC_MESSAGE.OPEN_PANEL } satisfies TocRequest);
-  } catch (e) { bgWarn(e); }
-});
-
 // Keep the enabled-map read cache in sync with writes from ANY context (this
 // SW, the options page, another extension context). onChanged fires after the
 // write commits, so the cache always converges to persisted state.
@@ -585,16 +643,57 @@ browser.runtime.onMessage.addListener((msg: TocRequest, sender: any, sendRespons
       // config storage itself, where it could overwrite a selector another tab
       // is adding at the same moment.
       if (!isFromExtensionPage(sender)) {
-        const expectedPattern = sitePatternFromUrl(senderUrl());
-        if (!expectedPattern || msg.urlPattern !== expectedPattern) { sendResponse?.({ ok: false, reason: 'bad-site' }); return; }
+        if (!isSameOriginPattern(msg.urlPattern, senderUrl())) { sendResponse?.({ ok: false, reason: 'bad-site' }); return; }
       }
       (async () => {
         try {
           const result = await mutateTocConfigs({
             operation: msg.operation,
             urlPattern: msg.urlPattern,
-            selector: msg.selector
+            selector: msg.selector,
+            replace: msg.replace,
+            disableChatbot: msg.disableChatbot,
+            includeHeadings: msg.includeHeadings
           });
+          sendResponse?.(result);
+        } catch (_) { sendResponse?.({ ok: false, reason: 'storage-write-failed' }); }
+      })();
+      return true;
+    }
+    if (msg.type === TOC_MESSAGE.REMOVE_SITE_ENABLED) {
+      if (!requireInternal()) return;
+      if (!isFromExtensionPage(sender)) { sendResponse?.({ ok: false, reason: 'bad-sender' }); return; }
+      const origin = originFromUrl(String(msg.origin || ''));
+      if (!origin || origin === 'null') { sendResponse?.({ ok: false, reason: 'bad-origin' }); return; }
+      (async () => {
+        try {
+          const res = await removeEnabledByOrigin(origin);
+          if (!res || !res.ok) { sendResponse?.({ ok: false }); return; }
+          await broadcastEnabledToOrigin(origin, false, undefined);
+          sendResponse?.({ ok: true });
+        } catch (_) { sendResponse?.({ ok: false }); }
+      })();
+      return true;
+    }
+    if (msg.type === TOC_MESSAGE.MUTATE_PREFS) {
+      if (!requireInternal()) return;
+      (async () => {
+        try {
+          const result = await mutatePrefs(msg.patch);
+          sendResponse?.(result);
+        } catch (_) { sendResponse?.({ ok: false, reason: 'storage-write-failed' }); }
+      })();
+      return true;
+    }
+    if (msg.type === TOC_MESSAGE.IMPORT_DATA) {
+      if (!requireInternal()) return;
+      if (!isFromExtensionPage(sender)) { sendResponse?.({ ok: false, reason: 'bad-sender' }); return; }
+      (async () => {
+        try {
+          const result = await importBackupData(msg.data);
+          if (result.ok) {
+            processAllTabs().catch(bgWarn);
+          }
           sendResponse?.(result);
         } catch (_) { sendResponse?.({ ok: false, reason: 'storage-write-failed' }); }
       })();
