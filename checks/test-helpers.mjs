@@ -138,6 +138,8 @@ export function loadTocApp(opts = {}) {
   const pendingBuilds = [];
   const pendingConfigReads = [];
   let dockOptions = null;
+  let panelOptions = null;
+  let dockMode = 'collapsed';
   let configChanged = null;
   const sandbox = {
     console: { ...console, warn() {}, debug() {} },
@@ -157,12 +159,15 @@ export function loadTocApp(opts = {}) {
       dockOptions = options;
       return {
         setEmptyHidden() {}, setItems() {}, setActiveIndex() {},
-        getSide: () => 'right', getPanelHost: () => null, getMode: () => 'collapsed',
-        isPinned: () => false, togglePinned() {},
-        destroy() {}, collapse() {}, peek() {}
+        getSide: () => 'right', getPanelHost: () => null, getMode: () => dockMode,
+        isPinned: () => dockMode === 'pinned', togglePinned() {}, toggleSide() {},
+        destroy() {}, collapse() { dockMode = 'collapsed'; }, peek() { dockMode = 'peek'; options.onModeChange && options.onModeChange('peek', 'collapsed'); }
       };
     },
-    renderFloatingPanel: () => { throw new Error('the panel is not rendered in this scenario'); },
+    renderFloatingPanel: (options) => {
+      panelOptions = options;
+      return { remove() {}, setActiveIndex() {}, updateItems: () => true, focusActive() {}, setPinned() {}, setPromptsOnly() {}, setPanelWidth() {}, setSide() {} };
+    },
     createElementPicker: () => ({ cleanup() {} }),
     showPickerResult() {},
     siteConfig: async () => {},
@@ -239,6 +244,7 @@ export function loadTocApp(opts = {}) {
     finishBuild() { pendingBuilds.shift()([{ id: 'toc-item-0', el: {}, text: 'heading', level: 2 }]); },
     releaseConfigRead() { pendingConfigReads.shift()(); },
     dockOptions: () => dockOptions,
+    panelOptions: () => panelOptions,
     notifyConfigChanged() { if (configChanged) configChanged(); },
     scheduler: () => schedulerHandle
   };

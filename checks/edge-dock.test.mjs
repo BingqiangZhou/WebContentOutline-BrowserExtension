@@ -270,14 +270,18 @@ test('nav-lock unlock only flushes a rebuild when one is parked (no rebuild on e
   );
 });
 
-test('floating panel mounts inside the edge dock and no longer owns dragging', () => {
+test('floating panel mounts inside the edge dock, exposes direct toolbar actions, and leaves dragging to edge-dock', () => {
   const panel = fs.readFileSync(path.join(repoRoot, 'src/ui/floating-panel.ts'), 'utf8');
 
   assert.match(panel, /mountTarget/);
   assert.doesNotMatch(panel, /createDragController/);
-  assert.doesNotMatch(panel, /buttonPickElement/);
-  assert.doesNotMatch(panel, /buttonSiteConfig/);
-  assert.doesNotMatch(panel, /buttonRefresh/);
+  assert.doesNotMatch(panel, /toc-search/);
+  assert.doesNotMatch(panel, /toc-menu-btn/);
+  assert.doesNotMatch(panel, /dockDeactivate/);
+  assert.match(panel, /buttonRefresh/);
+  assert.match(panel, /buttonPickElement/);
+  assert.match(panel, /buttonSiteConfig/);
+  assert.match(panel, /dockMoveToLeft/);
 });
 
 test('expanded outline card is title free and styles items by heading level', () => {
@@ -293,7 +297,7 @@ test('expanded outline card is title free and styles items by heading level', ()
   assert.match(css, /\.toc-item\[data-level="6"\]/);
 });
 
-test('edge dock styles and localized menu labels are present', () => {
+test('edge dock styles and localized toolbar labels are present', () => {
   const css = fs.readFileSync(path.join(repoRoot, 'entrypoints/toc.content/style.css'), 'utf8');
   const dock = fs.readFileSync(path.join(repoRoot, 'src/ui/edge-dock.ts'), 'utf8');
   const panel = fs.readFileSync(path.join(repoRoot, 'src/ui/floating-panel.ts'), 'utf8');
@@ -304,10 +308,13 @@ test('edge dock styles and localized menu labels are present', () => {
   assert.match(css, /\.toc-edge-dock-panel-host\s*\{[^}]*display:\s*block/s);
   assert.match(css, /\.toc-edge-dock\s*\{[^}]*--toc-dock-color:\s*#202124[^}]*--toc-dock-hover:\s*#f3f4f6/s);
   assert.doesNotMatch(css, /#ec4899|rgba\(236,\s*72,\s*153|#f472b6|rgba\(244,\s*114,\s*182/);
-  // Always-visible circular settings icon is removed; menu trigger lives in the expanded panel top bar.
+  // Always-visible circular settings icon, dropdown menu, Close TOC, and search box are removed.
   assert.doesNotMatch(css, /\.toc-edge-dock-settings/);
+  assert.doesNotMatch(css, /\.toc-edge-dock-menu/);
+  assert.doesNotMatch(css, /\.toc-search/);
   assert.doesNotMatch(dock, /toc-edge-dock-settings/);
-  assert.doesNotMatch(dock, /createSettingsIcon/);
+  assert.doesNotMatch(dock, /toc-edge-dock-menu/);
+  assert.doesNotMatch(dock, /dockDeactivate/);
   assert.match(css, /@media \(prefers-color-scheme:\s*dark\)[\s\S]*?\.toc-edge-dock\s*\{[^}]*--toc-dock-bg:\s*#242424[^}]*--toc-dock-color:\s*#e5e7eb[^}]*--toc-dock-hover:\s*#303030/s);
   assert.match(css, /\.toc-edge-dock-toolbar\s*\{[^}]*gap:\s*3px/s);
   assert.doesNotMatch(css, /\.toc-edge-dock-toc\s*\{[^}]*min-height:\s*236px/s);
@@ -318,16 +325,13 @@ test('edge dock styles and localized menu labels are present', () => {
   assert.match(css, /\.toc-edge-dock\[data-mode="peek"\] \.toc-edge-dock-toc,\s*\.toc-edge-dock\[data-mode="pinned"\] \.toc-edge-dock-toc\s*\{[^}]*visibility:\s*hidden[^}]*pointer-events:\s*none/s);
   assert.match(css, /\.toc-panel-top\s*\{[^}]*display:\s*flex[^}]*align-items:\s*center[^}]*justify-content:\s*flex-end/s);
   assert.match(css, /\.toc-floating-left \.toc-panel-top\s*\{[^}]*flex-direction:\s*row-reverse/s);
-  assert.match(css, /\.toc-pin-btn\s*\{[^}]*width:\s*32px[^}]*height:\s*32px/s);
-  assert.match(css, /\.toc-menu-btn svg path\s*\{[^}]*fill:\s*currentColor/s);
+  assert.match(css, /\.toc-pin-btn\s*\{[^}]*width:\s*28px[^}]*height:\s*28px/s);
   assert.match(css, /\.toc-drag-handle\s*\{[^}]*cursor:\s*grab/s);
   assert.match(css, /\.toc-edge-dock-preview-line/);
   assert.match(css, /\.toc-edge-dock-preview-line\[data-level="6"\]/);
   assert.match(css, /\.toc-edge-dock-panel-host\s*\{[^}]*top:\s*0/s);
   assert.match(css, /\.toc-edge-dock-right \.toc-edge-dock-panel-host\s*\{[^}]*right:\s*0/s);
   assert.match(css, /\.toc-edge-dock-left \.toc-edge-dock-panel-host\s*\{[^}]*left:\s*0/s);
-  assert.match(css, /\.toc-edge-dock-right \.toc-edge-dock-menu\s*\{[^}]*top:\s*42px[^}]*right:\s*8px/s);
-  assert.match(css, /\.toc-edge-dock-left \.toc-edge-dock-menu\s*\{[^}]*top:\s*42px[^}]*left:\s*8px/s);
   assert.match(css, /\.toc-edge-dock-right \.toc-floating\.toc-floating-docked\s*\{[^}]*border-radius:\s*18px 0 0 18px[^}]*transform-origin:\s*right top/s);
   assert.match(css, /\.toc-edge-dock-left \.toc-floating\.toc-floating-docked\s*\{[^}]*border-radius:\s*0 18px 18px 0[^}]*transform-origin:\s*left top/s);
   assert.match(css, /\.toc-floating-expand\.toc-floating-left,[\s\S]*?\.toc-floating-expand\.toc-floating-right\s*\{[^}]*transform:\s*scaleX\(0\.12\)[^}]*opacity:\s*0/s);
@@ -337,10 +341,14 @@ test('edge dock styles and localized menu labels are present', () => {
   assert.match(dock, /toc-edge-dock-preview/);
   assert.match(dock, /toc-edge-dock-preview-line/);
   assert.match(dock, /toc-edge-dock-preview-empty/);
-  assert.match(panel, /toc-menu-btn/);
+  assert.match(panel, /toc-refresh-btn/);
+  assert.match(panel, /toc-pick-btn/);
+  assert.match(panel, /toc-config-btn/);
+  assert.match(panel, /toc-side-btn/);
   assert.match(panel, /toc-drag-handle/);
   assert.match(dock, /setItems:/);
   assert.match(dock, /setActiveIndex:/);
+  assert.match(dock, /toggleSide:/);
   assert.match(dock, /var tocButton = document\.createElement\('div'\)/);
   assert.match(dock, /var line = document\.createElement\('button'\)/);
   assert.match(dock, /line\.type = 'button'/);
@@ -349,25 +357,23 @@ test('edge dock styles and localized menu labels are present', () => {
   assert.match(dock, /function onPreviewClick[\s\S]*?e\.stopPropagation\(\)[\s\S]*?navigatePreviewItem\(parseInt\([\s\S]*?dataset\.index/);
   assert.match(dock, /preview\.addEventListener\('click', onPreviewClick\b/);
   assert.doesNotMatch(dock, /preview\.setAttribute\('aria-hidden', 'true'\)/);
-  assert.match(dock, /function onTocPointerEnter[\s\S]*?closeMenu\(\);[\s\S]*?controller\.peek\(\);/);
+  assert.match(dock, /function onTocPointerEnter[\s\S]*?controller\.peek\(\);/);
   assert.match(dock, /function onTocClick\(\)[\s\S]*?lastPointerType !== 'touch'[\s\S]*?controller\.activate\(\);/);
   assert.match(dock, /function onRootPointerLeave\(e[^)]*\)[\s\S]*?lastPointerType !== 'touch'[\s\S]*?controller\.scheduleCollapse\(/);
   assert.match(dock, /function handleOutsidePointerDown[\s\S]*?controller\.getMode\(\) === 'peek'[\s\S]*?controller\.collapse\(\);/);
   assert.match(dock, /togglePinned:\s*function/);
-  assert.match(dock, /function handleMenuEnter[\s\S]*?openMenu\(false, true\)/);
-  assert.match(dock, /function scheduleMenuClose\(\)[\s\S]*?setTimeout\(closeMenu, CFG\.CLOSE_DELAY_MS\)/);
   assert.match(dock, /PROGRAMMATIC_CLOSE_DELAY_MS:\s*1800/);
   assert.match(dock, /peek:\s*function\(opts[^)]*\)\s*\{[\s\S]*?controller\.peek\(\);[\s\S]*?opts && opts\.autoCollapse[\s\S]*?controller\.scheduleCollapse\(CFG\.PROGRAMMATIC_CLOSE_DELAY_MS\)/);
-  assert.match(dock, /function onRootFocusOut[\s\S]*?scheduleMenuClose\(\);/);
   assert.doesNotMatch(dock, /dockSwitchToClassic/);
   assert.doesNotMatch(dock, /onSwitchUiMode/);
   for (const locale of [en, zh]) {
-    assert.match(locale, /"dockSettingsTitle"/);
     assert.match(locale, /"dockDragTitle"/);
     assert.match(locale, /"dockMoveToLeft"/);
     assert.match(locale, /"dockMoveToRight"/);
     assert.match(locale, /"pinPanel"/);
     assert.match(locale, /"unpinPanel"/);
+    assert.doesNotMatch(locale, /"dockDeactivate"/);
+    assert.doesNotMatch(locale, /"searchPlaceholder"/);
   }
 });
 
@@ -455,13 +461,12 @@ test('the reduced-motion rule comes after every transition it has to override', 
   );
 });
 
-test('panel menu trigger opens quick menu without collapsing peek, avoids hover-click flicker, handles Escape, and shows empty placeholder', () => {
+test('panel top bar exposes direct action buttons without dropdown menu, search box, or Close TOC, and shows empty placeholder', () => {
   const dockFile = path.join(repoRoot, 'src/ui/edge-dock.ts');
   const panelFile = path.join(repoRoot, 'src/ui/floating-panel.ts');
   const dockSrc = fs.readFileSync(dockFile, 'utf8');
   const panelSrc = fs.readFileSync(panelFile, 'utf8');
 
-  let focusedNode = null;
   function makeEl(tagName) {
     const el = {
       tagName: String(tagName).toUpperCase(),
@@ -518,7 +523,6 @@ test('panel menu trigger opens quick menu without collapsing peek, avoids hover-
       for (let p = el; p; p = p._parent) {
         for (const s of parts) {
           if (s.startsWith('.') && p._classes && p._classes.has(s.slice(1))) return p;
-          if (s.startsWith('[role="') && p.attrs && p.attrs.role === s.slice(7, -2)) return p;
           if (/^[a-z]+$/i.test(s) && p.tagName === s.toUpperCase()) return p;
         }
       }
@@ -529,25 +533,13 @@ test('panel menu trigger opens quick menu without collapsing peek, avoids hover-
       while (stack.length) {
         const n = stack.shift();
         if (sel.startsWith('.') && n._classes && n._classes.has(sel.slice(1))) return n;
-        if (sel === '[role="menuitem"]' && n.attrs && n.attrs.role === 'menuitem') return n;
         stack.push(...(n.children || []));
       }
       return null;
     };
-    el.querySelectorAll = (sel) => {
-      const out = [];
-      (function walk(n) {
-        for (const c of n.children || []) {
-          if (sel === '[role="menuitem"]' && c.attrs && c.attrs.role === 'menuitem') out.push(c);
-          if (sel.startsWith('.') && c._classes && c._classes.has(sel.slice(1))) out.push(c);
-          walk(c);
-        }
-      })(el);
-      return out;
-    };
     el.getBoundingClientRect = () => ({ top: 100, left: 0, right: 40, bottom: 175, width: 40, height: 75 });
     el.getRootNode = () => shadowRoot;
-    el.focus = () => { focusedNode = el; shadowRoot.activeElement = el; };
+    el.focus = () => { shadowRoot.activeElement = el; };
     el.addEventListener = (t, fn, o) => {
       (el._listeners[t] = el._listeners[t] || []).push({ fn, capture: typeof o === 'boolean' ? o : !!(o && o.capture) });
     };
@@ -573,8 +565,6 @@ test('panel menu trigger opens quick menu without collapsing peek, avoids hover-
 
   const shadowRoot = makeEl('#shadow');
   shadowRoot.activeElement = null;
-  const timers = new Map();
-  let nextTimerId = 1;
   const sandbox = {
     console,
     document: {
@@ -591,8 +581,8 @@ test('panel menu trigger opens quick menu without collapsing peek, avoids hover-
     AbortController,
     requestAnimationFrame: (fn) => { fn(); return 1; },
     cancelAnimationFrame() {},
-    setTimeout(fn, delay) { const id = nextTimerId++; timers.set(id, { fn, delay }); return id; },
-    clearTimeout(id) { timers.delete(id); },
+    setTimeout() { return 1; },
+    clearTimeout() {},
     EXTENSION_OWNER: 'toc-assistant',
     PANEL_WIDTH_MIN: 220,
     PANEL_WIDTH_MAX: 520,
@@ -616,19 +606,18 @@ test('panel menu trigger opens quick menu without collapsing peek, avoids hover-
     { filename: dockFile }
   );
 
-  const menuStates = [];
   let panel = null;
+  const calls = { refresh: 0, pick: 0, config: 0 };
   const dock = sandbox.__exports.renderEdgeDock({
     closeDelayMs: 250,
-    onMenuOpenChange(open) {
-      menuStates.push(open);
-      if (panel) panel.setMenuOpen(open);
+    onSideChange(nextSide) {
+      if (panel && dock.isPinned()) panel.setSide(nextSide);
     }
   });
   const root = shadowRoot.children[0];
 
-  // No persistent circular settings button exists in the dock.
   assert.equal(root.querySelector('.toc-edge-dock-settings'), null, 'no always-visible settings icon in dock');
+  assert.equal(root.querySelector('.toc-edge-dock-menu'), null, 'no dropdown quick menu in dock');
 
   // Empty TOC with custom selectors (emptyHidden=false) shows the subtle placeholder bar.
   assert.ok(root.querySelector('.toc-edge-dock-preview-empty'), 'placeholder bar renders when empty and not hidden');
@@ -637,69 +626,61 @@ test('panel menu trigger opens quick menu without collapsing peek, avoids hover-
   dock.setEmptyHidden(false);
   assert.ok(root.querySelector('.toc-edge-dock-preview-empty'), 'placeholder restored when emptyHidden becomes false');
 
-  // Mount panel in peek mode with menu hooks wired like toc-app.
   const items = [{ id: '0', el: makeEl('h2'), text: 'Intro', level: 2 }];
   dock.setItems(items);
   assert.equal(root.querySelector('.toc-edge-dock-preview-empty'), null, 'placeholder gone once items exist');
   dock.peek();
-  assert.equal(dock.getMode(), 'peek');
 
   panel = sandbox.__exports.renderFloatingPanel({
     items,
+    side: dock.getSide(),
     mountTarget: dock.getPanelHost(),
     skipAnimation: true,
     draggable: true,
     onCollapse: () => dock.collapse(),
     onTogglePin: () => dock.togglePinned(),
-    menuOpen: dock.isMenuOpen(),
-    onMenuEnter: (e) => dock.handleMenuEnter(e),
-    onMenuLeave: (e) => dock.handleMenuLeave(e),
-    onMenuClick: (e) => dock.handleMenuClick(e),
-    onMenuKeydown: (e) => dock.handleMenuKeydown(e),
-    isMenuOpen: () => dock.isMenuOpen(),
-    onCloseMenu: () => dock.closeMenu()
+    onRefresh: () => { calls.refresh++; },
+    onPick: () => { if (dock.getMode() === 'peek') dock.collapse(); calls.pick++; },
+    onSiteConfig: () => { calls.config++; },
+    onToggleSide: () => dock.toggleSide()
   });
 
-  const menuBtn = root.querySelector('.toc-menu-btn');
+  assert.equal(root.querySelector('.toc-search'), null, 'no search box in panel');
+  assert.equal(root.querySelector('.toc-menu-btn'), null, 'no overflow menu button in panel');
+
+  const refreshBtn = root.querySelector('.toc-refresh-btn');
+  const pickBtn = root.querySelector('.toc-pick-btn');
+  const configBtn = root.querySelector('.toc-config-btn');
+  const sideBtn = root.querySelector('.toc-side-btn');
+  const pinBtn = root.querySelector('.toc-pin-btn');
   const dragHandle = root.querySelector('.toc-drag-handle');
-  assert.ok(menuBtn, 'expanded panel top bar renders menu button');
-  assert.ok(dragHandle, 'expanded panel top bar renders drag grip');
+  assert.ok(refreshBtn && pickBtn && configBtn && sideBtn && pinBtn && dragHandle, 'all direct toolbar controls render');
 
-  // Hovering '⋯' opens menu WITHOUT collapsing peek panel.
-  menuBtn.dispatch('pointerenter', { pointerType: 'mouse' });
-  assert.equal(dock.isMenuOpen(), true, 'hovering menu button opens quick menu');
-  assert.equal(dock.getMode(), 'peek', 'opening menu does not collapse peek panel');
-  assert.equal(menuBtn.getAttribute('aria-expanded'), 'true');
+  refreshBtn.dispatch('click');
+  configBtn.dispatch('click');
+  assert.equal(calls.refresh, 1);
+  assert.equal(calls.config, 1);
 
-  // Clicking right after hover keeps menu open (no flicker); second click closes it.
-  menuBtn.dispatch('click');
-  assert.equal(dock.isMenuOpen(), true, 'click immediately after hover keeps menu open');
-  menuBtn.dispatch('click');
-  assert.equal(dock.isMenuOpen(), false, 'second click toggles menu closed');
-  assert.equal(menuBtn.getAttribute('aria-expanded'), 'false');
+  // Pick collapses peek mode before launching picker.
+  pickBtn.dispatch('click');
+  assert.equal(calls.pick, 1);
+  assert.equal(dock.getMode(), 'collapsed', 'picking in peek mode collapses the panel');
 
-  // Escape while menu is open closes menu, restores focus to menuBtn, and keeps panel open.
-  menuBtn.dispatch('click');
-  assert.equal(dock.isMenuOpen(), true);
-  menuBtn.dispatch('keydown', { key: 'Escape' });
-  assert.equal(dock.isMenuOpen(), false, 'Escape closes quick menu');
-  assert.equal(dock.getMode(), 'peek', 'Escape while menu open does not collapse panel');
-  assert.equal(focusedNode, menuBtn, 'Escape returns focus to menu button');
-
-  // Switching side while in peek collapses cleanly; while pinned keeps panel open on new side.
-  menuBtn.dispatch('click');
-  const moveSideBtn = root.querySelectorAll('[role="menuitem"]')[3];
-  moveSideBtn.dispatch('click');
+  // Switching side while in peek collapses cleanly; while pinned stays pinned and flips side button label.
+  dock.peek();
+  assert.equal(sideBtn.getAttribute('aria-label'), 'Move to left side');
+  sideBtn.dispatch('click');
   assert.equal(dock.getSide(), 'left');
   assert.equal(dock.getMode(), 'collapsed', 'changing side while in peek collapses cleanly');
 
   dock.pin();
-  const moveBackBtn = root.querySelectorAll('[role="menuitem"]')[3];
-  moveBackBtn.dispatch('click');
+  panel.setSide('left');
+  assert.equal(sideBtn.getAttribute('aria-label'), 'Move to right side');
+  sideBtn.dispatch('click');
   assert.equal(dock.getSide(), 'right');
   assert.equal(dock.getMode(), 'pinned', 'changing side while pinned stays pinned');
+  assert.equal(sideBtn.getAttribute('aria-label'), 'Move to left side');
 
-  assert.ok(menuStates.includes(true) && menuStates.includes(false), 'onMenuOpenChange tracks open/close');
   panel.remove();
   dock.destroy();
 });

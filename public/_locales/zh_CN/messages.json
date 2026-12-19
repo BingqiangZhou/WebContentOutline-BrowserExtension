@@ -35,10 +35,6 @@
     "message": "目录工具",
     "description": "吸附式目录工具条的无障碍标签"
   },
-  "dockSettingsTitle": {
-    "message": "目录快捷设置",
-    "description": "工具条设置按钮的提示文本"
-  },
   "dockDragTitle": {
     "message": "拖动调整位置",
     "description": "展开目录面板中用于上下拖拽位置的抓手提示文本"
@@ -252,18 +248,6 @@
   "ctxInvalidatedRefresh": {
     "message": "刷新页面",
     "description": "扩展上下文失效通知中的可点击刷新按钮文本"
-  },
-  "dockDeactivate": {
-    "message": "关闭 TOC",
-    "description": "快捷设置中停用当前站点目录的操作"
-  },
-  "searchPlaceholder": {
-    "message": "筛选目录…",
-    "description": "目录筛选框的占位文字与无障碍标签"
-  },
-  "searchNoMatch": {
-    "message": "没有匹配的目录项。",
-    "description": "目录筛选无结果时的提示"
   },
   "titleSuggest": {
     "message": "Web TOC：检测到 AI 对话站点，点击开启目录",

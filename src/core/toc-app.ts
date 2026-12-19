@@ -59,7 +59,6 @@ import { getTocShadowRootSync } from '../ui/shadow-root.js';
   }
 
   interface TocAppOptions {
-    onDeactivate?: () => void;
     prefs?: Partial<TocPrefs>;
   }
 
@@ -78,7 +77,6 @@ import { getTocShadowRootSync } from '../ui/shadow-root.js';
 
 export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
     options = options || {};
-    var onDeactivate = options.onDeactivate;
     var basePrefs: TocPrefs = typeof DEFAULT_PREFS !== 'undefined'
       ? Object.assign({}, DEFAULT_PREFS)
       : { theme: 'system', defaultSide: 'right', maxHeadingLevel: 6, panelWidth: 320, promptsOnly: false, defaultPinned: false };
@@ -417,7 +415,7 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
       panelInstance = null;
     }
 
-    function renderPanelCard(panelOpts?: { focusOnOpen?: boolean; focusSearchOnOpen?: boolean; skipAnimation?: boolean }) {
+    function renderPanelCard(panelOpts?: { focusOnOpen?: boolean; skipAnimation?: boolean }) {
       if (destroyed || panelInstance) return panelInstance;
       if (!dockInstance) return panelInstance;
       panelInstance = renderFloatingPanel({
@@ -434,10 +432,18 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
         activeIndex: activeIndex,
         onNavigate: function(_item, index) { syncActiveIndex(index); },
         focusOnOpen: !!(panelOpts && panelOpts.focusOnOpen),
-        focusSearchOnOpen: !!(panelOpts && panelOpts.focusSearchOnOpen),
         pinned: dockInstance.isPinned(),
         onTogglePin: function() {
           if (dockInstance) dockInstance.togglePinned();
+        },
+        onRefresh: rebuild,
+        onPick: function() {
+          if (dockInstance && dockInstance.getMode() === 'peek') dockInstance.collapse();
+          startPick();
+        },
+        onSiteConfig: function() { return siteConfig(cfg); },
+        onToggleSide: function() {
+          if (dockInstance && dockInstance.toggleSide) dockInstance.toggleSide();
         },
         panelWidth: currentPrefs.panelWidth,
         onResizeWidth: function(width) {
@@ -451,26 +457,7 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
           cfg.maxTurns = 1000;
           void rebuild();
         },
-        draggable: true,
-        menuOpen: dockInstance.isMenuOpen ? dockInstance.isMenuOpen() : false,
-        onMenuEnter: function(e) {
-          if (dockInstance && dockInstance.handleMenuEnter) dockInstance.handleMenuEnter(e);
-        },
-        onMenuLeave: function(e) {
-          if (dockInstance && dockInstance.handleMenuLeave) dockInstance.handleMenuLeave(e);
-        },
-        onMenuClick: function(e) {
-          if (dockInstance && dockInstance.handleMenuClick) dockInstance.handleMenuClick(e);
-        },
-        onMenuKeydown: function(e) {
-          if (dockInstance && dockInstance.handleMenuKeydown) dockInstance.handleMenuKeydown(e);
-        },
-        isMenuOpen: function() {
-          return !!(dockInstance && dockInstance.isMenuOpen && dockInstance.isMenuOpen());
-        },
-        onCloseMenu: function() {
-          if (dockInstance && dockInstance.closeMenu) dockInstance.closeMenu();
-        },
+        draggable: true
       });
       return panelInstance;
     }
@@ -484,21 +471,19 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
         }
 
         // Toggling between hover peek and pinned keeps the existing panel card
-        // mounted (preserving scroll position & search query) and syncs the pin state.
+        // mounted (preserving scroll position) and syncs the pin state.
         if (panelInstance) {
           panelInstance.setPinned(next === 'pinned');
           return;
         }
 
-        // When expanded via keyboard, move focus into the panel (a11y). The dock
-        // only sets info.keyboard=true for keyboard-driven expansion, never hover.
-        var focusOnOpen = !!(info && info.keyboard);
-        // Opened by the keyboard shortcut: land in the filter box.
-        var focusSearchOnOpen = pendingFocusPanel;
+        // When expanded via keyboard or programmatic focus, move focus into the
+        // panel (a11y). Hover expansion never steals focus.
+        var focusOnOpen = !!(info && info.keyboard) || pendingFocusPanel;
         pendingFocusPanel = false;
         await rebuild();
         if (!dockInstance || dockInstance.getMode() === 'collapsed') return;
-        if (!panelInstance) renderPanelCard({ focusOnOpen: focusOnOpen, focusSearchOnOpen: focusSearchOnOpen });
+        if (!panelInstance) renderPanelCard({ focusOnOpen: focusOnOpen });
       } catch (e) {
         if (!isContextInvalidatedError(e)) {
           debug('[toc] dock mode update failed:', e);
@@ -523,7 +508,7 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
       try {
         if (opts && opts.focus) {
           // Already open: focus now. Otherwise the panel that is about to render takes it.
-          if (panelInstance) panelInstance.focusSearch();
+          if (panelInstance) panelInstance.focusActive();
           else pendingFocusPanel = true;
         }
         if (dockInstance) dockInstance.peek(opts || {});
@@ -572,15 +557,6 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
         defaultPinned: !!currentPrefs.defaultPinned,
         items: items,
         onModeChange: onDockModeChange,
-        onMenuOpenChange: function(open) {
-          if (panelInstance && panelInstance.setMenuOpen) {
-            panelInstance.setMenuOpen(open);
-          }
-        },
-        onRefresh: rebuild,
-        onPick: startPick,
-        onSiteConfig: function() { return siteConfig(cfg); },
-        onDeactivate: onDeactivate,
         onNavigate: function(item, index) {
           if (!item || !item.el) return;
           syncActiveIndex(index);

@@ -136,19 +136,7 @@ export function startTocContent(ctx: any) {
       await getTocShadowRoot();
       if (disposed || !currentEnabled || gen !== enabledGeneration) return;
       appInstance = initForConfig(cfg, {
-        prefs: prefs,
-        onDeactivate: function() {
-          // Page-side "Close TOC" → persist disabled state to background, then self-disable
-          try {
-            if (chrome.runtime?.sendMessage) {
-              chrome.runtime.sendMessage(
-                { type: TOC_MESSAGE.PERSIST_ACTIVE_STATE, enabled: false, origin: location.origin } satisfies TocRequest,
-                function() { void chrome.runtime.lastError; }
-              );
-            }
-          } catch (_) {}
-          applyEnabledState(false).catch(function() {});
-        }
+        prefs: prefs
       }) as TocAppInstance | null;
     } catch (err) {
       if (isContextInvalidatedError(err)) {

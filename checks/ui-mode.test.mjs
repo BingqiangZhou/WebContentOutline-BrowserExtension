@@ -80,8 +80,12 @@ test('using the element picker tells the host page nothing', async () => {
   const dispatched = [];
   const env = loadTocApp({ window: { dispatchEvent: (event) => { dispatched.push(event.type); } } });
   const app = env.initForConfig({ urlPattern: 'https://site.example/*', selectors: [] }, {});
+  await app.expand();
+  for (let i = 0; i < 4; i++) await Promise.resolve();
+  env.finishBuild();
+  for (let i = 0; i < 6; i++) await Promise.resolve();
 
-  env.dockOptions().onPick();                          // the dock menu's "Pick element"
+  env.panelOptions().onPick();                          // the panel top-bar "Pick element" button
 
   assert.deepEqual(dispatched, []);
   app.destroy();

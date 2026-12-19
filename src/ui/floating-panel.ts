@@ -22,9 +22,7 @@ import { getTocShadowRootSync } from './shadow-root.js';
     UNLOCK_AFTER_MS: 800,
     SCROLL_STOP_MS: 500,
     EXPAND_ANIM_MS: 300,
-    PENDING_REBUILD_RECHECK_MS: 100,
-    /** The filter box shows once the outline is long enough to need it. */
-    SEARCH_MIN_ITEMS: 8,
+    PENDING_REBUILD_RECHECK_MS: 100
   };
 
 interface TocItem {
@@ -57,12 +55,18 @@ interface FloatingPanelOpts {
   activeIndex?: number;
   onNavigate?: (item: TocItem, index: number) => void;
   focusOnOpen?: boolean;
-  /** Open with the keyboard in the filter box (falls back to the active item). */
-  focusSearchOnOpen?: boolean;
   /** Whether the expanded panel is currently pinned open. */
   pinned?: boolean;
   /** Invoked when the user clicks the top-corner pin button. */
   onTogglePin?: () => void;
+  /** Invoked when the user clicks Refresh in the top toolbar. */
+  onRefresh?: () => void;
+  /** Invoked when the user clicks Pick Element in the top toolbar. */
+  onPick?: () => void;
+  /** Invoked when the user clicks Site Config in the top toolbar. */
+  onSiteConfig?: () => void;
+  /** Invoked when the user clicks Move to left/right in the top toolbar. */
+  onToggleSide?: () => void;
   /** Initial panel width in px (persisted preference). */
   panelWidth?: number;
   /** Invoked when the user finishes resizing the panel width. */
@@ -73,15 +77,6 @@ interface FloatingPanelOpts {
   onTogglePromptsOnly?: (next: boolean) => void;
   /** Invoked when the user clicks "Load all turns" on a truncated chat outline. */
   onLoadAllTurns?: () => void;
-  /** Whether the dock's quick menu is currently open. */
-  menuOpen?: boolean;
-  /** Pointer/click/keyboard hooks for the quick-menu trigger button. */
-  onMenuEnter?: (e: PointerEvent) => void;
-  onMenuLeave?: (e: PointerEvent) => void;
-  onMenuClick?: (e: MouseEvent) => void;
-  onMenuKeydown?: (e: KeyboardEvent) => void;
-  isMenuOpen?: () => boolean;
-  onCloseMenu?: () => void;
   /** Render the vertical-drag grip in the panel top bar (dragging is owned by edge-dock). */
   draggable?: boolean;
   navLock?: { lock: (durationMs?: number) => void; unlock: () => void; isLocked: () => boolean };
@@ -101,19 +96,16 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     var onNavigate: ((item: TocItem, index: number) => void) | undefined = opts.onNavigate;
     var focusOnOpen = !!opts.focusOnOpen;
     var navLock = opts.navLock;
-    var focusSearchOnOpen = !!opts.focusSearchOnOpen;
     var isPinned = !!opts.pinned;
     var onTogglePin: (() => void) | undefined = typeof opts.onTogglePin === 'function' ? opts.onTogglePin : undefined;
+    var onRefresh: (() => void) | undefined = typeof opts.onRefresh === 'function' ? opts.onRefresh : undefined;
+    var onPick: (() => void) | undefined = typeof opts.onPick === 'function' ? opts.onPick : undefined;
+    var onSiteConfig: (() => void) | undefined = typeof opts.onSiteConfig === 'function' ? opts.onSiteConfig : undefined;
+    var onToggleSide: (() => void) | undefined = typeof opts.onToggleSide === 'function' ? opts.onToggleSide : undefined;
     var onResizeWidth: ((width: number) => void) | undefined = typeof opts.onResizeWidth === 'function' ? opts.onResizeWidth : undefined;
     var promptsOnly = !!opts.promptsOnly;
     var onTogglePromptsOnly: ((next: boolean) => void) | undefined = typeof opts.onTogglePromptsOnly === 'function' ? opts.onTogglePromptsOnly : undefined;
     var onLoadAllTurns: (() => void) | undefined = typeof opts.onLoadAllTurns === 'function' ? opts.onLoadAllTurns : undefined;
-    var onMenuEnter: ((e: PointerEvent) => void) | undefined = typeof opts.onMenuEnter === 'function' ? opts.onMenuEnter : undefined;
-    var onMenuLeave: ((e: PointerEvent) => void) | undefined = typeof opts.onMenuLeave === 'function' ? opts.onMenuLeave : undefined;
-    var onMenuClick: ((e: MouseEvent) => void) | undefined = typeof opts.onMenuClick === 'function' ? opts.onMenuClick : undefined;
-    var onMenuKeydown: ((e: KeyboardEvent) => void) | undefined = typeof opts.onMenuKeydown === 'function' ? opts.onMenuKeydown : undefined;
-    var isMenuOpen: (() => boolean) | undefined = typeof opts.isMenuOpen === 'function' ? opts.isMenuOpen : undefined;
-    var onCloseMenu: (() => void) | undefined = typeof opts.onCloseMenu === 'function' ? opts.onCloseMenu : undefined;
     var currentSide = normalizeSide(side);
     var pointerInList = false;
     // Track collapsed parent sections by underlying heading element so state survives streaming rebuilds.
@@ -191,27 +183,12 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     onPanelKeydown = function(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         e.preventDefault();
-        if (isMenuOpen && isMenuOpen()) {
-          e.stopPropagation();
-          onCloseMenu && onCloseMenu();
-          focusMenuButton();
-          return;
-        }
-        if (e.target === searchInput && searchInput.value) {
-          e.stopPropagation();
-          searchInput.value = '';
-          applyFilter();
-          return;
-        }
         onCollapse && onCollapse();
       }
     };
     panel.addEventListener('keydown', onPanelKeydown, { capture: true, signal: listenersController.signal });
 
-    function makeToolbarIconBtn(className: string, paths: string[]): HTMLButtonElement {
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = className;
+    function setBtnSvgPaths(btn: HTMLButtonElement, paths: string[]): void {
       try {
         var svgNs = 'http://www.w3.org/2000/svg';
         var svg = document.createElementNS(svgNs, 'svg');
@@ -223,9 +200,21 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
           p.setAttribute('d', paths[i]);
           svg.appendChild(p);
         }
-        btn.appendChild(svg);
+        btn.replaceChildren(svg);
       } catch (_) {}
+    }
+
+    function makeToolbarIconBtn(className: string, paths: string[]): HTMLButtonElement {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = className;
+      setBtnSvgPaths(btn, paths);
       return btn;
+    }
+
+    function labelWithFallback(key: string, fallback: string): string {
+      var text = msg(key);
+      return (text && text !== key) ? text : fallback;
     }
 
     // --- Prompts-only / custom-only toggle button (shown on chatbot or custom+headings outlines) ---
@@ -292,57 +281,84 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       } catch (_) {}
     }
 
-    // --- Quick-menu trigger button ('⋯', opens edge-dock's 5-action menu) ---
-    var menuBtn: HTMLButtonElement | null = null;
-    var menuOpen = !!opts.menuOpen;
-    function syncMenuButton(): void {
-      if (!menuBtn) return;
-      menuBtn.setAttribute('aria-expanded', menuOpen ? 'true' : 'false');
-      menuBtn.classList.toggle('toc-tool-btn-active', menuOpen);
-    }
-    var setMenuOpen = function(nextOpen: boolean): void {
-      menuOpen = !!nextOpen;
-      syncMenuButton();
-    };
-    var focusMenuButton = function(): void {
-      if (menuBtn && typeof menuBtn.focus === 'function') {
-        try { menuBtn.focus({ preventScroll: true }); } catch (_) {}
-      }
-    };
-    if (onMenuEnter || onMenuClick) {
-      menuBtn = makeToolbarIconBtn('toc-tool-btn toc-menu-btn', [
-        'M6.2 12a1.4 1.4 0 1 1-2.8 0 1.4 1.4 0 0 1 2.8 0Z',
-        'M13.4 12a1.4 1.4 0 1 1-2.8 0 1.4 1.4 0 0 1 2.8 0Z',
-        'M20.6 12a1.4 1.4 0 1 1-2.8 0 1.4 1.4 0 0 1 2.8 0Z'
+    // --- Direct action icon buttons in the panel top bar ---
+    var refreshBtn: HTMLButtonElement | null = null;
+    if (onRefresh) {
+      refreshBtn = makeToolbarIconBtn('toc-tool-btn toc-refresh-btn', [
+        'M21 12a9 9 0 1 1-2.64-6.36',
+        'M21 3v6h-6'
       ]);
-      var menuTitleRaw = msg('dockSettingsTitle');
-      var menuTitle = (menuTitleRaw && menuTitleRaw !== 'dockSettingsTitle') ? menuTitleRaw : 'TOC quick settings';
-      menuBtn.title = menuTitle;
-      menuBtn.setAttribute('aria-label', menuTitle);
-      menuBtn.setAttribute('aria-haspopup', 'menu');
-      syncMenuButton();
-      if (onMenuEnter) {
-        menuBtn.addEventListener('pointerenter', function(e: PointerEvent) {
-          onMenuEnter && onMenuEnter(e);
-        }, { signal: listenersController.signal });
-      }
-      if (onMenuLeave) {
-        menuBtn.addEventListener('pointerleave', function(e: PointerEvent) {
-          onMenuLeave && onMenuLeave(e);
-        }, { signal: listenersController.signal });
-      }
-      if (onMenuClick) {
-        menuBtn.addEventListener('click', function(e: MouseEvent) {
-          e.preventDefault();
-          e.stopPropagation();
-          onMenuClick && onMenuClick(e);
-        }, { signal: listenersController.signal });
-      }
-      if (onMenuKeydown) {
-        menuBtn.addEventListener('keydown', function(e: KeyboardEvent) {
-          onMenuKeydown && onMenuKeydown(e);
-        }, { signal: listenersController.signal });
-      }
+      var refreshLabel = labelWithFallback('buttonRefresh', 'Refresh');
+      refreshBtn.title = refreshLabel;
+      refreshBtn.setAttribute('aria-label', refreshLabel);
+      refreshBtn.addEventListener('click', function(e: MouseEvent) {
+        e.preventDefault();
+        e.stopPropagation();
+        onRefresh && onRefresh();
+      }, { signal: listenersController.signal });
+    }
+
+    var pickBtn: HTMLButtonElement | null = null;
+    if (onPick) {
+      pickBtn = makeToolbarIconBtn('toc-tool-btn toc-pick-btn', [
+        'M12 2v4',
+        'M12 18v4',
+        'M2 12h4',
+        'M18 12h4',
+        'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z'
+      ]);
+      var pickLabel = labelWithFallback('buttonPickElement', 'Pick Element');
+      pickBtn.title = pickLabel;
+      pickBtn.setAttribute('aria-label', pickLabel);
+      pickBtn.addEventListener('click', function(e: MouseEvent) {
+        e.preventDefault();
+        e.stopPropagation();
+        onPick && onPick();
+      }, { signal: listenersController.signal });
+    }
+
+    var configBtn: HTMLButtonElement | null = null;
+    if (onSiteConfig) {
+      configBtn = makeToolbarIconBtn('toc-tool-btn toc-config-btn', [
+        'M4 6h16',
+        'M4 12h16',
+        'M4 18h16',
+        'M9 4v4',
+        'M15 10v4',
+        'M11 16v4'
+      ]);
+      var configLabel = labelWithFallback('buttonSiteConfig', 'Site Config');
+      configBtn.title = configLabel;
+      configBtn.setAttribute('aria-label', configLabel);
+      configBtn.addEventListener('click', function(e: MouseEvent) {
+        e.preventDefault();
+        e.stopPropagation();
+        onSiteConfig && onSiteConfig();
+      }, { signal: listenersController.signal });
+    }
+
+    var sideBtn: HTMLButtonElement | null = null;
+    function syncSideButton(): void {
+      if (!sideBtn) return;
+      var moveRight = currentSide === 'left';
+      var sideLabel = moveRight
+        ? labelWithFallback('dockMoveToRight', 'Move to right side')
+        : labelWithFallback('dockMoveToLeft', 'Move to left side');
+      sideBtn.title = sideLabel;
+      sideBtn.setAttribute('aria-label', sideLabel);
+      setBtnSvgPaths(sideBtn, moveRight
+        ? ['M20 5v14', 'M10 8l4 4-4 4', 'M14 12H4']
+        : ['M4 5v14', 'M14 8l-4 4 4 4', 'M10 12h10']
+      );
+    }
+    if (onToggleSide) {
+      sideBtn = makeToolbarIconBtn('toc-tool-btn toc-side-btn', []);
+      syncSideButton();
+      sideBtn.addEventListener('click', function(e: MouseEvent) {
+        e.preventDefault();
+        e.stopPropagation();
+        onToggleSide && onToggleSide();
+      }, { signal: listenersController.signal });
     }
 
     // --- Pin toggle button (top-right when right-docked, top-left when left-docked) ---
@@ -396,6 +412,7 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       panel.classList.remove('toc-floating-' + currentSide);
       currentSide = normalized;
       panel.classList.add('toc-floating-' + currentSide);
+      syncSideButton();
     };
 
     // --- Inner-edge width resize handle ---
@@ -448,25 +465,6 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     var panelTop = document.createElement('div');
     panelTop.className = 'toc-panel-top';
 
-    // --- Filter box ---
-    var searchWrap = document.createElement('div');
-    searchWrap.className = 'toc-search-wrap';
-    var searchInput = document.createElement('input');
-    searchInput.type = 'text';
-    searchInput.value = '';
-    searchInput.className = 'toc-search';
-    searchInput.setAttribute('autocomplete', 'off');
-    searchInput.spellcheck = false;
-    var searchLabel = msg('searchPlaceholder');
-    searchInput.placeholder = searchLabel;
-    searchInput.setAttribute('aria-label', searchLabel);
-    searchWrap.appendChild(searchInput);
-    var noMatch = document.createElement('div');
-    noMatch.className = 'toc-empty';
-    noMatch.setAttribute('role', 'status');
-    noMatch.textContent = msg('searchNoMatch');
-    noMatch.hidden = true;
-
     function itemHasChildren(index: number): boolean {
       if (index < 0 || index + 1 >= items.length) return false;
       var curLvl = items[index].level || 2;
@@ -504,21 +502,14 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
 
     function isItemShown(item: TocItem, index?: number): boolean {
       if (promptsOnly && (item.source === 'ai' || item.source === 'custom-heading')) return false;
-      var q = String(searchInput.value || '').trim().toLowerCase();
-      if (q) {
-        return String(item.text || '').toLowerCase().indexOf(q) >= 0;
-      }
       if (typeof index === 'number' && isHiddenByCollapse(index)) return false;
       return true;
     }
 
     function applyFilter(): void {
-      var q = String(searchInput.value || '').trim();
-      var shown = 0;
       for (var i = 0; i < items.length; i++) {
         var node = items[i]._node;
         var hit = isItemShown(items[i], i);
-        if (hit) shown++;
         if (node) {
           node.hidden = !hit;
           var hasChild = itemHasChildren(i) && !(promptsOnly && (items[i].source === 'user' || items[i].source === 'custom'));
@@ -530,43 +521,17 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
         promptsBtn.hidden = !hasSubToggle;
         if (hasSubToggle) syncPromptsButton();
       }
-      // Stay visible while a query is typed even if updates shrink the list.
-      searchWrap.hidden = items.length < CFG.SEARCH_MIN_ITEMS && !q;
-      var hasVisibleTools = !searchWrap.hidden || !!dragHandle || !!menuBtn || !!pinBtn || (!!promptsBtn && !promptsBtn.hidden);
+      var hasVisibleTools = !!(
+        dragHandle ||
+        refreshBtn ||
+        pickBtn ||
+        configBtn ||
+        sideBtn ||
+        pinBtn ||
+        (promptsBtn && !promptsBtn.hidden)
+      );
       panelTop.hidden = !hasVisibleTools;
-      noMatch.hidden = !(q && items.length > 0 && shown === 0);
     }
-
-    searchInput.addEventListener('input', applyFilter, { signal: listenersController.signal });
-    // Keystrokes in the box are typing, not page hotkeys: keep them away from
-    // the host page's own shortcut handlers (Escape still reaches the panel's
-    // capture handler above). Enter jumps to the first visible match; ArrowDown
-    // / ArrowUp moves focus straight into the visible list.
-    searchInput.addEventListener('keydown', function(e: KeyboardEvent) {
-      e.stopPropagation();
-      if (e.key === 'Enter') {
-        var firstIdx = items.length > 0 && isItemShown(items[0], 0) ? 0 : nextVisibleIndex(0, 1);
-        if (firstIdx >= 0 && items[firstIdx] && items[firstIdx]._node) {
-          e.preventDefault();
-          handleItemClick(items[firstIdx], items[firstIdx]._node as HTMLElement, firstIdx, e);
-        }
-        return;
-      }
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        if (!items.length) return;
-        var targetIdx = e.key === 'ArrowDown'
-          ? (isItemShown(items[0], 0) ? 0 : nextVisibleIndex(0, 1))
-          : (isItemShown(items[items.length - 1], items.length - 1) ? items.length - 1 : nextVisibleIndex(items.length - 1, -1));
-        if (targetIdx >= 0 && items[targetIdx] && items[targetIdx]._node) {
-          e.preventDefault();
-          setActiveIndex(targetIdx);
-          try { (items[targetIdx]._node as HTMLElement).focus({ preventScroll: false }); } catch (_) {}
-        }
-      }
-    }, { signal: listenersController.signal });
-    ['keyup', 'keypress'].forEach(function(type) {
-      searchInput.addEventListener(type, function(e: Event) { e.stopPropagation(); }, { signal: listenersController.signal });
-    });
 
     // Next visible index from `from` in direction `dir` (-1/+1); -1 when none.
     function nextVisibleIndex(from: number, dir: number): number {
@@ -722,14 +687,6 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       }
     };
 
-    var focusSearch = function(): void {
-      if (!searchWrap.hidden) {
-        try { searchInput.focus({ preventScroll: true }); } catch (_) {}
-        return;
-      }
-      focusActive();
-    };
-
     var handleItemClick = function(item: TocItem, node: HTMLElement, index: number, e: MouseEvent | KeyboardEvent) {
       e.preventDefault();
       navLock && navLock.lock(NAV_LOCK_MS);
@@ -805,13 +762,14 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     list.addEventListener('keydown', onListKeydown, { signal: listenersController.signal });
 
     if (dragHandle) panelTop.appendChild(dragHandle);
-    panelTop.appendChild(searchWrap);
     if (promptsBtn) panelTop.appendChild(promptsBtn);
-    if (menuBtn) panelTop.appendChild(menuBtn);
+    if (refreshBtn) panelTop.appendChild(refreshBtn);
+    if (pickBtn) panelTop.appendChild(pickBtn);
+    if (configBtn) panelTop.appendChild(configBtn);
+    if (sideBtn) panelTop.appendChild(sideBtn);
     if (pinBtn) panelTop.appendChild(pinBtn);
     if (resizeHandle) panel.appendChild(resizeHandle);
     panel.appendChild(panelTop);
-    panel.appendChild(noMatch);
     panel.appendChild(list);
     applyFilter();
     (mountTarget || getTocShadowRootSync() || document.documentElement).appendChild(panel);
@@ -822,8 +780,7 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       if (cleanedUp) return;
       if (!panel || !panel.isConnected) return;
       panel.style.removeProperty('visibility');
-      if (focusSearchOnOpen) focusSearch();
-      else if (focusOnOpen) focusActive();
+      if (focusOnOpen) focusActive();
       if (skipAnimation) {
         // no animation needed
       } else {
@@ -952,9 +909,6 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       setActiveIndex,
       updateItems,
       focusActive,
-      focusSearch,
-      focusMenuButton,
-      setMenuOpen,
       setPinned,
       setPromptsOnly,
       setPanelWidth,

@@ -35,10 +35,6 @@
     "message": "TOC tools",
     "description": "Accessible label for the docked TOC toolbar"
   },
-  "dockSettingsTitle": {
-    "message": "TOC quick settings",
-    "description": "Tooltip text for the dock settings button"
-  },
   "dockDragTitle": {
     "message": "Drag to reposition",
     "description": "Tooltip text for the vertical drag grip in the expanded TOC panel"
@@ -252,18 +248,6 @@
   "ctxInvalidatedRefresh": {
     "message": "Refresh Page",
     "description": "Clickable refresh button text shown in the extension context invalidated notice"
-  },
-  "dockDeactivate": {
-    "message": "Close TOC",
-    "description": "Quick settings action for disabling TOC for this site"
-  },
-  "searchPlaceholder": {
-    "message": "Filter this outline…",
-    "description": "Placeholder and accessible label of the TOC filter box"
-  },
-  "searchNoMatch": {
-    "message": "No matching items.",
-    "description": "Shown when the TOC filter matches nothing"
   },
   "titleSuggest": {
     "message": "Web TOC: this looks like an AI chat site — click to enable",

@@ -186,12 +186,8 @@ async function expandDockAndReadItems(page, cdp) {
     if (!panel || hasClass(panel, 'toc-floating-expand')) return null;
     const items = findNodes(panel, (n) => hasClass(n, 'toc-item'));
     if (!items.length) return null;
-    const searchWrap = findNodes(panel, (n) => hasClass(n, 'toc-search-wrap'))[0] || null;
-    const searchInput = findNodes(panel, (n) => hasClass(n, 'toc-search'))[0] || null;
     return {
       panel,
-      searchWrap,
-      searchInput,
       items: items.map((n) => ({
         nodeId: n.nodeId,
         text: textOf(n).trim(),
@@ -332,36 +328,35 @@ async function run() {
       await page.mouse.click(lastCenter.x, lastCenter.y);
       await waitFor(() => page.evaluate((y0) => window.scrollY > y0, beforeY), { label: 'page scroll after TOC click' });
 
-      // No always-visible circular settings icon should exist on the edge dock.
-      const shadowBeforeMenu = await getExtensionShadowRoot(cdp);
+      // No always-visible circular settings icon, dropdown menu, or search box should exist.
+      const shadowBeforeActions = await getExtensionShadowRoot(cdp);
       assert.equal(
-        findNodes(shadowBeforeMenu.shadow, (n) => hasClass(n, 'toc-edge-dock-settings')).length,
+        findNodes(shadowBeforeActions.shadow, (n) => hasClass(n, 'toc-edge-dock-settings')).length,
         0,
         'no persistent circular settings icon exists in the edge dock'
       );
+      assert.equal(
+        findNodes(shadowBeforeActions.shadow, (n) => hasClass(n, 'toc-edge-dock-menu')).length,
+        0,
+        'no dropdown quick menu exists in the edge dock'
+      );
+      assert.equal(
+        findNodes(shadowBeforeActions.shadow, (n) => hasClass(n, 'toc-search')).length,
+        0,
+        'no search input exists in the panel'
+      );
 
-      // Quick-menu buttons inside the closed Shadow DOM must be reachable from
-      // the expanded panel's '⋯' button and clickable with a real mouse (a
-      // document-level pointerdown listener cannot see `root` in closed-shadow
-      // composedPath and used to close the menu before click fired).
-      const menuBtn = await waitFor(async () => {
+      // Direct toolbar icon buttons inside the expanded panel must have painted
+      // SVG geometry and work on direct click inside the closed Shadow DOM.
+      const configBtn = await waitFor(async () => {
         const res = await getExtensionShadowRoot(cdp);
-        return res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-menu-btn'))[0];
-      }, { label: 'panel quick-menu button' });
-      const menuDotPath = findNodes(menuBtn, (n) => n.nodeName.toLowerCase() === 'path')[0];
-      assert.ok(menuDotPath, 'menu button SVG path renders inside button');
-      const menuDotBox = await cdp.send('DOM.getBoxModel', { nodeId: menuDotPath.nodeId });
-      assert.ok(menuDotBox.model.width > 0 && menuDotBox.model.height > 0, `menu button SVG dot must have painted geometry: ${menuDotBox.model.width}x${menuDotBox.model.height}`);
-      const menuBtnPos = await nodeCenter(cdp, menuBtn.nodeId);
-      await page.mouse.move(menuBtnPos.x, menuBtnPos.y);
-
-      const siteConfigBtn = await waitFor(async () => {
-        const res = await getExtensionShadowRoot(cdp);
-        const menu = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-edge-dock-menu') && !isHiddenNode(n))[0];
-        if (!menu) return null;
-        return findNodes(menu, (n) => hasClass(n, 'toc-edge-dock-menu-item'))[2] || null; // Site Config
-      }, { label: 'Site Config menu item' });
-      const cfgPos = await nodeCenter(cdp, siteConfigBtn.nodeId);
+        return res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-config-btn'))[0];
+      }, { label: 'panel Site Config button' });
+      const configPath = findNodes(configBtn, (n) => n.nodeName.toLowerCase() === 'path')[0];
+      assert.ok(configPath, 'config button SVG path renders inside button');
+      const configPathBox = await cdp.send('DOM.getBoxModel', { nodeId: configPath.nodeId });
+      assert.ok(configPathBox.model.width > 0 && configPathBox.model.height > 0, `config button SVG must have painted geometry: ${configPathBox.model.width}x${configPathBox.model.height}`);
+      const cfgPos = await nodeCenter(cdp, configBtn.nodeId);
       await page.mouse.click(cfgPos.x, cfgPos.y);
 
       await waitFor(async () => {
@@ -374,20 +369,12 @@ async function run() {
         return res && res.shadow && !findNodes(res.shadow, (n) => hasClass(n, 'toc-overlay'))[0];
       }, { label: 'Site Config overlay dialog closed' });
 
-      // Pick Element menu item starts the crosshair picker on the page.
+      // Direct Pick Element button starts the crosshair picker on the page.
       await expandDockAndReadItems(page, cdp);
-      const menuBtn2 = await waitFor(async () => {
-        const res = await getExtensionShadowRoot(cdp);
-        return res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-menu-btn'))[0];
-      }, { label: 'panel quick-menu button (pick)' });
-      const menuBtnPos2 = await nodeCenter(cdp, menuBtn2.nodeId);
-      await page.mouse.move(menuBtnPos2.x, menuBtnPos2.y);
       const pickBtn = await waitFor(async () => {
         const res = await getExtensionShadowRoot(cdp);
-        const menu = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-edge-dock-menu') && !isHiddenNode(n))[0];
-        if (!menu) return null;
-        return findNodes(menu, (n) => hasClass(n, 'toc-edge-dock-menu-item'))[1] || null; // Pick Element
-      }, { label: 'Pick Element menu item' });
+        return res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-pick-btn'))[0];
+      }, { label: 'panel Pick Element button' });
       const pickPos = await nodeCenter(cdp, pickBtn.nodeId);
       await page.mouse.click(pickPos.x, pickPos.y);
 
@@ -424,16 +411,9 @@ async function run() {
         'pinned panel stays open after pointer leaves and page is clicked'
       );
 
-      // Move dock to left while pinned → pin button moves to top-left corner!
-      const pinnedMenuBtn = findNodes(stillPinned.shadow, (n) => hasClass(n, 'toc-menu-btn'))[0];
-      const pinnedMenuPos = await nodeCenter(cdp, pinnedMenuBtn.nodeId);
-      await page.mouse.move(pinnedMenuPos.x, pinnedMenuPos.y);
-      const moveLeftBtn = await waitFor(async () => {
-        const res = await getExtensionShadowRoot(cdp);
-        const menu = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-edge-dock-menu') && !isHiddenNode(n))[0];
-        if (!menu) return null;
-        return findNodes(menu, (n) => hasClass(n, 'toc-edge-dock-menu-item'))[3] || null; // Move to left
-      }, { label: 'Move to left menu item' });
+      // Direct Move to left button while pinned → pin button moves to top-left corner!
+      const moveLeftBtn = findNodes(stillPinned.shadow, (n) => hasClass(n, 'toc-side-btn'))[0];
+      assert.ok(moveLeftBtn, 'direct side-toggle button renders in pinned panel');
       const moveLeftPos = await nodeCenter(cdp, moveLeftBtn.nodeId);
       await page.mouse.click(moveLeftPos.x, moveLeftPos.y);
 
@@ -530,53 +510,39 @@ async function run() {
       });
     }
 
-    // 4. In-panel search on a 12-heading outline + Escape clear-then-close.
-    await scenario('long outline shows filter box, filters live, and Escape clears before collapsing', async () => {
+    // 4. Long 12-heading outline: aligned single-row direct toolbar, no search box, Escape closes directly.
+    await scenario('long outline renders single-row direct toolbar without search box and closes on Escape', async () => {
       const page = await context.newPage();
       const cdp = await context.newCDPSession(page);
       await page.goto(`${baseUrl}/long-outline.html`, { waitUntil: 'load' });
 
-      const { panel: longPanel, searchWrap, searchInput, items } = await expandDockAndReadItems(page, cdp);
+      const { panel: longPanel, items } = await expandDockAndReadItems(page, cdp);
       assert.equal(items.length, 12);
-      assert.ok(searchWrap && !isHiddenNode(searchWrap), 'search bar is visible for 12 items');
-      assert.ok(searchInput, 'search input exists');
+      assert.equal(findNodes(longPanel, (n) => hasClass(n, 'toc-search')).length, 0, 'no search box on long outlines');
 
-      const inputCenter = await nodeCenter(cdp, searchInput.nodeId);
+      const refreshBtn = findNodes(longPanel, (n) => hasClass(n, 'toc-refresh-btn'))[0];
+      const pickBtn = findNodes(longPanel, (n) => hasClass(n, 'toc-pick-btn'))[0];
+      const configBtn = findNodes(longPanel, (n) => hasClass(n, 'toc-config-btn'))[0];
+      const sideBtn = findNodes(longPanel, (n) => hasClass(n, 'toc-side-btn'))[0];
       const longPin = findNodes(longPanel, (n) => hasClass(n, 'toc-pin-btn'))[0];
-      const longPinCenter = await nodeCenter(cdp, longPin.nodeId);
-      assert.ok(
-        Math.abs(inputCenter.y - longPinCenter.y) <= 2,
-        `pin button vertically centered with search input (${longPinCenter.y} vs ${inputCenter.y})`
-      );
-      await page.mouse.click(inputCenter.x, inputCenter.y);
-      await page.keyboard.type('auth');
+      assert.ok(refreshBtn && pickBtn && configBtn && sideBtn && longPin, 'all 5 direct top-bar buttons render');
 
-      const filtered = await waitFor(async () => {
-        const res = await getExtensionShadowRoot(cdp);
-        const panel = findNodes(res.shadow, (n) => hasClass(n, 'toc-floating'))[0];
-        const shown = findNodes(panel, (n) => hasClass(n, 'toc-item') && !isHiddenNode(n))
-          .map((n) => textOf(n).trim());
-        return shown.length === 2 ? shown : null;
-      }, { label: 'filtered TOC items' });
-      assert.deepEqual(filtered, ['Authentication Setup', 'Auth Token Rotation']);
+      const centers = await Promise.all([refreshBtn, pickBtn, configBtn, sideBtn, longPin].map((n) => nodeCenter(cdp, n.nodeId)));
+      for (const c of centers) {
+        assert.ok(
+          Math.abs(c.y - centers[0].y) <= 2,
+          `toolbar buttons stay aligned on one horizontal row (${c.y} vs ${centers[0].y})`
+        );
+      }
 
-      // First Escape clears the query while keeping the panel open.
-      await page.keyboard.press('Escape');
-      await waitFor(async () => {
-        const res = await getExtensionShadowRoot(cdp);
-        const panel = findNodes(res.shadow, (n) => hasClass(n, 'toc-floating'))[0];
-        if (!panel) return false;
-        const shown = findNodes(panel, (n) => hasClass(n, 'toc-item') && !isHiddenNode(n));
-        return shown.length === 12;
-      }, { label: 'Escape clears filter' });
-
-      // Second Escape collapses the panel.
+      // Click Refresh to verify direct action works and focus enters panel, then Escape closes panel.
+      await page.mouse.click(centers[0].x, centers[0].y);
       await page.keyboard.press('Escape');
       await waitFor(async () => {
         const res = await getExtensionShadowRoot(cdp);
         const panel = findNodes(res.shadow, (n) => hasClass(n, 'toc-floating'))[0];
         return !panel;
-      }, { label: 'second Escape closes panel' });
+      }, { label: 'Escape closes panel directly' });
 
       await page.close();
     });

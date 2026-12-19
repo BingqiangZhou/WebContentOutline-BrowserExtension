@@ -71,8 +71,8 @@ test('active-item-tracker tracks open Shadow DOM nodes via isConnected and falls
   tracker.destroy();
 });
 
-// 2. Floating panel: active scrollIntoView, search Enter/ArrowDown, fold hierarchy, prompts-only, load all turns
-test('floating panel supports active auto-scroll, search Enter/ArrowDown, collapsible hierarchy, prompts-only, and load-all-turns', () => {
+// 2. Floating panel: active scrollIntoView, fold hierarchy, arrow nav, prompts-only, load all turns
+test('floating panel supports active auto-scroll, collapsible hierarchy, arrow nav, prompts-only, and load-all-turns', () => {
   const file = path.join(repoRoot, 'src/ui/floating-panel.ts');
   const source = stripImportsAndExports(stripTsSyntax(read('src/ui/floating-panel.ts')));
 
@@ -217,21 +217,11 @@ test('floating panel supports active auto-scroll, search Enter/ArrowDown, collap
   assert.equal(itemBtns[2].hidden, true);
   assert.equal(itemBtns[3].hidden, false);
 
-  // Search box Enter jumps to first match even inside collapsed section
-  const searchInput = findAll(mountTarget, (e) => e._classes && e._classes.has('toc-search'))[0];
-  searchInput.value = 'Subheading';
-  searchInput.dispatch('input');
-  assert.equal(itemBtns[2].hidden, false, 'search reveals matching child even when parent collapsed');
-  searchInput.dispatch('keydown', { key: 'Enter' });
-  assert.equal(navigated[navigated.length - 1], 2, 'Enter in search jumps to first visible match');
+  // ArrowDown from collapsed Prompt 1 skips hidden children (indexes 1 and 2) to Prompt 2 (index 3)
+  itemBtns[0].dispatch('keydown', { key: 'ArrowDown' });
+  assert.equal(itemBtns[3].focused, true, 'ArrowDown skips collapsed child items');
 
-  // Search box ArrowDown moves focus into visible list
-  searchInput.dispatch('keydown', { key: 'ArrowDown' });
-  assert.equal(itemBtns[2].focused, true, 'ArrowDown in search focuses first visible match');
-
-  // Clear search, then toggle prompts-only mode
-  searchInput.value = '';
-  searchInput.dispatch('input');
+  // Toggle prompts-only mode
   const promptsBtn = findAll(mountTarget, (e) => e._classes && e._classes.has('toc-prompts-btn'))[0];
   assert.ok(promptsBtn && !promptsBtn.hidden);
   promptsBtn.dispatch('click');
