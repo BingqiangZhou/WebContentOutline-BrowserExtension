@@ -278,7 +278,7 @@ test('floating panel mounts inside the edge dock, exposes direct toolbar actions
   assert.doesNotMatch(panel, /toc-search/);
   assert.doesNotMatch(panel, /toc-menu-btn/);
   assert.doesNotMatch(panel, /dockDeactivate/);
-  assert.match(panel, /buttonRefresh/);
+  assert.doesNotMatch(panel, /buttonRefresh/);
   assert.match(panel, /buttonPickElement/);
   assert.match(panel, /buttonSiteConfig/);
   assert.match(panel, /dockMoveToLeft/);
@@ -344,7 +344,7 @@ test('edge dock styles and localized toolbar labels are present', () => {
   assert.match(dock, /toc-edge-dock-preview/);
   assert.match(dock, /toc-edge-dock-preview-line/);
   assert.match(dock, /toc-edge-dock-preview-empty/);
-  assert.match(panel, /toc-refresh-btn/);
+  assert.doesNotMatch(panel, /toc-refresh-btn/);
   assert.match(panel, /toc-pick-btn/);
   assert.match(panel, /toc-config-btn/);
   assert.match(panel, /toc-side-btn/);
@@ -429,23 +429,24 @@ test('dock hides on empty TOCs without custom selectors and reshows when items a
   assert.match(css, /\.toc-edge-dock\.toc-dock-empty\s*\{\s*display: none !important;\s*\}/);
 });
 
-test('site-config dialog controls drop the UA button and input styling', () => {
-  const css = fs.readFileSync(path.join(repoRoot, 'entrypoints/toc.content/style.css'), 'utf8');
+test('dialog button variants appear after the base .toc-btn reset and drop UA styling', () => {
+  const css = fs.readFileSync(path.join(repoRoot, 'entrypoints/toc.content/style.css'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
 
-  // The dialog's delete button is a <button> outside the dock and panel
-  // subtrees — the only ones the shared `all: unset` reset covers — so without
-  // its own reset it kept the UA's 2px outset border and default font.
-  const reset = css.match(/\.toc-selector-delete\s*\{[^}]*all:\s*unset !important[^}]*font-family:\s*inherit[^}]*\}/);
-  assert.ok(reset, '.toc-selector-delete needs its own all: unset reset');
-  // Same specificity, later wins: placed after the positioning rule, the reset
-  // would also wipe that rule's position/padding/transition.
-  assert.ok(
-    css.indexOf(reset[0]) < css.search(/\.toc-selector-delete\s*\{\s*position:\s*absolute/),
-    'the reset must precede the rule that positions the button'
-  );
+  const baseBtnIdx = css.search(/\.toc-btn\s*\{[^}]*appearance:\s*none !important/);
+  assert.ok(baseBtnIdx >= 0, '.toc-btn drops native UA appearance');
 
-  // <select>/<input> keep their native border and arrow; only the font is inherited.
-  assert.match(css, /\.toc-config-add-type,\s*\.toc-config-add-input\s*\{[^}]*font-family:\s*inherit/);
+  // Same specificity, later wins: every visible dialog button variant must be
+  // declared AFTER .toc-btn so .toc-btn's transparent/border:0 reset cannot
+  // wipe out borders, fills, or padding on Clear / Re-pick / Close buttons.
+  const primaryIdx = css.search(/\.toc-btn-primary\s*\{/);
+  const dangerIdx = css.search(/\.toc-btn-danger\s*\{/);
+  const subtleIdx = css.search(/\.toc-btn-subtle,/);
+  const clearIdx = css.search(/\.toc-btn-clear\s*\{/);
+  assert.ok(primaryIdx > baseBtnIdx, '.toc-btn-primary must come after .toc-btn');
+  assert.ok(dangerIdx > baseBtnIdx, '.toc-btn-danger must come after .toc-btn');
+  assert.ok(subtleIdx > baseBtnIdx, '.toc-btn-subtle must come after .toc-btn');
+  assert.ok(clearIdx > baseBtnIdx, '.toc-btn-clear must come after .toc-btn');
 
   // Leftovers of the removed Classic badge.
   assert.doesNotMatch(css, /--toc-bg-badge|--toc-shadow-badge/);
@@ -648,7 +649,6 @@ test('panel top bar exposes direct action buttons without dropdown menu, search 
     draggable: true,
     onCollapse: () => dock.collapse(),
     onTogglePin: () => dock.togglePinned(),
-    onRefresh: () => { calls.refresh++; },
     onPick: () => { if (dock.getMode() === 'peek') dock.collapse(); calls.pick++; },
     onSiteConfig: () => { calls.config++; },
     onToggleSide: () => dock.toggleSide(),
@@ -658,8 +658,8 @@ test('panel top bar exposes direct action buttons without dropdown menu, search 
 
   assert.equal(root.querySelector('.toc-search'), null, 'no search box in panel');
   assert.equal(root.querySelector('.toc-menu-btn'), null, 'no overflow menu button in panel');
+  assert.equal(root.querySelector('.toc-refresh-btn'), null, 'no refresh button in panel');
 
-  const refreshBtn = root.querySelector('.toc-refresh-btn');
   const pickBtn = root.querySelector('.toc-pick-btn');
   const configBtn = root.querySelector('.toc-config-btn');
   const sideBtn = root.querySelector('.toc-side-btn');
@@ -669,15 +669,14 @@ test('panel top bar exposes direct action buttons without dropdown menu, search 
   const panelTop = root.querySelector('.toc-panel-top');
   const spacer = root.querySelector('.toc-panel-spacer');
   assert.equal(root.querySelector('.toc-drag-handle'), null, 'no separate drag grip icon');
-  assert.ok(refreshBtn && pickBtn && configBtn && sideBtn && listToggleBtn && pinBtn && spacer, 'all direct toolbar controls and draggable spacer render');
+  assert.ok(pickBtn && configBtn && sideBtn && listToggleBtn && pinBtn && spacer, 'all direct toolbar controls and draggable spacer render');
   assert.equal(spacer.title, 'Drag to reposition', 'draggable blank spacer carries reposition tooltip');
   assert.equal(panelTop.title, 'Drag to reposition', 'panel top blank area carries reposition tooltip');
   assert.ok(
-    panelTop.children.indexOf(sideBtn) < panelTop.children.indexOf(refreshBtn) &&
-    panelTop.children.indexOf(refreshBtn) < panelTop.children.indexOf(listToggleBtn) &&
+    panelTop.children.indexOf(sideBtn) < panelTop.children.indexOf(listToggleBtn) &&
     panelTop.children.indexOf(listToggleBtn) < panelTop.children.indexOf(spacer) &&
     panelTop.children.indexOf(spacer) < panelTop.children.indexOf(pickBtn),
-    'side toggle, refresh, and list toggle sit in the inner group before the draggable spacer'
+    'side toggle and list toggle sit in the inner group before the draggable spacer'
   );
 
   // Toggling hide/show list collapses edge preview to a single line and hides .toc-list, then restores both.
@@ -694,9 +693,7 @@ test('panel top bar exposes direct action buttons without dropdown menu, search 
   assert.equal(listEl.hidden, false, 'panel list body restored');
   assert.ok(root.querySelector('.toc-edge-dock-preview-line'), 'multi-line preview restored');
 
-  refreshBtn.dispatch('click');
   configBtn.dispatch('click');
-  assert.equal(calls.refresh, 1);
   assert.equal(calls.config, 1);
 
   // Pick collapses peek mode before launching picker.

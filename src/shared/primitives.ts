@@ -119,7 +119,7 @@ function normalizeSelectors(selectors: unknown, maxSelectors: number): Normalize
   return normalizeSelectorList<NormalizedSelector>(selectors, normalizeSelector, maxSelectors);
 }
 
-function normalizeAssistantSelector(raw: unknown): string | null {
+function normalizeScopeSelector(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   var expr = raw.trim();
   if (!expr || expr.length > SELECTOR_EXPR_MAX_LENGTH) return null;
@@ -135,8 +135,7 @@ interface ConfigLimits {
 interface NormalizedConfig {
   urlPattern: string;
   selectors: NormalizedSelector[];
-  includeHeadings?: boolean;
-  assistantSelector?: string;
+  scopeSelector?: string;
   updatedAt: number;
   [key: string]: unknown;
 }
@@ -156,14 +155,15 @@ function normalizeConfigs(configs: unknown, limits: ConfigLimits | null): Normal
       selectors: normalizeSelectors(raw.selectors, maxSels),
       updatedAt: Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0
     }) as NormalizedConfig;
-    if (raw.includeHeadings === true) cfg.includeHeadings = true;
-    else delete cfg.includeHeadings;
-    var normAssistant = normalizeAssistantSelector(raw.assistantSelector);
-    if (normAssistant) cfg.assistantSelector = normAssistant;
-    else delete cfg.assistantSelector;
+    var normScope = normalizeScopeSelector(raw.scopeSelector);
+    if (normScope) cfg.scopeSelector = normScope;
+    else delete cfg.scopeSelector;
     // Legacy fields stripped on normalize (older backups remain importable).
+    delete cfg.includeHeadings;
+    delete cfg.assistantSelector;
     delete cfg.disableChatbot;
     delete cfg.side;
+    delete cfg.collapsedDefault;
     var previous = byPattern.get(urlPattern);
     if (!previous || cfg.updatedAt >= previous.cfg.updatedAt) {
       byPattern.set(urlPattern, { cfg: cfg, index: i });
@@ -198,7 +198,7 @@ function applyTocConfigMutation(configs: unknown, mutation: unknown, now: number
   var operation = mut.operation as string;
   var urlPattern = String(mut.urlPattern || '').trim();
   if (!urlPattern) return unchanged('invalid-url-pattern');
-  if (operation !== 'add-selector' && operation !== 'remove-selector' && operation !== 'clear-site' && operation !== 'set-site-options') {
+  if (operation !== 'add-selector' && operation !== 'remove-selector' && operation !== 'clear-selectors' && operation !== 'clear-site' && operation !== 'set-site-options') {
     return unchanged('invalid-operation');
   }
 
@@ -208,33 +208,54 @@ function applyTocConfigMutation(configs: unknown, mutation: unknown, now: number
     return { ok: true, reason: null, configs: cleared, config: null, changed: cleared.length !== normalized.length };
   }
 
+  if (operation === 'clear-selectors') {
+    var csIdx = normalized.findIndex(function(cfg) { return cfg.urlPattern === urlPattern; });
+    if (csIdx < 0) return { ok: true, reason: null, configs: normalized, config: null, changed: false };
+    var csExisting = normalized[csIdx];
+    if (!csExisting.selectors || csExisting.selectors.length === 0) {
+      return { ok: true, reason: null, configs: normalized, config: csExisting, changed: false };
+    }
+    var afterClearSel = normalized.slice();
+    if (!csExisting.scopeSelector) {
+      afterClearSel.splice(csIdx, 1);
+      return { ok: true, reason: null, configs: normalizeConfigs(afterClearSel, limits), config: null, changed: true };
+    }
+    var updatedCs = Object.assign({}, csExisting, { selectors: [], updatedAt: timestamp }) as NormalizedConfig;
+    afterClearSel[csIdx] = updatedCs;
+    var finalCsConfigs = normalizeConfigs(afterClearSel, limits);
+    return {
+      ok: true,
+      reason: null,
+      configs: finalCsConfigs,
+      config: finalCsConfigs.find(function(c) { return c.urlPattern === urlPattern; }) || null,
+      changed: true
+    };
+  }
+
   if (operation === 'set-site-options') {
-    var hasInclude = typeof mut.includeHeadings === 'boolean';
-    var hasAssistant = mut.assistantSelector !== undefined;
-    var parsedAssistant: string = '';
-    if (hasAssistant) {
-      if (mut.assistantSelector === null || (typeof mut.assistantSelector === 'string' && !mut.assistantSelector.trim())) {
-        parsedAssistant = '';
+    var hasScope = mut.scopeSelector !== undefined;
+    var parsedScope: string = '';
+    if (hasScope) {
+      if (mut.scopeSelector === null || (typeof mut.scopeSelector === 'string' && !mut.scopeSelector.trim())) {
+        parsedScope = '';
       } else {
-        var validAssistant = normalizeAssistantSelector(mut.assistantSelector);
-        if (!validAssistant) return unchanged('invalid-selector');
-        parsedAssistant = validAssistant;
+        var validScope = normalizeScopeSelector(mut.scopeSelector);
+        if (!validScope) return unchanged('invalid-selector');
+        parsedScope = validScope;
       }
     }
     var optIdx = normalized.findIndex(function(cfg) { return cfg.urlPattern === urlPattern; });
     if (optIdx < 0) {
-      var initInclude = hasInclude ? !!mut.includeHeadings : false;
-      var initAssistant = hasAssistant ? parsedAssistant : '';
-      if (!initInclude && !initAssistant) {
+      var initScope = hasScope ? parsedScope : '';
+      if (!initScope) {
         return { ok: true, reason: null, configs: normalized, config: null, changed: false };
       }
       var createdOpt: NormalizedConfig = {
         urlPattern: urlPattern,
         selectors: [],
+        scopeSelector: initScope,
         updatedAt: timestamp
       };
-      if (initInclude) createdOpt.includeHeadings = true;
-      if (initAssistant) createdOpt.assistantSelector = initAssistant;
       var withOpt = normalized.concat([createdOpt]);
       var finalWithOpt = normalizeConfigs(withOpt, limits);
       return {
@@ -246,23 +267,19 @@ function applyTocConfigMutation(configs: unknown, mutation: unknown, now: number
       };
     }
     var curOpt = normalized[optIdx];
-    var prevInclude = !!curOpt.includeHeadings;
-    var prevAssistant = typeof curOpt.assistantSelector === 'string' ? curOpt.assistantSelector : '';
-    var nextInclude = hasInclude ? !!mut.includeHeadings : prevInclude;
-    var nextAssistant = hasAssistant ? parsedAssistant : prevAssistant;
-    if (prevInclude === nextInclude && prevAssistant === nextAssistant) {
+    var prevScope = typeof curOpt.scopeSelector === 'string' ? curOpt.scopeSelector : '';
+    var nextScope = hasScope ? parsedScope : prevScope;
+    if (prevScope === nextScope) {
       return { ok: true, reason: null, configs: normalized, config: curOpt, changed: false };
     }
     var afterOpt = normalized.slice();
-    if (!nextInclude && !nextAssistant && (!curOpt.selectors || curOpt.selectors.length === 0)) {
+    if (!nextScope && (!curOpt.selectors || curOpt.selectors.length === 0)) {
       afterOpt.splice(optIdx, 1);
       return { ok: true, reason: null, configs: normalizeConfigs(afterOpt, limits), config: null, changed: true };
     }
     var updatedOpt = Object.assign({}, curOpt, { updatedAt: timestamp }) as NormalizedConfig;
-    if (nextInclude) updatedOpt.includeHeadings = true;
-    else delete updatedOpt.includeHeadings;
-    if (nextAssistant) updatedOpt.assistantSelector = nextAssistant;
-    else delete updatedOpt.assistantSelector;
+    if (nextScope) updatedOpt.scopeSelector = nextScope;
+    else delete updatedOpt.scopeSelector;
     afterOpt[optIdx] = updatedOpt;
     var finalOptConfigs = normalizeConfigs(afterOpt, limits);
     return {
@@ -314,17 +331,13 @@ function applyTocConfigMutation(configs: unknown, mutation: unknown, now: number
     selectors: nextSels,
     updatedAt: timestamp
   }) as NormalizedConfig;
-  if (typeof mut.includeHeadings === 'boolean') {
-    if (mut.includeHeadings) nextConfig.includeHeadings = true;
-    else delete nextConfig.includeHeadings;
-  }
-  if (mut.assistantSelector !== undefined) {
-    if (mut.assistantSelector === null || (typeof mut.assistantSelector === 'string' && !mut.assistantSelector.trim())) {
-      delete nextConfig.assistantSelector;
+  if (mut.scopeSelector !== undefined) {
+    if (mut.scopeSelector === null || (typeof mut.scopeSelector === 'string' && !mut.scopeSelector.trim())) {
+      delete nextConfig.scopeSelector;
     } else {
-      var addAssistant = normalizeAssistantSelector(mut.assistantSelector);
-      if (!addAssistant) return unchanged('invalid-selector');
-      nextConfig.assistantSelector = addAssistant;
+      var addScope = normalizeScopeSelector(mut.scopeSelector);
+      if (!addScope) return unchanged('invalid-selector');
+      nextConfig.scopeSelector = addScope;
     }
   }
   var afterAdd = normalized.slice();

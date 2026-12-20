@@ -15,10 +15,6 @@
     "message": "目录",
     "description": "目录的简短文本"
   },
-  "buttonRefresh": {
-    "message": "刷新",
-    "description": "刷新目录的按钮文本"
-  },
   "buttonPickElement": {
     "message": "拾取元素",
     "description": "激活元素拾取器的按钮文本"
@@ -108,8 +104,8 @@
     "description": "站点选择器配置分区的标题"
   },
   "optionsNoConfigs": {
-    "message": "尚未配置自定义选择器。可在页内目录菜单使用“选择元素”，或在“站点配置”中手动添加。",
-    "description": "选择器配置列表为空时的提示"
+    "message": "尚未保存站点规则。在目标网页使用「拾取元素」或「站点配置」点选对话条目、框选对话区域即可自动保存。",
+    "description": "站点配置列表为空时的提示"
   },
   "optionsEnabled": {
     "message": "已启用",
@@ -250,7 +246,7 @@
     "description": "快速上手第 2 步"
   },
   "optionsHowToStep3": {
-    "message": "文章与文档页会自动按标题生成目录；在任意 AI 对话窗口或特殊网页上，点一次「拾取元素」选择提问或条目即可为该站点永久生效。",
+    "message": "页面 H1–H6 标题默认开启；在任意 AI 对话窗口点一次「拾取元素」选择你的提问，如有侧边栏等无关标题混入，再在「站点配置」中框选对话区域即可。",
     "description": "快速上手第 3 步"
   },
   "optionsQuickHeading": {
@@ -457,28 +453,6 @@
     "message": "确认目录内容",
     "description": "拾取预览确认弹窗的标题"
   },
-  "pickerExcludedBadge": {
-    "message": "已排除 $COUNT$ 项",
-    "description": "已排除的负样本数量标记",
-    "placeholders": {
-      "count": {
-        "content": "$1",
-        "example": "1"
-      }
-    }
-  },
-  "pickerExcludeUnwanted": {
-    "message": "排除误选",
-    "description": "点击页面上不需要包含的元素以自动排除的按钮"
-  },
-  "pickerExcludeUnwantedTip": {
-    "message": "点选页面上一个不该被包含的元素（如 AI 回复或侧边栏）",
-    "description": "排除误选按钮的悬停提示"
-  },
-  "pickerUndoExclude": {
-    "message": "撤销排除",
-    "description": "清空已排除负样本的按钮"
-  },
   "pickerRepick": {
     "message": "重新拾取",
     "description": "重新开始主元素拾取的按钮"
@@ -547,17 +521,9 @@
     "message": "请点击一条「我的提问」或目录元素 · ↑↓ 调整层级 · Esc 取消",
     "description": "主元素拾取时的顶部引导条文案"
   },
-  "pickerHintExclude": {
-    "message": "请点击一条不该包含的元素（如 AI 回复或侧边栏） · Esc 返回",
-    "description": "排除误选拾取时的顶部引导条文案"
-  },
   "pickerHintAssistant": {
     "message": "请点击一条「AI 回复」区域用于精准提取标题 · Esc 返回",
     "description": "指定 AI 回复区拾取时的顶部引导条文案"
-  },
-  "pickerNoDifferentiator": {
-    "message": "未能自动区分该元素，可展开「高级选项」微调选择器。",
-    "description": "正负样本无法自动推导区分选择器时的提示"
   },
   "buttonCancel": {
     "message": "取消",
@@ -582,15 +548,107 @@
     "description": "站点配置弹窗中使用自动识别时的摘要"
   },
   "configPickToSetup": {
-    "message": "拾取页面元素",
+    "message": "选取元素",
     "description": "站点配置弹窗中直接启动拾取器的按钮"
   },
-  "optionsAssistantBadge": {
-    "message": "已指定 AI 回复区",
-    "description": "配置包含 AI 回复区选择器时的状态标记"
+  "pickerClearScope": {
+    "message": "清除",
+    "description": "清除已选对话区域或自定义条目的按钮"
   },
-  "optionsAdvancedManualAdd": {
-    "message": "高级：手动添加 CSS / XPath 规则",
-    "description": "选项页中折叠手动添加选择器表单的标题"
+  "pickerScopeBound": {
+    "message": "已限定对话区域",
+    "description": "已框选对话/内容区域时的状态文字"
+  },
+  "pickerRepickScope": {
+    "message": "重选区域",
+    "description": "重新框选对话/内容区域的按钮"
+  },
+  "pickerScopeAutoHint": {
+    "message": "标题已自动限定；如有无关标题混入可框选区域",
+    "description": "未框选对话区域时的默认说明"
+  },
+  "pickerPickScope": {
+    "message": "选取对话区域",
+    "description": "框选对话/内容区域的按钮"
+  },
+  "pickerConfirmScopeTitle": {
+    "message": "确认对话 / 内容区域",
+    "description": "单独框选对话区域确认弹窗的标题"
+  },
+  "pickerSwitchArea": {
+    "message": "切换区域 ($CUR$/$TOTAL$)",
+    "description": "在多个候选容器区域间切换的按钮",
+    "placeholders": {
+      "cur": {
+        "content": "$1",
+        "example": "1"
+      },
+      "total": {
+        "content": "$2",
+        "example": "3"
+      }
+    }
+  },
+  "pickerScopeMatchCount": {
+    "message": "该区域内匹配到 $COUNT$ 个标题",
+    "description": "单独框选区域弹窗中的标题匹配数量",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "8"
+      }
+    }
+  },
+  "buttonSaveArea": {
+    "message": "保存区域",
+    "description": "对话区域确认弹窗的主保存按钮"
+  },
+  "pickerHintScope": {
+    "message": "请框选对话或正文区域 · ↑ 扩大范围 / ↓ 缩小范围 · Esc 取消",
+    "description": "框选对话/内容区域时的顶部引导条文案"
+  },
+  "configHeadingsTitle": {
+    "message": "页面标题（H1–H6）",
+    "description": "站点配置第 1 项标题"
+  },
+  "configHeadingsHint": {
+    "message": "默认始终开启，可在目录顶部一键切换「仅看已选」",
+    "description": "站点配置第 1 项说明"
+  },
+  "configHeadingsDefaultOn": {
+    "message": "默认开启",
+    "description": "H1-H6 默认开启状态徽章"
+  },
+  "configCustomItemsTitle": {
+    "message": "用户对话 / 自定义条目",
+    "description": "站点配置第 2 项标题"
+  },
+  "configCustomItemsSet": {
+    "message": "已为本站设置",
+    "description": "站点配置第 2 项已设置时的说明"
+  },
+  "configCustomItemsUnset": {
+    "message": "未设置 — 在 AI 对话页点选一条提问即可作为顶层目录",
+    "description": "站点配置第 2 项未设置时的说明"
+  },
+  "configScopeTitle": {
+    "message": "对话 / 内容区域",
+    "description": "站点配置第 3 项标题"
+  },
+  "configScopeSet": {
+    "message": "已限定在框选区域内（隔离侧边栏与页眉标题）",
+    "description": "站点配置第 3 项已限定区域时的说明"
+  },
+  "configScopeAuto": {
+    "message": "自动识别 — 如有无关标题混入可手动框选区域",
+    "description": "站点配置第 3 项自动识别时的说明"
+  },
+  "optionsCustomItemsBadge": {
+    "message": "已选对话条目",
+    "description": "选项页站点卡片中已配置对话条目的状态标记"
+  },
+  "optionsScopeBadge": {
+    "message": "已限定区域",
+    "description": "选项页站点卡片中已限定对话/内容区域的状态标记"
   }
 }

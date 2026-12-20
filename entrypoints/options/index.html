@@ -7,7 +7,21 @@
   </head>
   <body>
     <main id="app">
-      <h1 id="app-title"></h1>
+      <header class="page-header">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M33 14H78L105 41V108C105 113.523 100.523 118 95 118H33C27.477 118 23 113.523 23 108V24C23 18.477 27.477 14 33 14Z" fill="currentColor" fill-opacity="0.10" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>
+            <path d="M78 14V36C78 41.523 82.477 46 88 46H105" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>
+            <rect x="38" y="44" width="10" height="10" rx="2.5" fill="currentColor"/>
+            <rect x="38" y="65" width="10" height="10" rx="2.5" fill="currentColor"/>
+            <rect x="38" y="86" width="10" height="10" rx="2.5" fill="currentColor"/>
+            <path d="M58 49H88" stroke="currentColor" stroke-width="7.5" stroke-linecap="round"/>
+            <path d="M58 70H82" stroke="currentColor" stroke-width="7.5" stroke-linecap="round"/>
+            <path d="M58 91H88" stroke="currentColor" stroke-width="7.5" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <h1 id="app-title"></h1>
+      </header>
 
       <section aria-labelledby="howto-heading">
         <h2 id="howto-heading"></h2>
@@ -46,11 +60,17 @@
           </label>
           <label class="pref-row" for="pref-default-pinned">
             <span id="pref-default-pinned-label"></span>
-            <input type="checkbox" id="pref-default-pinned" />
+            <span class="switch">
+              <input type="checkbox" id="pref-default-pinned" />
+              <span class="track" aria-hidden="true"></span>
+            </span>
           </label>
           <label class="pref-row" for="pref-prompts-only">
             <span id="pref-prompts-only-label"></span>
-            <input type="checkbox" id="pref-prompts-only" />
+            <span class="switch">
+              <input type="checkbox" id="pref-prompts-only" />
+              <span class="track" aria-hidden="true"></span>
+            </span>
           </label>
         </div>
       </section>
@@ -64,18 +84,6 @@
 
       <section aria-labelledby="configs-heading">
         <h2 id="configs-heading"></h2>
-        <details class="advanced-details">
-          <summary id="configs-advanced-summary" class="advanced-summary"></summary>
-          <div id="config-add-bar" class="config-add-bar">
-            <input type="text" id="new-config-pattern" class="inline-input" />
-            <select id="new-config-type" class="pref-select">
-              <option value="css">CSS</option>
-              <option value="xpath">XPath</option>
-            </select>
-            <input type="text" id="new-config-expr" class="inline-input" />
-            <button type="button" id="btn-add-config" class="enable"></button>
-          </div>
-        </details>
         <ul id="configs-list" class="card-list"></ul>
         <p id="configs-empty" class="empty" hidden></p>
       </section>
@@ -84,7 +92,7 @@
         <h2 id="backup-heading"></h2>
         <p id="backup-description" class="section-note"></p>
         <div class="backup-actions">
-          <button type="button" id="btn-export" class="enable"></button>
+          <button type="button" id="btn-export" class="btn-primary"></button>
           <button type="button" id="btn-import" class="enable"></button>
           <input type="file" id="import-file" accept=".json,application/json" hidden />
         </div>

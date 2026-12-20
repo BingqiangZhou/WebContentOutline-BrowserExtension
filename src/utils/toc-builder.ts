@@ -4,8 +4,6 @@
 import { collectBySelector, uniqueInDocumentOrder } from './dom-utils.js';
 import { getBoundedText } from './bounded-text.js';
 import { detectContentRegion } from './content-region.js';
-import { GENERIC_HEADING_CONTAINER } from './chat-signals.js';
-import { buildChatbotTocItems } from './chatbot-toc-builder.js';
 import { TOC_TEXT_MAX_LEN, TOC_MAX_ITEMS, TOC_MAX_CANDIDATES } from './constants.js';
 import { dedupeMirrorItems } from './core-utils.js';
 
@@ -413,7 +411,7 @@ function resolveConversationHeadingRoot(
   return undefined;
 }
 
-export async function buildTocItems(cfg: { selectors?: Array<{ type: string; expr: string; _root?: Element | Document }>; keepEmptyText?: boolean; includeHeadings?: boolean; assistantSelector?: string; maxTurns?: number; maxHeadingLevel?: number }, signal?: { aborted?: boolean }) {
+export async function buildTocItems(cfg: { selectors?: Array<{ type: string; expr: string; _root?: Element | Document }>; keepEmptyText?: boolean; includeHeadings?: boolean; scopeSelector?: string; maxHeadingLevel?: number }, signal?: { aborted?: boolean }) {
       if (signal && signal.aborted) return { aborted: true };
       var base = Array.isArray(cfg.selectors) ? cfg.selectors : [];
       var isCustom = false;
@@ -423,67 +421,43 @@ export async function buildTocItems(cfg: { selectors?: Array<{ type: string; exp
       // Copy the array so region-scoping replacements below never mutate cfg.selectors.
       var combined: Array<{ type: string; expr: string; _root?: Element | Document }> = base.slice();
 
-      // Detect the content region once. A non-fallback root scopes selectors so
-      // nav/footer headings do not leak into the TOC.
+      // User-picked explicit conversation/content scope takes top priority over
+      // automatic content-region detection and strictly keeps sidebar/header noise out.
+      var explicitScopeRoot: Element | null = null;
+      var scopeSel = typeof cfg.scopeSelector === 'string' ? cfg.scopeSelector.trim() : '';
+      if (scopeSel && typeof document !== 'undefined' && typeof document.querySelector === 'function') {
+        try {
+          var foundScope = document.querySelector(scopeSel);
+          if (foundScope && foundScope !== document.body && foundScope !== document.documentElement) {
+            explicitScopeRoot = foundScope;
+          }
+        } catch (_) {}
+      }
+
+      // Detect the content region once as fallback when no explicit scope is active.
       var region: { root?: Element | null; source?: string } | null = null;
-      try { region = detectContentRegion(); } catch (_) {}
+      if (!explicitScopeRoot) {
+        try { region = detectContentRegion(); } catch (_) {}
+      }
       var regionRoot = (region && region.root && region.source !== 'fallback') ? region.root : null;
+      var activeRoot = explicitScopeRoot || regionRoot;
 
       var maxLvl = Number.isFinite(cfg.maxHeadingLevel) ? Math.max(1, Math.min(6, Math.floor(cfg.maxHeadingLevel as number))) : 6;
 
-      // Explicit user-picked AI chat pairing: when the user configured CSS prompt
-      // selectors AND picked an AI reply container (`assistantSelector`) with
-      // sub-headings enabled, reuse the paired turn builder so headings are
-      // strictly extracted from each following AI reply and never leak from sidebars.
-      var assistantSel = typeof cfg.assistantSelector === 'string' ? cfg.assistantSelector.trim() : '';
-      if (isCustom && assistantSel && cfg.includeHeadings !== false) {
-        var userCssExprs: string[] = [];
-        var allCss = true;
-        for (var ui = 0; ui < base.length; ui++) {
-          var sEntry = base[ui];
-          if (!sEntry || !sEntry.expr) continue;
-          if (sEntry.type === 'css') userCssExprs.push(sEntry.expr);
-          else { allCss = false; break; }
-        }
-        if (allCss && userCssExprs.length > 0 && typeof buildChatbotTocItems === 'function') {
-          try {
-            var userCombinedSel = userCssExprs.join(', ');
-            var customChatResult = buildChatbotTocItems({
-              userSelector: userCombinedSel,
-              assistantSelector: assistantSel,
-              headingContainer: GENERIC_HEADING_CONTAINER,
-              source: 'custom-chat'
-            }, cfg.maxTurns ? { maxTurns: cfg.maxTurns } : undefined);
-            if (customChatResult && Array.isArray(customChatResult.items) && customChatResult.items.length > 0) {
-              var filteredChatItems = maxLvl < 6
-                ? customChatResult.items.filter(function (it) { return it.source === 'user' || (it.level || 2) <= maxLvl + 1; })
-                : customChatResult.items;
-              var uCount = 0;
-              var aCount = 0;
-              for (var fi = 0; fi < filteredChatItems.length; fi++) {
-                if (filteredChatItems[fi].source === 'user') uCount++;
-                else aCount++;
-              }
-              return {
-                items: filteredChatItems,
-                meta: Object.assign({}, customChatResult.meta, {
-                  customCount: uCount,
-                  headingCount: aCount
-                }) as any
-              };
-            }
-          } catch (_) {}
-        }
-      }
-
-      var scopedToRegion = false;
+      var scopedToAutoRegion = false;
       if (combined.length === 0) {
-        // Auto path: default heading selector up to maxHeadingLevel, including ARIA headings.
-        combined = [{ type: 'css', expr: buildDefaultHeadingExpr(maxLvl), _root: regionRoot || undefined }];
+        // Default path: H1–H6 + ARIA headings inside the explicit scope or auto content region.
+        combined = [{ type: 'css', expr: buildDefaultHeadingExpr(maxLvl), _root: activeRoot || undefined }];
+      } else if (explicitScopeRoot) {
+        // Explicit user-picked scope: strictly bind custom selectors inside it.
+        for (var eci = 0; eci < combined.length; eci++) {
+          if (!combined[eci]._root) {
+            combined[eci] = { type: combined[eci].type, expr: combined[eci].expr, _root: explicitScopeRoot };
+          }
+        }
       } else if (regionRoot) {
-        scopedToRegion = true;
-        // Custom path: scope each selector to the content region (copy so the
-        // user's stored config objects are not mutated).
+        scopedToAutoRegion = true;
+        // Auto content region: scope each selector (copy so stored config objects are never mutated).
         for (var ci = 0; ci < combined.length; ci++) {
           if (!combined[ci]._root) {
             combined[ci] = { type: combined[ci].type, expr: combined[ci].expr, _root: regionRoot };
@@ -514,17 +488,10 @@ export async function buildTocItems(cfg: { selectors?: Array<{ type: string; exp
         return true;
       };
 
-      // The user may have picked an element OUTSIDE the detected content region
-      // (sidebar nav, header), OR picked a specific repeating selector (cards,
-      // posts, chat turns) where the auto-detected region only covers one card
-      // instead of all matching elements on the page.
-      //  - Generic heading selectors (`h2`, `h1, h2`): retry unscoped only when
-      //    the region has 0 matches (keeps sidebar/nav headings out).
-      //  - Specific custom selectors (picked classes/paths/XPath): retry unscoped
-      //    and prefer it whenever the whole page yields strictly more matches.
-      //  - The automatic heading path and sentinel-only lists are never retried.
+      // Only retry unscoped against an AUTO-detected region (never escape an
+      // explicit user-picked scopeSelector!).
       var currentCount = result.items ? result.items.length : 0;
-      var shouldRetryUnscoped = scopedToRegion && isCustom && result.items && (
+      var shouldRetryUnscoped = !explicitScopeRoot && scopedToAutoRegion && isCustom && result.items && (
         currentCount === 0 || !isGenericHeadingOnly(combined)
       );
       if (shouldRetryUnscoped) {
@@ -539,7 +506,7 @@ export async function buildTocItems(cfg: { selectors?: Array<{ type: string; exp
           return (item.level || 2) <= maxLvl;
         });
       }
-      // Mark items from user-configured selectors
+      // Mark items from user-configured selectors and merge H1–H6 sub-headings by default.
       if (isCustom && result.items) {
         // Drop outer containers that wrap another matched custom item (common
         // when two saved selectors hit a wrapper and its inner text node).
@@ -547,16 +514,16 @@ export async function buildTocItems(cfg: { selectors?: Array<{ type: string; exp
         for (var si = 0; si < result.items.length; si++) {
           result.items[si].source = 'custom';
         }
-        // Optional hybrid mode: merge page H1–H6 headings as indented sub-items
-        // under the user-picked elements (level 1), in true document order.
-        if (cfg.includeHeadings) {
+        // H1–H6 sub-headings are enabled by default (unless explicitly opted out
+        // via `includeHeadings: false` in tests or legacy callers).
+        if (cfg.includeHeadings !== false) {
           var customItems = result.items;
           if (customItems.length > 0) {
             for (var ci2 = 0; ci2 < customItems.length; ci2++) {
               customItems[ci2].level = 1;
             }
           }
-          var headingRoot = resolveConversationHeadingRoot(customItems, regionRoot);
+          var headingRoot = explicitScopeRoot || resolveConversationHeadingRoot(customItems, regionRoot);
           var headingRes = await buildTocItemsFromSelectors(
             [{ type: 'css', expr: buildDefaultHeadingExpr(maxLvl), _root: headingRoot }],
             cfg,

@@ -4,13 +4,11 @@
  * Smart CSS selector synthesis for the visual element picker.
  *
  * Designed to support arbitrary AI chat windows and general webpages with
- * 1-click selection + optional negative-sample exclusion ("exclude unwanted"):
+ * 1-click selection + optional conversation/content area scoping:
  *   1. Climbs from a clicked leaf node (<p>/<span>) to semantic turn containers
  *   2. Prefers stable semantic `data-*` attributes and custom element tags
  *   3. Preserves role & Tailwind alignment differentiators (e.g. `justify-end`)
- *   4. Synthesizes contrastive rules against negative examples (positive-only
- *      attr/class, `:not(...)`, `:not(:has(...))`, and container scoping)
- *   5. Verifies every candidate against the live DOM and deduplicates by
+ *   4. Verifies every candidate against the live DOM and deduplicates by
  *      matched element set so the UI can offer clean scope switching
  */
 
@@ -22,7 +20,7 @@ import {
 } from './css-selector.js';
 import { validateSelectorExpression } from './core-utils.js';
 
-export type PickerCandidateKind = 'semantic' | 'class' | 'contrast' | 'structural' | 'exact';
+export type PickerCandidateKind = 'semantic' | 'class' | 'structural' | 'exact';
 
 export interface PickerCandidate {
   selector: string;
@@ -32,7 +30,6 @@ export interface PickerCandidate {
 }
 
 export interface SynthesizeOptions {
-  negatives?: Element[];
   maxAncestorDepth?: number;
   maxCandidates?: number;
 }
@@ -82,8 +79,12 @@ function isStableAttrValue(val: string): boolean {
   return true;
 }
 
+/** Ephemeral framework-generated ID prefixes that change across sessions/renders. */
+var EPHEMERAL_ID_RE = /^(?::r[0-9a-z]+:|cdk-|mat-|radix-|headlessui-|ng-|ember\d|react-select-|mui-)/i;
+
 function isStableId(id: string): boolean {
   if (!id || id.length > 48) return false;
+  if (EPHEMERAL_ID_RE.test(id)) return false;
   if (UNIQUE_VALUE_RE.test(id)) return false;
   return true;
 }
@@ -138,14 +139,6 @@ function clsSel(classes: string[]): string {
   return classes.map(function (c) { return '.' + escapeCssIdentifier(c); }).join('');
 }
 
-function containsAny(ancestor: Element, nodes: Element[]): boolean {
-  if (!ancestor || typeof ancestor.contains !== 'function') return false;
-  for (var i = 0; i < nodes.length; i++) {
-    if (nodes[i] && (ancestor === nodes[i] || ancestor.contains(nodes[i]))) return true;
-  }
-  return false;
-}
-
 function isLargeListContainer(el: Element): boolean {
   var tag = String(el.tagName || '').toLowerCase();
   if (tag === 'body' || tag === 'html' || tag === 'main') return true;
@@ -162,18 +155,13 @@ function isLargeListContainer(el: Element): boolean {
 }
 
 /**
- * Find the nearest stable container anchor above `node` (optionally ensuring
- * the container does not also wrap any excluded negative element).
+ * Find the nearest stable container anchor above `node`.
  */
-function findContainerAnchor(node: Element, excluded?: Element[]): { selector: string; el: Element } | null {
+function findContainerAnchor(node: Element): { selector: string; el: Element } | null {
   var walk = node.parentElement;
   for (var depth = 0; depth < 8 && walk; depth++) {
     var tag = String(walk.tagName || '').toLowerCase();
     if (tag === 'body' || tag === 'html') break;
-    if (excluded && excluded.length > 0 && containsAny(walk, excluded)) {
-      // Any higher ancestor will also contain excluded nodes — stop searching.
-      break;
-    }
     if (walk.id && isStableId(walk.id)) {
       return { selector: '#' + escapeCssIdentifier(walk.id), el: walk };
     }
@@ -202,80 +190,6 @@ function findContainerAnchor(node: Element, excluded?: Element[]): { selector: s
   return null;
 }
 
-/**
- * Find a peer node for `neg` that corresponds to `posNode` (same tag + shared
- * class or same parent) so contrastive diffs compare apples to apples.
- */
-function findContrastPeer(posNode: Element, neg: Element): Element {
-  var posTag = String(posNode.tagName || '').toLowerCase();
-  var posClasses = new Set(getStableClasses(posNode));
-  var posParent = posNode.parentElement;
-
-  var walk: Element | null = neg;
-  var bestFallback: Element | null = null;
-  for (var depth = 0; depth < 6 && walk; depth++) {
-    var wTag = String(walk.tagName || '').toLowerCase();
-    if (wTag === 'body' || wTag === 'html') break;
-    if (posNode.contains && posNode.contains(walk)) break;
-    if (walk.contains && walk.contains(posNode)) break;
-
-    if (posParent && walk.parentElement === posParent) {
-      return walk;
-    }
-    if (wTag === posTag && posClasses.size > 0) {
-      var wClasses = getStableClasses(walk);
-      for (var i = 0; i < wClasses.length; i++) {
-        if (posClasses.has(wClasses[i])) return walk;
-      }
-    }
-    if (!bestFallback && wTag === posTag) {
-      bestFallback = walk;
-    }
-    walk = walk.parentElement;
-  }
-  return bestFallback || neg;
-}
-
-/**
- * Collect compact distinctive descendant signatures inside `root` (for :has() / :not(:has())).
- */
-function collectDescendantSignatures(root: Element): string[] {
-  var sigs: string[] = [];
-  var seen = new Set<string>();
-  var add = function (s: string) {
-    if (!s || seen.has(s)) return;
-    seen.add(s);
-    sigs.push(s);
-  };
-  if (!root || typeof root.querySelectorAll !== 'function') return sigs;
-  var nodes: Element[] = [];
-  try {
-    nodes = Array.from(root.querySelectorAll('*'));
-  } catch (_) {
-    return sigs;
-  }
-  var limit = Math.min(nodes.length, 60);
-  for (var i = 0; i < limit; i++) {
-    var el = nodes[i];
-    if (!el) continue;
-    if (hasCustomTag(el)) {
-      add(String(el.tagName || '').toLowerCase());
-    }
-    var attrs = getSemanticAttrs(el);
-    for (var a = 0; a < attrs.length && a < 2; a++) {
-      add('[' + attrs[a].name + '="' + escapeAttrValue(attrs[a].value) + '"]');
-    }
-    var info = getInformativeClasses(el);
-    for (var r = 0; r < info.role.length && r < 2; r++) {
-      add(clsSel([info.role[r]]));
-    }
-    for (var c = 0; c < info.component.length && c < 2; c++) {
-      add(clsSel([info.component[c]]));
-    }
-  }
-  return sigs;
-}
-
 interface RawHypothesis {
   selector: string;
   kind: PickerCandidateKind;
@@ -287,7 +201,6 @@ interface RawHypothesis {
 function generateNodeHypotheses(
   node: Element,
   depth: number,
-  negatives: Element[],
   addHyp: (selector: string, kind: PickerCandidateKind, node: Element, depth: number, baseBonus: number) => void
 ): void {
   var tag = String(node.tagName || '').toLowerCase();
@@ -348,7 +261,7 @@ function generateNodeHypotheses(
   }
 
   // 4. Container-anchored selectors (helps isolate main conversation from sidebars)
-  var anchor = findContainerAnchor(node, negatives);
+  var anchor = findContainerAnchor(node);
   if (anchor) {
     var nodeSigs: string[] = [];
     if (attrs.length > 0) nodeSigs.push('[' + attrs[0].name + '="' + escapeAttrValue(attrs[0].value) + '"]');
@@ -365,102 +278,7 @@ function generateNodeHypotheses(
     }
   }
 
-  // 5. Contrastive synthesis against user-excluded negative examples
-  if (negatives.length > 0) {
-    var baseSels: string[] = [];
-    if (hasCustomTag(node)) baseSels.push(tag);
-    if (info.role.length > 0) baseSels.push(clsSel([info.role[0]]));
-    if (info.component.length > 0) baseSels.push(clsSel([info.component[0]]));
-    if (attrs.length > 0) baseSels.push('[' + attrs[0].name + ']');
-    if (baseSels.length === 0 && info.allStable.length > 0) {
-      baseSels.push(tag + clsSel(info.allStable.slice(0, 2)));
-    }
-    if (baseSels.length === 0 && tag) baseSels.push(tag);
-
-    var peers = negatives.map(function (neg) { return findContrastPeer(node, neg); });
-    var posStable = info.allStable;
-
-    // 5a. Positive-only stable class absent from ALL negative peers
-    for (var pc = 0; pc < posStable.length; pc++) {
-      var posCls = posStable[pc];
-      var inAnyPeer = peers.some(function (p) {
-        return p && p.classList && p.classList.contains(posCls);
-      });
-      if (!inAnyPeer) {
-        var posClsSel = clsSel([posCls]);
-        if (!isGenericUtilityClass(posCls)) {
-          addHyp(posClsSel, 'contrast', node, depth, 34);
-        }
-        for (var b1 = 0; b1 < baseSels.length && b1 < 2; b1++) {
-          if (baseSels[b1].indexOf(posClsSel) < 0) {
-            addHyp(baseSels[b1] + posClsSel, 'contrast', node, depth, 38);
-          }
-        }
-      }
-    }
-
-    // 5b. Negative-only class exclusion: `<base>:not(.negCls)`
-    var negClasses = new Set<string>();
-    for (var np = 0; np < peers.length; np++) {
-      var pCls = getStableClasses(peers[np]);
-      for (var k = 0; k < pCls.length; k++) {
-        if (posStable.indexOf(pCls[k]) < 0) negClasses.add(pCls[k]);
-      }
-    }
-    negClasses.forEach(function (nc) {
-      for (var b2 = 0; b2 < baseSels.length && b2 < 2; b2++) {
-        addHyp(baseSels[b2] + ':not(' + clsSel([nc]) + ')', 'contrast', node, depth, 36);
-      }
-    });
-
-    // 5c. Negative-only semantic attr exclusion: `<base>:not([attr="val"])`
-    for (var np2 = 0; np2 < peers.length; np2++) {
-      var negAttrs = getSemanticAttrs(peers[np2]);
-      for (var na = 0; na < negAttrs.length; na++) {
-        var posVal = node.getAttribute ? node.getAttribute(negAttrs[na].name) : null;
-        if (posVal !== negAttrs[na].value) {
-          var negAttrSel = '[' + negAttrs[na].name + '="' + escapeAttrValue(negAttrs[na].value) + '"]';
-          for (var b3 = 0; b3 < baseSels.length && b3 < 2; b3++) {
-            addHyp(baseSels[b3] + ':not(' + negAttrSel + ')', 'contrast', node, depth, 37);
-          }
-        }
-      }
-    }
-
-    // 5d. Child-signature `:not(:has(...))` & `:has(...)` (handles DeepSeek `.ds-message:not(:has(.ds-markdown))`)
-    var posChildSigs = new Set(collectDescendantSignatures(node));
-    var negChildSigs = new Set<string>();
-    for (var np3 = 0; np3 < peers.length; np3++) {
-      var pSigs = collectDescendantSignatures(peers[np3]);
-      for (var ps = 0; ps < pSigs.length; ps++) {
-        if (!posChildSigs.has(pSigs[ps])) negChildSigs.add(pSigs[ps]);
-      }
-    }
-    var negChildCount = 0;
-    negChildSigs.forEach(function (childSig) {
-      if (negChildCount >= 6) return;
-      negChildCount++;
-      for (var b4 = 0; b4 < baseSels.length && b4 < 2; b4++) {
-        addHyp(baseSels[b4] + ':not(:has(' + childSig + '))', 'contrast', node, depth, 35);
-      }
-    });
-
-    var posOnlyChildCount = 0;
-    posChildSigs.forEach(function (childSig) {
-      if (posOnlyChildCount >= 4) return;
-      var inAnyPeerDesc = peers.some(function (p) {
-        try { return !!(p && p.querySelector && p.querySelector(childSig)); } catch (_) { return false; }
-      });
-      if (!inAnyPeerDesc) {
-        posOnlyChildCount++;
-        for (var b5 = 0; b5 < baseSels.length && b5 < 2; b5++) {
-          addHyp(baseSels[b5] + ':has(' + childSig + ')', 'contrast', node, depth, 33);
-        }
-      }
-    });
-  }
-
-  // 6. Fallback generalized & exact selectors from css-selector.ts
+  // 5. Fallback generalized & exact selectors from css-selector.ts
   var fallback = buildPickerSelectors(node);
   if (fallback.primary) addHyp(fallback.primary, 'structural', node, depth, 12);
   if (fallback.alt) addHyp(fallback.alt, 'exact', node, depth, 6);
@@ -500,13 +318,10 @@ function hasSameElementSet(a: Element[], b: Element[]): boolean {
 
 /**
  * Generate, verify, score, and deduplicate ranked CSS selector candidates
- * for a clicked element (and optional user-excluded negative elements).
+ * for a clicked element.
  */
 export function synthesizePickerCandidates(target: Element, opts?: SynthesizeOptions): PickerCandidate[] {
   if (!target || target.nodeType !== 1) return [];
-  var negatives = Array.isArray(opts && opts.negatives)
-    ? (opts!.negatives as Element[]).filter(function (n) { return !!(n && n.nodeType === 1); })
-    : [];
   var maxDepth = (opts && Number.isFinite(opts.maxAncestorDepth)) ? Math.max(0, Math.floor(opts.maxAncestorDepth as number)) : 5;
   var maxCandidates = (opts && Number.isFinite(opts.maxCandidates)) ? Math.max(1, Math.floor(opts.maxCandidates as number)) : 5;
 
@@ -517,7 +332,6 @@ export function synthesizePickerCandidates(target: Element, opts?: SynthesizeOpt
     var tag = String(walk.tagName || '').toLowerCase();
     if (tag === 'body' || tag === 'html') break;
     if (d > 0 && isLargeListContainer(walk)) break;
-    if (d > 0 && negatives.length > 0 && containsAny(walk, negatives)) break;
     ancestors.push(walk);
     walk = walk.parentElement;
   }
@@ -533,7 +347,7 @@ export function synthesizePickerCandidates(target: Element, opts?: SynthesizeOpt
   };
 
   for (var i = 0; i < ancestors.length; i++) {
-    generateNodeHypotheses(ancestors[i], i, negatives, addHyp);
+    generateNodeHypotheses(ancestors[i], i, addHyp);
   }
 
   // Always include a direct path fallback for `target`
@@ -572,22 +386,6 @@ export function synthesizePickerCandidates(target: Element, opts?: SynthesizeOpt
       }
     }
     if (!coversTarget) continue;
-
-    // Hard requirement: must not hit, wrap, or sit inside any excluded negative element
-    if (negatives.length > 0) {
-      var hitsNegative = false;
-      for (var m2 = 0; m2 < matched.length && !hitsNegative; m2++) {
-        var el = matched[m2];
-        for (var n = 0; n < negatives.length; n++) {
-          var neg = negatives[n];
-          if (el === neg || (el.contains && el.contains(neg)) || (neg.contains && neg.contains(el))) {
-            hitsNegative = true;
-            break;
-          }
-        }
-      }
-      if (hitsNegative) continue;
-    }
 
     // Filter to visible non-empty elements for meaningful count & scoring
     var visible: Element[] = [];
@@ -668,6 +466,262 @@ export function synthesizePickerCandidates(target: Element, opts?: SynthesizeOpt
   }
 
   return uniqueBySet.map(function (item) {
+    return {
+      selector: item.selector,
+      matchCount: item.matchCount,
+      score: item.score,
+      kind: item.kind
+    };
+  });
+}
+
+export interface SynthesizeScopeOptions {
+  primaryElements?: Element[];
+  userAdjusted?: boolean;
+  maxCandidates?: number;
+}
+
+function isLandmarkContainer(el: Element): boolean {
+  var tag = String(el.tagName || '').toLowerCase();
+  if (tag === 'main' || tag === 'article' || tag === 'section') return true;
+  try {
+    var role = (el.getAttribute && el.getAttribute('role')) || '';
+    if (role === 'main' || role === 'log' || role === 'feed' || role === 'region') return true;
+  } catch (_) {}
+  return false;
+}
+
+function containsNavChrome(el: Element): boolean {
+  try {
+    return !!(el && el.querySelector && el.querySelector('aside, nav, [role="navigation"]'));
+  } catch (_) {
+    return false;
+  }
+}
+
+function countMatchedPrimary(el: Element, primaryElements: Element[]): number {
+  if (!el || typeof el.contains !== 'function' || !primaryElements.length) return 0;
+  var count = 0;
+  for (var i = 0; i < primaryElements.length; i++) {
+    var p = primaryElements[i];
+    if (p && (el === p || el.contains(p))) count++;
+  }
+  return count;
+}
+
+function generateScopeNodeHypotheses(
+  node: Element,
+  nodePriority: number,
+  addHyp: (selector: string, kind: PickerCandidateKind, node: Element, priority: number, baseBonus: number) => void
+): void {
+  var tag = String(node.tagName || '').toLowerCase();
+  var attrs = getSemanticAttrs(node);
+  var info = getInformativeClasses(node);
+
+  // 1. Stable #id
+  if (node.id && isStableId(node.id)) {
+    addHyp('#' + escapeCssIdentifier(node.id), 'semantic', node, nodePriority, 48);
+  }
+
+  // 2. Custom element tag (e.g. chat-window, infinite-scroller)
+  if (hasCustomTag(node)) {
+    addHyp(tag, 'semantic', node, nodePriority, 42);
+  }
+
+  // 3. Semantic role or data-* attributes
+  try {
+    var role = node.getAttribute && node.getAttribute('role');
+    if (role === 'main' || role === 'log' || role === 'feed') {
+      addHyp('[role="' + escapeAttrValue(role) + '"]', 'semantic', node, nodePriority, 44);
+    }
+  } catch (_) {}
+  for (var a = 0; a < attrs.length && a < 2; a++) {
+    addHyp('[' + attrs[a].name + '="' + escapeAttrValue(attrs[a].value) + '"]', 'semantic', node, nodePriority, 42);
+  }
+
+  // 4. Semantic landmark tags
+  if (tag === 'main' || tag === 'article') {
+    addHyp(tag, 'semantic', node, nodePriority, 40);
+  }
+
+  // 5. Role / component classes (1 or 2 classes)
+  for (var r = 0; r < info.role.length && r < 2; r++) {
+    var rc = clsSel([info.role[r]]);
+    addHyp(rc, 'class', node, nodePriority, 32);
+    if (tag) addHyp(tag + rc, 'class', node, nodePriority, 30);
+  }
+  if (info.component.length > 0) {
+    var c1 = clsSel([info.component[0]]);
+    addHyp(c1, 'class', node, nodePriority, 26);
+    if (tag) addHyp(tag + c1, 'class', node, nodePriority, 24);
+    if (info.component.length >= 2) {
+      addHyp(clsSel(info.component.slice(0, 2)), 'class', node, nodePriority, 28);
+    }
+  }
+
+  // 6. Ancestor-anchored container selector
+  var anchor = findContainerAnchor(node);
+  if (anchor) {
+    var comb = node.parentElement === anchor.el ? ' > ' : ' ';
+    if (info.role.length > 0) {
+      addHyp(anchor.selector + comb + clsSel([info.role[0]]), 'structural', node, nodePriority, 26);
+    } else if (info.component.length > 0) {
+      addHyp(anchor.selector + comb + clsSel([info.component[0]]), 'structural', node, nodePriority, 24);
+    } else if (tag === 'main' || tag === 'article' || tag === 'section') {
+      addHyp(anchor.selector + comb + tag, 'structural', node, nodePriority, 24);
+    }
+  }
+
+  // 7. Exact structural fallback (guaranteed unique)
+  var exact = cssPathFor(node);
+  if (exact) addHyp(exact, 'exact', node, nodePriority, 10);
+}
+
+/**
+ * Synthesize ranked unique CSS selector candidates for a user-picked
+ * conversation / content scope container (`scopeSelector`).
+ *
+ * When the user clicked directly without stepping with ArrowUp/ArrowDown
+ * (`!opts.userAdjusted`), automatically climbs from a clicked leaf to the
+ * tightest enclosing container that wraps all picked prompts (or the nearest
+ * landmark / scrollable / multi-heading content container) while avoiding
+ * wrappers that pull in sidebars/nav chrome.
+ */
+export function synthesizeScopeCandidates(target: Element, opts?: SynthesizeScopeOptions): PickerCandidate[] {
+  if (!target || target.nodeType !== 1) return [];
+  var primaryElements = Array.isArray(opts && opts.primaryElements)
+    ? (opts!.primaryElements as Element[]).filter(function (p) { return !!(p && p.nodeType === 1); })
+    : [];
+  var userAdjusted = !!(opts && opts.userAdjusted);
+  var maxCandidates = (opts && Number.isFinite(opts.maxCandidates)) ? Math.max(1, Math.floor(opts.maxCandidates as number)) : 5;
+
+  var targetInNav = isInsideNavLandmark(target);
+  var chain: Array<{ el: Element; priority: number }> = [];
+  var walk: Element | null = target;
+  var foundTightPrimaryWrap = false;
+
+  for (var d = 0; d <= 10 && walk; d++) {
+    var tag = String(walk.tagName || '').toLowerCase();
+    if (tag === 'body' || tag === 'html') break;
+
+    var priority = 0;
+    if (userAdjusted) {
+      priority = d === 0 ? 64 : Math.max(4, 20 - d * 3);
+      if (d > 0 && isLandmarkContainer(walk)) priority += 6;
+    } else {
+      var wrappedPrimary = countMatchedPrimary(walk, primaryElements);
+      if (primaryElements.length >= 2 && wrappedPrimary === primaryElements.length && !foundTightPrimaryWrap) {
+        foundTightPrimaryWrap = true;
+        priority += 36;
+      } else if (primaryElements.length >= 2 && wrappedPrimary >= 2) {
+        priority += 16;
+      }
+
+      if (isLandmarkContainer(walk)) priority += 24;
+      try {
+        var sh = (walk as HTMLElement).scrollHeight || 0;
+        var ch = (walk as HTMLElement).clientHeight || 0;
+        if (sh > ch + 20 && ch >= 160) priority += 18;
+      } catch (_) {}
+
+      var headingCount = 0;
+      try {
+        if (typeof walk.querySelectorAll === 'function') {
+          headingCount = walk.querySelectorAll('h1, h2, h3, h4, h5, h6, [role="heading"]').length;
+        }
+      } catch (_) {}
+      if (headingCount >= 2) priority += 14;
+      else if (headingCount === 1) priority += 4;
+
+      // Penalize tiny leaf clicks so clicking inside a paragraph auto-climbs to the container
+      if (d === 0 && !isLandmarkContainer(walk) && headingCount < 2 && wrappedPrimary < 2) {
+        priority -= 18;
+      }
+      // Slight preference for tighter containers over outer shell wrappers
+      priority -= d * 2;
+    }
+
+    // Penalize outer page shells that pull in <aside>/<nav> when target isn't in nav
+    if (!targetInNav && containsNavChrome(walk)) {
+      priority -= 22;
+    }
+
+    chain.push({ el: walk, priority: priority });
+    walk = walk.parentElement;
+  }
+
+  if (chain.length === 0) return [];
+
+  var hyps: Array<{ selector: string; kind: PickerCandidateKind; node: Element; priority: number; baseBonus: number }> = [];
+  var seenExprs = new Set<string>();
+  var addHyp = function (selector: string, kind: PickerCandidateKind, node: Element, priority: number, baseBonus: number) {
+    var trimmed = String(selector || '').trim();
+    if (!trimmed || seenExprs.has(trimmed)) return;
+    seenExprs.add(trimmed);
+    hyps.push({ selector: trimmed, kind: kind, node: node, priority: priority, baseBonus: baseBonus });
+  };
+
+  for (var i = 0; i < chain.length; i++) {
+    generateScopeNodeHypotheses(chain[i].el, chain[i].priority, addHyp);
+  }
+
+  var canQuery = typeof document !== 'undefined' && typeof document.querySelectorAll === 'function';
+  if (!canQuery) {
+    return hyps.slice(0, maxCandidates).map(function (h) {
+      return { selector: h.selector, matchCount: 1, score: h.priority + h.baseBonus, kind: h.kind };
+    });
+  }
+
+  var evaluated: Array<PickerCandidate & { node: Element }> = [];
+  for (var h = 0; h < hyps.length; h++) {
+    var hyp = hyps[h];
+    if (!validateSelectorExpression('css', hyp.selector)) continue;
+    var matched: Element[];
+    try {
+      matched = Array.from(document.querySelectorAll(hyp.selector));
+    } catch (_) {
+      continue;
+    }
+    if (matched.length === 0 || matched.length > 3) continue;
+    // Must resolve directly to `hyp.node` as the first (or unique) match so
+    // `document.querySelector(scopeSelector)` lands on this exact container.
+    if (matched[0] !== hyp.node) continue;
+
+    var score = hyp.priority + hyp.baseBonus;
+    if (matched.length === 1) score += 40;
+    else score += 4;
+    if (/:nth-of-type\(/.test(hyp.selector)) score -= 14;
+    var depthCount = (hyp.selector.match(/ > /g) || []).length;
+    if (depthCount >= 3) score -= depthCount * 3;
+    if (hyp.selector.length <= 48) score += 4;
+    else if (hyp.selector.length > 140) score -= 8;
+
+    evaluated.push({
+      selector: hyp.selector,
+      matchCount: matched.length,
+      score: score,
+      kind: hyp.kind,
+      node: hyp.node
+    });
+  }
+
+  evaluated.sort(function (a, b) {
+    if (b.score !== a.score) return b.score - a.score;
+    return a.selector.length - b.selector.length;
+  });
+
+  // Keep the single best selector per distinct container element so "Switch area"
+  // steps cleanly between different DOM containers.
+  var uniqueByNode: Array<PickerCandidate & { node: Element }> = [];
+  var seenNodes = new Set<Element>();
+  for (var e = 0; e < evaluated.length; e++) {
+    if (seenNodes.has(evaluated[e].node)) continue;
+    seenNodes.add(evaluated[e].node);
+    uniqueByNode.push(evaluated[e]);
+    if (uniqueByNode.length >= maxCandidates) break;
+  }
+
+  return uniqueByNode.map(function (item) {
     return {
       selector: item.selector,
       matchCount: item.matchCount,

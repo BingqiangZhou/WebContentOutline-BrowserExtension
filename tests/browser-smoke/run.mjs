@@ -433,7 +433,7 @@ async function run() {
     });
 
     // Helper: run the real visual element picker on an AI chat page (with optional
-    // negative-sample exclusion) and return the saved TOC panel & items.
+    // conversation area scoping) and return the saved TOC panel & items.
     async function pickChatPromptAndSave(page, cdp, promptSelector, opts = {}) {
       const { panel } = await expandDockAndReadItems(page, cdp);
       const pickBtn = findNodes(panel, (n) => hasClass(n, 'toc-pick-btn'))[0];
@@ -455,31 +455,31 @@ async function run() {
         return samples.length >= 1 ? dlg : null;
       }, { label: 'smart picker confirmation dialog' });
 
-      // Progressive disclosure: Advanced options are collapsed by default.
-      const advDetails = findNodes(overlay, (n) => hasClass(n, 'toc-advanced-details'))[0];
-      assert.ok(advDetails, 'Advanced options details exists');
-      assert.ok(!advDetails.attributes || !advDetails.attributes.includes('open'), 'Advanced options collapsed by default');
+      // Zero Advanced options drawer and no Exclude unwanted button: purely visual confirmation dialog.
+      assert.equal(findNodes(overlay, (n) => hasClass(n, 'toc-advanced-details')).length, 0, 'no Advanced options drawer exists');
+      assert.equal(findNodes(overlay, (n) => hasClass(n, 'toc-overlay-textarea')).length, 0, 'no raw CSS textarea exposed');
+      assert.equal(findNodes(overlay, (n) => getAttr(n, 'data-act') === 'exclude-negative').length, 0, 'no Exclude unwanted button exists');
 
-      // Optional negative-sample exclusion step (e.g. DeepSeek shared .ds-message wrapper).
-      if (opts.excludeSelector) {
-        const excludeBtn = findNodes(overlay, (n) => getAttr(n, 'data-act') === 'exclude-negative')[0];
-        assert.ok(excludeBtn, 'Exclude unwanted button exists');
-        const exPos = await nodeCenter(cdp, excludeBtn.nodeId);
-        await page.mouse.click(exPos.x, exPos.y);
+      // Optional conversation area scope picking step inside review dialog.
+      if (opts.scopeSelector) {
+        const scopeBtn = findNodes(overlay, (n) => getAttr(n, 'data-act') === 'pick-scope')[0];
+        assert.ok(scopeBtn, 'Pick area button exists');
+        const scPos = await nodeCenter(cdp, scopeBtn.nodeId);
+        await page.mouse.click(scPos.x, scPos.y);
 
-        await waitFor(() => page.evaluate(() => document.body.style.cursor === 'crosshair'), { label: 'exclude picker active' });
-        const negBox = await page.locator(opts.excludeSelector).first().boundingBox();
-        assert.ok(negBox, `negative element visible: ${opts.excludeSelector}`);
-        await page.mouse.move(negBox.x + negBox.width / 2, negBox.y + negBox.height / 2);
-        await page.mouse.click(negBox.x + negBox.width / 2, negBox.y + negBox.height / 2);
+        await waitFor(() => page.evaluate(() => document.body.style.cursor === 'crosshair'), { label: 'scope picker active' });
+        const scBox = await page.locator(opts.scopeSelector).first().boundingBox();
+        assert.ok(scBox, `scope element visible: ${opts.scopeSelector}`);
+        await page.mouse.move(scBox.x + scBox.width / 2, scBox.y + scBox.height / 2);
+        await page.mouse.click(scBox.x + scBox.width / 2, scBox.y + scBox.height / 2);
 
         overlay = await waitFor(async () => {
           const res = await getExtensionShadowRoot(cdp);
           const dlg = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-overlay'))[0];
           if (!dlg) return null;
-          const badge = findNodes(dlg, (n) => hasClass(n, 'toc-picker-badge'))[0];
-          return badge ? dlg : null;
-        }, { label: 'picker dialog reopened with excluded badge' });
+          const clearScopeBtn = findNodes(dlg, (n) => getAttr(n, 'data-act') === 'clear-scope' && !isHiddenNode(n))[0];
+          return clearScopeBtn ? dlg : null;
+        }, { label: 'picker dialog reopened with scope area bound' });
       }
 
       const saveBtn = findNodes(overlay, (n) => hasClass(n, 'toc-btn-primary'))[0];
@@ -563,17 +563,17 @@ async function run() {
         expected: ['显示该帐号无法使用gemini', '常见原因', '排查与解决步骤', '如果是 Workspace 账号怎么处理', '管理员控制台开启方式'],
       },
       {
-        name: 'DeepSeek shared-wrapper snapshot uses negative-sample exclusion (:not(:has(.ds-markdown)))',
+        name: 'DeepSeek snapshot builds picked outline with H1-H6 headings',
         url: 'https://chat.deepseek.com/a/chat/smoke',
         promptSelector: '.ds-message',
-        excludeSelector: '.ds-markdown',
         waitForText: 'Explain XPath validation safety rules',
         expected: ['Explain XPath validation safety rules', 'Rejected Wildcards', 'Why keep validator parity?', 'Client and Background Parity'],
       },
       {
-        name: 'Agnes Tailwind snapshot builds picked outline with LCA heading scoping (excludes sidebar)',
+        name: 'Agnes Tailwind snapshot picks prompts + conversation area scope to exclude sidebar headings',
         url: 'https://app.agnes-ai.com/chat',
         promptSelector: '.animate-message-in.justify-end',
+        scopeSelector: '.animate-message-in.justify-end',
         waitForText: 'First Agnes prompt',
         expected: ['First Agnes prompt about quarterly report', 'Revenue Highlights', 'Second Agnes prompt about risk factors', 'Supply Chain Risks'],
         forbidden: ['Chat History'],
@@ -588,7 +588,7 @@ async function run() {
         const cdp = await context.newCDPSession(page);
         await page.goto(tc.url, { waitUntil: 'load' });
         const { panel: chatPanel, items } = await pickChatPromptAndSave(page, cdp, tc.promptSelector, {
-          excludeSelector: tc.excludeSelector,
+          scopeSelector: tc.scopeSelector,
           waitForText: tc.waitForText,
         });
         const texts = items.map((i) => i.text);
@@ -635,15 +635,15 @@ async function run() {
       assert.equal(findNodes(longPanel, (n) => hasClass(n, 'toc-search')).length, 0, 'no search box on long outlines');
 
       const sideBtn = findNodes(longPanel, (n) => hasClass(n, 'toc-side-btn'))[0];
-      const refreshBtn = findNodes(longPanel, (n) => hasClass(n, 'toc-refresh-btn'))[0];
       const pickBtn = findNodes(longPanel, (n) => hasClass(n, 'toc-pick-btn'))[0];
       const configBtn = findNodes(longPanel, (n) => hasClass(n, 'toc-config-btn'))[0];
       const listToggleBtn = findNodes(longPanel, (n) => hasClass(n, 'toc-list-toggle-btn'))[0];
       const longPin = findNodes(longPanel, (n) => hasClass(n, 'toc-pin-btn'))[0];
+      assert.equal(findNodes(longPanel, (n) => hasClass(n, 'toc-refresh-btn')).length, 0, 'no refresh button in top toolbar');
       assert.equal(findNodes(longPanel, (n) => hasClass(n, 'toc-drag-handle')).length, 0, 'no separate drag grip icon');
-      assert.ok(sideBtn && refreshBtn && pickBtn && configBtn && listToggleBtn && longPin, 'all 6 direct top-bar buttons render');
+      assert.ok(sideBtn && pickBtn && configBtn && listToggleBtn && longPin, 'all 5 direct top-bar buttons render');
 
-      const centers = await Promise.all([sideBtn, refreshBtn, listToggleBtn, pickBtn, configBtn, longPin].map((n) => nodeCenter(cdp, n.nodeId)));
+      const centers = await Promise.all([sideBtn, listToggleBtn, pickBtn, configBtn, longPin].map((n) => nodeCenter(cdp, n.nodeId)));
       for (const c of centers) {
         assert.ok(
           Math.abs(c.y - centers[0].y) <= 2,
@@ -651,13 +651,13 @@ async function run() {
         );
       }
       assert.ok(
-        Math.abs(centers[3].x - centers[2].x) > 40,
-        `inner group (side + refresh + list toggle) separated from outer controls (${centers[2].x} vs ${centers[3].x})`
+        Math.abs(centers[2].x - centers[1].x) > 40,
+        `inner group (side + list toggle) separated from outer controls (${centers[1].x} vs ${centers[2].x})`
       );
 
       // Click hide-list toggle → list hides, moving away collapses to a single edge line,
       // hovering that single line re-expands toolbar-only panel, and clicking toggle restores list.
-      await page.mouse.click(centers[2].x, centers[2].y);
+      await page.mouse.click(centers[1].x, centers[1].y);
       await waitFor(async () => {
         const res = await getExtensionShadowRoot(cdp);
         const listEl = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-list'))[0];

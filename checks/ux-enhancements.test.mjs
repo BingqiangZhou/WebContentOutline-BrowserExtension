@@ -269,74 +269,21 @@ test('buildPickerSelectors produces clean sibling-matching selector and exact fa
   assert.equal(res2.alt, 'section#main > div:nth-of-type(2)');
 });
 
-// 4. Chatbot consecutive user turns do not steal the next turn's assistant headings
-test('chatbot-toc-builder does not mis-pair a later assistant message onto an earlier unanswered user turn', () => {
-  const file = path.join(repoRoot, 'src/utils/chatbot-toc-builder.ts');
-  const makeNode = (tag, text, order, children = []) => ({
-    tagName: tag.toUpperCase(),
-    isConnected: true,
-    offsetWidth: 200,
-    offsetHeight: 30,
-    textContent: text,
-    classList: { contains: () => false },
-    closest: () => null,
-    getBoundingClientRect: () => ({ left: 0, top: order * 100, right: 200, bottom: order * 100 + 30 }),
-    compareDocumentPosition(other) {
-      if (other._order > order) return 4; // FOLLOWING
-      if (other._order < order) return 2; // PRECEDING
-      return 0;
-    },
-    querySelectorAll(sel) {
-      if (sel.includes('h1')) return children;
-      return [];
-    },
-    _order: order
-  });
-
-  const u1 = makeNode('div', 'First unanswered prompt', 1);
-  const u2 = makeNode('div', 'Second prompt with reply', 2);
-  const h2 = makeNode('h2', 'Answer Heading', 3.5);
-  const a2 = makeNode('div', 'Answer body', 3, [h2]);
-
-  const sandbox = {
-    console,
-    NodeFilter: { SHOW_TEXT: 4, FILTER_ACCEPT: 1, FILTER_REJECT: 2 },
-    window: { getComputedStyle: () => ({ display: 'block', visibility: 'visible', opacity: '1' }) },
-    document: {
-      querySelectorAll(sel) {
-        if (sel === '.u') return [u1, u2];
-        if (sel === '.a') return [a2];
-        return [];
-      },
-      createTreeWalker(el) {
-        let done = false;
-        return { nextNode() { if (done) return null; done = true; return { nodeValue: el.textContent, parentElement: el }; } };
-      }
-    },
-    dedupeMirrorItems: (arr) => arr,
-    __exports: {}
-  };
-  sandbox.globalThis = sandbox;
-  vm.runInNewContext(
-    moduleScript(read('src/utils/chatbot-toc-builder.ts')) + '\n__exports.buildChatbotTocItems = buildChatbotTocItems;',
-    sandbox,
-    { filename: file }
-  );
-
-  const built = sandbox.__exports.buildChatbotTocItems({
-    userSelector: '.u',
-    assistantSelector: '.a',
-    headingContainer: '.md',
-    sentinelSelector: '.u, .a',
-    source: 'test',
-    _rootEl: null,
-    confidence: 1
-  });
-  assert.deepEqual(Array.from(built.items, (i) => i.text), [
-    'First unanswered prompt',
-    'Second prompt with reply',
-    'Answer Heading'
-  ]);
+// 4. Clean 3-pillar architecture: no chatbot-toc-builder, no Advanced options drawer
+test('minimal 3-pillar architecture removes paired chatbot builder and Advanced options drawers', () => {
+  assert.equal(fs.existsSync(path.join(repoRoot, 'src/utils/chatbot-adapters.ts')), false, 'no hardcoded adapter table');
+  assert.equal(fs.existsSync(path.join(repoRoot, 'src/utils/chatbot-detector.ts')), false, 'no heuristic auto-chatbot detector');
+  assert.equal(fs.existsSync(path.join(repoRoot, 'src/utils/chatbot-toc-builder.ts')), false, 'no separate paired chatbot builder');
+  assert.equal(fs.existsSync(path.join(repoRoot, 'src/utils/chat-signals.ts')), true, 'lightweight chat-signals helper exists');
+  const pickerSrc = read('src/ui/element-picker.ts');
+  const cfgSrc = read('src/core/config-manager.ts');
+  const optionsHtml = read('entrypoints/options/index.html');
+  assert.equal(pickerSrc.includes('toc-advanced-details'), false, 'picker has no Advanced options drawer');
+  assert.equal(cfgSrc.includes('toc-advanced-details'), false, 'site config has no Advanced options drawer');
+  assert.equal(optionsHtml.includes('advanced-details'), false, 'options page has no manual CSS/XPath drawer');
+  assert.equal(pickerSrc.includes('exclude-negative'), false, 'picker has no Exclude unwanted button');
+  assert.ok(pickerSrc.includes('pick-scope'), 'picker supports optional conversation/content area scoping');
+  assert.ok(pickerSrc.includes('showScopePickerResult'), 'standalone conversation area confirmation dialog exists');
 });
 
 // 5. ARIA [role="heading"] detection in dom-watcher
@@ -366,25 +313,14 @@ test('dom-watcher detects ARIA role="heading" mutations in default heading mode'
   watcher.stop();
 });
 
-// 6. Site-agnostic selection architecture (Scheme B) & progressive picker disclosure
-test('hardcoded site adapters are removed and picker uses progressive disclosure with smart selection', () => {
-  assert.equal(fs.existsSync(path.join(repoRoot, 'src/utils/chatbot-adapters.ts')), false, 'no hardcoded adapter table');
-  assert.equal(fs.existsSync(path.join(repoRoot, 'src/utils/chatbot-detector.ts')), false, 'no heuristic auto-chatbot detector');
-  assert.equal(fs.existsSync(path.join(repoRoot, 'src/utils/chat-signals.ts')), true, 'lightweight chat-signals helper exists');
-  const pickerSrc = read('src/ui/element-picker.ts');
-  assert.ok(pickerSrc.includes('toc-advanced-details'), 'picker wraps CSS/URL controls in collapsible Advanced options');
-  assert.ok(pickerSrc.includes('exclude-negative'), 'picker supports one-click negative-sample exclusion');
-  assert.ok(pickerSrc.includes('pick-assistant'), 'picker supports optional AI reply area picking');
-});
-
-// 7. Edge dock keyboard Enter/Space works on desktop (not blocked by touch-only check)
+// 6. Edge dock keyboard Enter/Space works on desktop (not blocked by touch-only check)
 test('edge-dock keyboard Enter/Space activates directly without requiring touch pointerType', () => {
   const dockSrc = read('src/ui/edge-dock.ts');
   assert.match(dockSrc, /e\.key === 'Enter' \|\| e\.key === ' '[\s\S]*?controller\.activate\(\)/);
 });
 
-// 8. Primitives: normalizePrefs, isSameOriginPattern, set-site-options (includeHeadings + assistantSelector)
-test('primitives normalize prefs, validate same-origin URL patterns, strip legacy disableChatbot, and persist includeHeadings/assistantSelector', () => {
+// 8. Primitives: normalizePrefs, isSameOriginPattern, scopeSelector, clear-selectors, legacy cleanup
+test('primitives normalize prefs, validate same-origin URL patterns, strip legacy fields, and persist scopeSelector/clear-selectors', () => {
   const file = path.join(repoRoot, 'src/shared/primitives.ts');
   const sandbox = {
     SELECTOR_EXPR_MAX_LENGTH: 2000,
@@ -411,73 +347,72 @@ test('primitives normalize prefs, validate same-origin URL patterns, strip legac
   assert.equal(sandbox.__exports.isSameOriginPattern('https://docs.example/v2/*', 'https://docs.example/v2/intro'), true);
   assert.equal(sandbox.__exports.isSameOriginPattern('https://other.example/*', 'https://docs.example/v2/intro'), false);
 
-  // Legacy backups containing disableChatbot normalize cleanly without keeping the dead field
+  // Legacy backups containing disableChatbot/assistantSelector/includeHeadings normalize cleanly
   const legacyNorm = sandbox.__exports.normalizeConfigs([
-    { urlPattern: 'https://legacy.example/*', selectors: [{ type: 'css', expr: '.q' }], disableChatbot: true, includeHeadings: true }
+    {
+      urlPattern: 'https://legacy.example/*',
+      selectors: [{ type: 'css', expr: '.q' }],
+      disableChatbot: true,
+      includeHeadings: true,
+      assistantSelector: '.ai-reply',
+      scopeSelector: 'main.chat'
+    }
   ], null);
   assert.equal(legacyNorm.length, 1);
   assert.equal(legacyNorm[0].disableChatbot, undefined);
-  assert.equal(legacyNorm[0].includeHeadings, true);
+  assert.equal(legacyNorm[0].includeHeadings, undefined);
+  assert.equal(legacyNorm[0].assistantSelector, undefined);
+  assert.equal(legacyNorm[0].scopeSelector, 'main.chat');
 
-  // set-site-options persists includeHeadings and assistantSelector
-  const res2 = sandbox.__exports.applyTocConfigMutation([], {
+  // set-site-options persists standalone scopeSelector even without custom selectors
+  const resScopeOnly = sandbox.__exports.applyTocConfigMutation([], {
     operation: 'set-site-options',
     urlPattern: 'https://a.example/*',
-    includeHeadings: true,
-    assistantSelector: '.reply-body'
+    scopeSelector: '.chat-pane'
   }, 2000, null);
-  assert.equal(res2.ok, true);
-  assert.equal(res2.config.includeHeadings, true);
-  assert.equal(res2.config.assistantSelector, '.reply-body');
+  assert.equal(resScopeOnly.ok, true);
+  assert.equal(resScopeOnly.config.scopeSelector, '.chat-pane');
+  assert.deepEqual(Array.from(resScopeOnly.config.selectors), []);
 
-  // add-selector can set includeHeadings atomically and later calls without it preserve the flag
-  const res3 = sandbox.__exports.applyTocConfigMutation([], {
+  // add-selector with replace: true + scopeSelector persists both cleanly
+  const resAdd = sandbox.__exports.applyTocConfigMutation([], {
     operation: 'add-selector',
     urlPattern: 'https://b.example/*',
     selector: { type: 'css', expr: '.user-msg' },
-    includeHeadings: true
-  }, 3000, null);
-  assert.equal(res3.ok, true);
-  assert.equal(res3.config.includeHeadings, true);
-  const res4 = sandbox.__exports.applyTocConfigMutation(res3.configs, {
-    operation: 'add-selector',
-    urlPattern: 'https://b.example/*',
-    selector: { type: 'css', expr: '.other-msg' }
-  }, 4000, null);
-  assert.equal(res4.ok, true);
-  assert.equal(res4.config.includeHeadings, true, 'subsequent add-selector without includeHeadings preserves flag');
-  assert.equal(res4.config.selectors.length, 2, 'default add-selector appends');
-
-  // add-selector with replace: true replaces existing selectors while preserving site options
-  const res5 = sandbox.__exports.applyTocConfigMutation(res4.configs, {
-    operation: 'add-selector',
-    urlPattern: 'https://b.example/*',
-    selector: { type: 'css', expr: '.final-msg' },
     replace: true,
-    assistantSelector: '.ai-reply'
+    scopeSelector: 'main'
+  }, 3000, null);
+  assert.equal(resAdd.ok, true);
+  assert.deepEqual(Array.from(resAdd.config.selectors, (s) => s.expr), ['.user-msg']);
+  assert.equal(resAdd.config.scopeSelector, 'main');
+
+  // clear-selectors removes prompts while preserving scopeSelector
+  const resClearSel = sandbox.__exports.applyTocConfigMutation(resAdd.configs, {
+    operation: 'clear-selectors',
+    urlPattern: 'https://b.example/*'
+  }, 4000, null);
+  assert.equal(resClearSel.ok, true);
+  assert.equal(resClearSel.config.selectors.length, 0);
+  assert.equal(resClearSel.config.scopeSelector, 'main');
+
+  // Broad scopeSelector is refused
+  const resBadScope = sandbox.__exports.applyTocConfigMutation(resClearSel.configs, {
+    operation: 'set-site-options',
+    urlPattern: 'https://b.example/*',
+    scopeSelector: 'body *'
   }, 5000, null);
-  assert.equal(res5.ok, true);
-  assert.deepEqual(Array.from(res5.config.selectors, (s) => s.expr), ['.final-msg']);
-  assert.equal(res5.config.includeHeadings, true, 'replace preserves existing includeHeadings when omitted');
-  assert.equal(res5.config.assistantSelector, '.ai-reply', 'persists optional assistantSelector');
+  assert.equal(resBadScope.ok, false);
+  assert.equal(resBadScope.reason, 'invalid-selector');
 
-  // Broad assistantSelector is refused
-  const resBadAsst = sandbox.__exports.applyTocConfigMutation(res5.configs, {
+  // Clearing scopeSelector when selectors are already empty removes the empty site entry
+  const resClearScope = sandbox.__exports.applyTocConfigMutation(resClearSel.configs, {
     operation: 'set-site-options',
     urlPattern: 'https://b.example/*',
-    assistantSelector: 'body *'
+    scopeSelector: null
   }, 6000, null);
-  assert.equal(resBadAsst.ok, false);
-  assert.equal(resBadAsst.reason, 'invalid-selector');
-
-  // Clearing assistantSelector with null removes the field cleanly
-  const resClearAsst = sandbox.__exports.applyTocConfigMutation(res5.configs, {
-    operation: 'set-site-options',
-    urlPattern: 'https://b.example/*',
-    assistantSelector: null
-  }, 7000, null);
-  assert.equal(resClearAsst.ok, true);
-  assert.equal(resClearAsst.config.assistantSelector, undefined);
+  assert.equal(resClearScope.ok, true);
+  assert.equal(resClearScope.config, null);
+  assert.equal(resClearScope.configs.length, 0);
 });
 
 // 9. Floating panel supports custom + merged H1-H6 toggle (hide/show custom-heading)

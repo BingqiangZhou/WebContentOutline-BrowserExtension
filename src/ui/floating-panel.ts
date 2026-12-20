@@ -59,8 +59,6 @@ interface FloatingPanelOpts {
   pinned?: boolean;
   /** Invoked when the user clicks the top-corner pin button. */
   onTogglePin?: () => void;
-  /** Invoked when the user clicks Refresh in the top toolbar. */
-  onRefresh?: () => void;
   /** Invoked when the user clicks Pick Element in the top toolbar. */
   onPick?: () => void;
   /** Invoked when the user clicks Site Config in the top toolbar. */
@@ -102,7 +100,6 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     var navLock = opts.navLock;
     var isPinned = !!opts.pinned;
     var onTogglePin: (() => void) | undefined = typeof opts.onTogglePin === 'function' ? opts.onTogglePin : undefined;
-    var onRefresh: (() => void) | undefined = typeof opts.onRefresh === 'function' ? opts.onRefresh : undefined;
     var onPick: (() => void) | undefined = typeof opts.onPick === 'function' ? opts.onPick : undefined;
     var onSiteConfig: (() => void) | undefined = typeof opts.onSiteConfig === 'function' ? opts.onSiteConfig : undefined;
     var onToggleSide: (() => void) | undefined = typeof opts.onToggleSide === 'function' ? opts.onToggleSide : undefined;
@@ -257,22 +254,6 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     }
 
     // --- Direct action icon buttons in the panel top bar ---
-    var refreshBtn: HTMLButtonElement | null = null;
-    if (onRefresh) {
-      refreshBtn = makeToolbarIconBtn('toc-tool-btn toc-refresh-btn', [
-        'M21 12a9 9 0 1 1-2.64-6.36',
-        'M21 3v6h-6'
-      ]);
-      var refreshLabel = labelWithFallback('buttonRefresh', 'Refresh');
-      refreshBtn.title = refreshLabel;
-      refreshBtn.setAttribute('aria-label', refreshLabel);
-      refreshBtn.addEventListener('click', function(e: MouseEvent) {
-        e.preventDefault();
-        e.stopPropagation();
-        onRefresh && onRefresh();
-      }, { signal: listenersController.signal });
-    }
-
     var pickBtn: HTMLButtonElement | null = null;
     if (onPick) {
       pickBtn = makeToolbarIconBtn('toc-tool-btn toc-pick-btn', [
@@ -551,7 +532,6 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       list.hidden = listHidden;
       panel.classList.toggle('toc-list-hidden', listHidden);
       var hasVisibleTools = !!(
-        refreshBtn ||
         pickBtn ||
         configBtn ||
         sideBtn ||
@@ -821,7 +801,6 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     }
 
     if (sideBtn) panelTop.appendChild(sideBtn);
-    if (refreshBtn) panelTop.appendChild(refreshBtn);
     if (promptsBtn) panelTop.appendChild(promptsBtn);
     if (listToggleBtn) panelTop.appendChild(listToggleBtn);
     panelTop.appendChild(panelSpacer);

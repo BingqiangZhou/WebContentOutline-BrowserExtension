@@ -1,7 +1,6 @@
 // Unit tests for smart CSS selector synthesis (src/utils/smart-selector.ts).
 // Verifies semantic ancestor climbing, Tailwind alignment preservation,
-// negative-sample contrastive rules (:not, :not(:has)), sidebar isolation,
-// and deduplication by matched element set.
+// scope area synthesis, and deduplication by matched element set.
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -295,7 +294,8 @@ function loadSmartSelector(doc) {
     moduleScript(read('src/utils/core-utils.ts')) + '\n' +
     moduleScript(read('src/utils/css-selector.ts')) + '\n' +
     moduleScript(read('src/utils/smart-selector.ts')) + '\n' +
-    '__exports.synthesizePickerCandidates = synthesizePickerCandidates;';
+    '__exports.synthesizePickerCandidates = synthesizePickerCandidates;\n' +
+    '__exports.synthesizeScopeCandidates = synthesizeScopeCandidates;';
   vm.runInNewContext(code, sandbox, { filename: path.join(repoRoot, 'src/utils/smart-selector.ts') });
   return sandbox.__exports;
 }
@@ -331,60 +331,11 @@ test('preserves Tailwind alignment differentiator (justify-end) on Agnes-style c
   body.append(list);
 
   const { synthesizePickerCandidates } = loadSmartSelector(document);
-  // Even on 1 click, component + justify-end ranks above ambiguous .animate-message-in
+  // On 1 click, component + justify-end ranks above ambiguous .animate-message-in
   const cands = synthesizePickerCandidates(u1);
   assert.ok(cands.length > 0);
   assert.equal(cands[0].selector, '.animate-message-in.justify-end');
   assert.equal(cands[0].matchCount, 2);
-
-  // With negative sample (AI reply), every returned candidate strictly excludes AI turns
-  const refined = synthesizePickerCandidates(u1, { negatives: [a1] });
-  assert.ok(refined.length > 0);
-  for (const c of refined) {
-    const matched = document.querySelectorAll(c.selector);
-    assert.ok(!matched.includes(a1) && !matched.includes(a2), `${c.selector} must exclude AI turns`);
-  }
-});
-
-test('negative-sample contrast synthesizes :not(:has(...)) for shared-wrapper DeepSeek-style DOM', () => {
-  const { makeEl, body, document } = createMockDom();
-  const feed = makeEl('div', { attrs: { role: 'feed' } });
-
-  const u1 = makeEl('div', { className: 'ds-message', text: 'Explain XPath safety' });
-  const a1 = makeEl('div', { className: 'ds-message' });
-  a1.append(makeEl('div', { className: 'ds-markdown', text: 'Here is how XPath safety works' }));
-  const u2 = makeEl('div', { className: 'ds-message', text: 'Show an example' });
-  const a2 = makeEl('div', { className: 'ds-message' });
-  a2.append(makeEl('div', { className: 'ds-markdown', text: 'Example answer' }));
-  feed.append(u1, a1, u2, a2);
-  body.append(feed);
-
-  const { synthesizePickerCandidates } = loadSmartSelector(document);
-  const refined = synthesizePickerCandidates(u1, { negatives: [a1] });
-  assert.ok(refined.length > 0, 'synthesizes a contrastive rule');
-  assert.equal(refined[0].selector, '.ds-message:not(:has(.ds-markdown))');
-  assert.equal(refined[0].matchCount, 2);
-});
-
-test('negative-sample exclusion isolates main chat items from sidebar items with same class', () => {
-  const { makeEl, body, document } = createMockDom();
-  const aside = makeEl('aside');
-  const sideItem = makeEl('div', { className: 'chat-item', text: 'Old conversation' });
-  aside.append(sideItem);
-
-  const main = makeEl('main');
-  const m1 = makeEl('div', { className: 'chat-item', text: 'Current question 1' });
-  const m2 = makeEl('div', { className: 'chat-item', text: 'Current question 2' });
-  main.append(m1, m2);
-  body.append(aside, main);
-
-  const { synthesizePickerCandidates } = loadSmartSelector(document);
-  const refined = synthesizePickerCandidates(m1, { negatives: [sideItem] });
-  assert.ok(refined.length > 0);
-  assert.equal(refined[0].matchCount, 2);
-  const matched = document.querySelectorAll(refined[0].selector);
-  assert.ok(matched.includes(m1) && matched.includes(m2));
-  assert.ok(!matched.includes(sideItem), 'sidebar item must be excluded');
 });
 
 test('climbs from inner text span to custom element tag (<user-query>)', () => {
@@ -405,19 +356,43 @@ test('climbs from inner text span to custom element tag (<user-query>)', () => {
   assert.equal(cands[0].matchCount, 2);
 });
 
-test('negative-sample contrast synthesizes :not(.negClass) when only AI carries a modifier class', () => {
+test('synthesizeScopeCandidates auto-climbs from inner bubble to conversation container while avoiding sidebar shell', () => {
   const { makeEl, body, document } = createMockDom();
-  const list = makeEl('div', { id: 'messages' });
-  const u1 = makeEl('div', { className: 'chat-bubble', text: 'First prompt' });
-  const a1 = makeEl('div', { className: 'chat-bubble is-bot', text: 'Bot reply 1' });
-  const u2 = makeEl('div', { className: 'chat-bubble', text: 'Second prompt' });
-  const a2 = makeEl('div', { className: 'chat-bubble is-bot', text: 'Bot reply 2' });
-  list.append(u1, a1, u2, a2);
-  body.append(list);
+  const shell = makeEl('div', { className: 'app-shell' });
+  const aside = makeEl('aside', { className: 'sidebar' });
+  aside.append(makeEl('h2', { text: 'Chat History' }));
 
-  const { synthesizePickerCandidates } = loadSmartSelector(document);
-  const refined = synthesizePickerCandidates(u1, { negatives: [a1] });
-  assert.ok(refined.length > 0);
-  assert.equal(refined[0].selector, '.chat-bubble:not(.is-bot)');
-  assert.equal(refined[0].matchCount, 2);
+  const chatPane = makeEl('div', { className: 'conversation-pane' });
+  const u1 = makeEl('div', { className: 'user-msg' });
+  const p1 = makeEl('p', { text: 'Question 1' });
+  u1.append(p1);
+  const h2a = makeEl('h2', { text: 'Answer Section 1' });
+  const u2 = makeEl('div', { className: 'user-msg', text: 'Question 2' });
+  const h2b = makeEl('h2', { text: 'Answer Section 2' });
+  chatPane.append(u1, h2a, u2, h2b);
+
+  shell.append(aside, chatPane);
+  body.append(shell);
+
+  const { synthesizeScopeCandidates } = loadSmartSelector(document);
+  const cands = synthesizeScopeCandidates(p1, { primaryElements: [u1, u2], userAdjusted: false });
+  assert.ok(cands.length > 0);
+  assert.equal(document.querySelector(cands[0].selector), chatPane, 'resolves to the conversation container excluding sidebar');
+  assert.equal(cands[0].selector, '.conversation-pane');
+});
+
+test('synthesizeScopeCandidates respects userAdjusted ArrowUp selection and skips ephemeral framework IDs', () => {
+  const { makeEl, body, document } = createMockDom();
+  const main = makeEl('main');
+  const thread = makeEl('div', { id: ':r1:', className: 'thread-body' });
+  thread.append(makeEl('h2', { text: 'Section A' }), makeEl('h2', { text: 'Section B' }));
+  main.append(thread);
+  body.append(main);
+
+  const { synthesizeScopeCandidates } = loadSmartSelector(document);
+  const cands = synthesizeScopeCandidates(thread, { userAdjusted: true });
+  assert.ok(cands.length > 0);
+  assert.equal(document.querySelector(cands[0].selector), thread, 'keeps user-adjusted element as top candidate');
+  assert.ok(!cands[0].selector.includes(':r1:'), 'must skip React ephemeral :r1: ID');
+  assert.equal(cands[0].selector, '.thread-body');
 });

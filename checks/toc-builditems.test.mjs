@@ -47,7 +47,11 @@ function loadBuildTocItems(setup) {
       return setup.chatbotResult !== undefined ? setup.chatbotResult : null;
     },
     getChatbotSentinelSelector: function () { return setup.sentinel || null; },
-    document: { documentElement: { scrollWidth: setup.scrollWidth != null ? setup.scrollWidth : 1200, scrollHeight: setup.scrollHeight != null ? setup.scrollHeight : 900 } },
+    document: {
+      documentElement: { scrollWidth: setup.scrollWidth != null ? setup.scrollWidth : 1200, scrollHeight: setup.scrollHeight != null ? setup.scrollHeight : 900 },
+      body: { id: 'body' },
+      querySelector: typeof setup.querySelector === 'function' ? setup.querySelector : function () { return null; }
+    },
     window: {
       getComputedStyle: function () {
         return { display: 'block', position: 'static', visibility: 'visible', opacity: '1' };
@@ -78,7 +82,7 @@ test('custom selectors are scoped to the detected content region', async () => {
     collectElements: [visibleHeading('H2', 'In content')]
   });
 
-  await env.buildTocItems({ selectors: [{ type: 'css', expr: 'h2' }] });
+  await env.buildTocItems({ selectors: [{ type: 'css', expr: 'h2' }], includeHeadings: false });
 
   assert.equal(env.calls.collectBySelector.length, 1);
   assert.strictEqual(
@@ -95,7 +99,7 @@ test('custom selectors are not scoped when region detection falls back', async (
     collectElements: [visibleHeading('H2', 'x')]
   });
 
-  await env.buildTocItems({ selectors: [{ type: 'css', expr: 'h2' }] });
+  await env.buildTocItems({ selectors: [{ type: 'css', expr: 'h2' }], includeHeadings: false });
 
   assert.equal(env.calls.collectBySelector[0]._root, undefined, 'no root injected on fallback');
 });
@@ -107,7 +111,7 @@ test('user-defined selectors take priority over chatbot detection', async () => 
     collectElements: [visibleHeading('H2', 'My heading')]
   });
 
-  var result = await env.buildTocItems({ selectors: [{ type: 'css', expr: 'h2' }] });
+  var result = await env.buildTocItems({ selectors: [{ type: 'css', expr: 'h2' }], includeHeadings: false });
 
   assert.equal(env.calls.chatbotCalled, 0, 'chatbot builder must not run when user selectors exist');
   assert.ok(env.calls.collectBySelector.length >= 1, 'custom extraction path should run');
@@ -151,7 +155,7 @@ test('headings scrolled above the viewport are kept (long-page scroll regression
     scrollHeight: 5000   // long page
   });
 
-  var result = await env.buildTocItems({ selectors: [{ type: 'css', expr: 'h2' }] });
+  var result = await env.buildTocItems({ selectors: [{ type: 'css', expr: 'h2' }], includeHeadings: false });
 
   var texts = result.items.map(function (i) { return i.text; });
   assert.ok(texts.indexOf('Upper section') >= 0, 'upper heading scrolled above the viewport must remain in the TOC');
@@ -179,7 +183,7 @@ test('region scoping never mutates the caller’s stored selector config', async
     regionSource: 'landmark',
     collectElements: [visibleHeading('H2', 'In content')]
   });
-  var cfg = { selectors: [{ type: 'css', expr: 'h2' }] };
+  var cfg = { selectors: [{ type: 'css', expr: 'h2' }], includeHeadings: false };
   await env.buildTocItems(cfg);
   assert.equal(cfg.selectors.length, 1);
   assert.equal(cfg.selectors[0].expr, 'h2');
@@ -206,7 +210,7 @@ test('custom selectors that match nothing inside the content region fall back to
     collectElements: function (selector) { return selector._root ? [] : [sidebarChapter]; }
   });
 
-  var result = await env.buildTocItems({ selectors: [{ type: 'css', expr: 'a.nav-item' }] });
+  var result = await env.buildTocItems({ selectors: [{ type: 'css', expr: 'a.nav-item' }], includeHeadings: false });
 
   assert.equal(env.calls.collectBySelector.length, 2, 'a second, unscoped pass runs');
   assert.strictEqual(env.calls.collectBySelector[0]._root, regionRoot, 'the region is tried first');
@@ -228,7 +232,7 @@ test('custom selectors with matches inside the content region stay scoped', asyn
     }
   });
 
-  var result = await env.buildTocItems({ selectors: [{ type: 'css', expr: 'h2' }] });
+  var result = await env.buildTocItems({ selectors: [{ type: 'css', expr: 'h2' }], includeHeadings: false });
 
   assert.equal(env.calls.collectBySelector.length, 1, 'no unscoped pass when the region has matches');
   assert.equal(result.items.length, 1);
@@ -247,7 +251,7 @@ test('specific user-picked selector expands beyond a narrow content region when 
     collectElements: function (selector) { return selector._root ? [item1] : [item1, item2, item3]; }
   });
 
-  var result = await env.buildTocItems({ selectors: [{ type: 'css', expr: 'div.card-title' }] });
+  var result = await env.buildTocItems({ selectors: [{ type: 'css', expr: 'div.card-title' }], includeHeadings: false });
 
   assert.equal(env.calls.collectBySelector.length, 2, 'specific selector retries unscoped to avoid truncating sibling cards');
   assert.deepEqual(Array.from(result.items, function (i) { return i.text; }), ['Card 1', 'Card 2', 'Card 3']);
@@ -285,7 +289,7 @@ test('items inside an internal scroll container are not dropped by the document-
     collectElements: [above, middle, below]
   });
 
-  var result = await env.buildTocItems({ selectors: [{ type: 'css', expr: 'div.turn-title' }] });
+  var result = await env.buildTocItems({ selectors: [{ type: 'css', expr: 'div.turn-title' }], includeHeadings: false });
   assert.deepEqual(Array.from(result.items, function (i) { return i.text; }), [
     'Turn 1 (scrolled above)',
     'Turn 2 (in view)',
@@ -322,16 +326,16 @@ test('custom selectors with includeHeadings merge H1-H6 as shifted sub-headings 
     }
   });
 
-  // Default (includeHeadings off): strictly returns only custom items
+  // Explicit opt-out (includeHeadings: false): strictly returns only custom items
   var onlyCustom = await env.buildTocItems({
-    selectors: [{ type: 'css', expr: 'div.user-msg' }]
+    selectors: [{ type: 'css', expr: 'div.user-msg' }],
+    includeHeadings: false
   });
   assert.deepEqual(Array.from(onlyCustom.items, function (i) { return i.text; }), ['User prompt 1', 'User prompt 2']);
 
-  // Hybrid (includeHeadings on, maxHeadingLevel = 3): custom items at level 1, H1-H3 shifted +1, H4 filtered
+  // Default (H1-H6 always on, maxHeadingLevel = 3): custom items at level 1, H1-H3 shifted +1, H4 filtered
   var hybrid = await env.buildTocItems({
     selectors: [{ type: 'css', expr: 'div.user-msg' }],
-    includeHeadings: true,
     maxHeadingLevel: 3
   });
   assert.deepEqual(Array.from(hybrid.items, function (i) {
@@ -398,7 +402,8 @@ test('nested custom selector matches (outer wrapper + inner text) collapse to th
     selectors: [
       { type: 'css', expr: 'div.turn-wrap' },
       { type: 'css', expr: 'p.turn-text' }
-    ]
+    ],
+    includeHeadings: false
   });
   assert.deepEqual(Array.from(res.items, function (i) { return i.text; }), ['Hello world']);
 });
@@ -430,5 +435,42 @@ test('includeHeadings skips an enclosing heading that wraps a picked inner span'
   assert.deepEqual(Array.from(res.items, function (i) { return { text: i.text, source: i.source }; }), [
     { text: 'Chapter 1', source: 'custom' },
     { text: 'Detail', source: 'custom-heading' }
+  ]);
+});
+
+test('explicit scopeSelector strictly scopes both default H1-H6 and custom+H1-H6 without unscoped escape', async () => {
+  var scopeRoot = { id: 'chat-scope' };
+  var inScopePrompt = visibleHeading('DIV', 'Prompt inside chat', { top: 100, bottom: 130, left: 0, right: 200, width: 200, height: 30 });
+  var inScopeH2 = visibleHeading('H2', 'Answer inside chat', { top: 180, bottom: 204, left: 0, right: 200, width: 200, height: 24 });
+  var sidebarH2 = visibleHeading('H2', 'Sidebar History', { top: 50, bottom: 74, left: 0, right: 120, width: 120, height: 24 });
+  inScopePrompt.compareDocumentPosition = function (o) { return o === inScopeH2 ? 4 : 0; };
+  inScopeH2.compareDocumentPosition = function (o) { return o === inScopePrompt ? 2 : 0; };
+
+  var env = loadBuildTocItems({
+    querySelector: function (sel) { return sel === '.chat-scope' ? scopeRoot : null; },
+    collectElements: function (selector) {
+      if (selector.expr === '.user-msg') {
+        return selector._root === scopeRoot ? [inScopePrompt] : [inScopePrompt, sidebarH2];
+      }
+      return selector._root === scopeRoot ? [inScopeH2] : [sidebarH2, inScopeH2];
+    }
+  });
+
+  // 1. Standalone scopeSelector (no custom prompts): strictly scopes H1-H6 to scopeRoot
+  var autoScoped = await env.buildTocItems({ selectors: [], scopeSelector: '.chat-scope' });
+  assert.deepEqual(Array.from(autoScoped.items, function (i) { return i.text; }), ['Answer inside chat']);
+
+  // 2. Custom prompts + scopeSelector: both prompts and H1-H6 stay strictly inside scopeRoot (no unscoped retry)
+  env.calls.collectBySelector.length = 0;
+  var hybridScoped = await env.buildTocItems({
+    selectors: [{ type: 'css', expr: '.user-msg' }],
+    scopeSelector: '.chat-scope'
+  });
+  assert.equal(env.calls.collectBySelector.length, 2, 'only scoped custom pass + scoped heading pass (no unscoped escape)');
+  assert.strictEqual(env.calls.collectBySelector[0]._root, scopeRoot);
+  assert.strictEqual(env.calls.collectBySelector[1]._root, scopeRoot);
+  assert.deepEqual(Array.from(hybridScoped.items, function (i) { return { text: i.text, level: i.level, source: i.source }; }), [
+    { text: 'Prompt inside chat', level: 1, source: 'custom' },
+    { text: 'Answer inside chat', level: 3, source: 'custom-heading' }
   ]);
 });

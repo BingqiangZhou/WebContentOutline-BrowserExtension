@@ -3,9 +3,9 @@
 
 import { buildTocItems } from '../utils/toc-builder.js';
 import { renderEdgeDock } from '../ui/edge-dock.js';
-import { createElementPicker, showPickerResult } from '../ui/element-picker.js';
+import { createElementPicker, showPickerResult, showScopePickerResult } from '../ui/element-picker.js';
 import { renderFloatingPanel } from '../ui/floating-panel.js';
-import { siteConfig, saveSelector, updateConfigFromStorage, setOnConfigChanged } from './config-manager.js';
+import { siteConfig, saveSelector, saveScopeSelector, updateConfigFromStorage, setOnConfigChanged } from './config-manager.js';
 import { createRebuildScheduler } from './rebuild-scheduler.js';
 import { createActiveItemTracker } from './active-item-tracker.js';
 import { createNavLock, NAV_LOCK_MS } from './nav-lock.js';
@@ -17,7 +17,7 @@ import {
   invalidateScrollCaches
 } from '../utils/toc-utils.js';
 import { buildClassSelector, cssPathFor, buildPickerSelectors } from '../utils/css-selector.js';
-import { synthesizePickerCandidates } from '../utils/smart-selector.js';
+import { synthesizePickerCandidates, synthesizeScopeCandidates } from '../utils/smart-selector.js';
 import { hasChatUiSignals } from '../utils/chat-signals.js';
 import {
   isContextInvalidatedError,
@@ -53,9 +53,7 @@ import { getTocShadowRootSync } from '../ui/shadow-root.js';
   interface TocAppConfig {
     urlPattern?: string;
     selectors?: Array<{ type: string; expr: string }>;
-    includeHeadings?: boolean;
-    assistantSelector?: string;
-    maxTurns?: number;
+    scopeSelector?: string;
     maxHeadingLevel?: number;
     __markConfigDirty?: () => void;
   }
@@ -156,6 +154,11 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
         if (rebuildScheduler && rebuildScheduler.getPendingRebuild && rebuildScheduler.getPendingRebuild()) {
           rebuildScheduler.setPendingRebuild(true);
         }
+        // Re-sync the reading-position highlight now that navLock has released
+        // so any scroll that happened during navigation is reflected cleanly.
+        if (!destroyed && !rebuildInFlight && activeTracker && activeTracker.recompute) {
+          activeTracker.recompute(true);
+        }
       }
     });
     var configDirty = true; // true on init so first rebuild reads from storage
@@ -174,7 +177,7 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
       for (var i = 0; i < list.length; i++) {
         if (list[i] && list[i].expr) return true;
       }
-      return false;
+      return !!(cfg.scopeSelector && cfg.scopeSelector.trim());
     };
 
     var syncEmptyDockState = function() {
@@ -338,6 +341,9 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
         // it ran (a panel flush after a navigation) could only be parked, since
         // this is not a rebuild the scheduler started itself.
         if (rebuildScheduler && rebuildScheduler.notifySettled) rebuildScheduler.notifySettled(status !== 'fail');
+        if (!destroyed && !navLock.isLocked() && items.length > 0 && activeTracker && activeTracker.recompute) {
+          activeTracker.recompute(activeIndex < 0);
+        }
         if (!configRefreshQueued) return status;
         configRefreshQueued = false;
         if (destroyed) return status;
@@ -366,19 +372,78 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
     // must not be lost by joining a rebuild that is already in flight.
     liveRebuilds.add(refreshConfig);
 
+    function collectElementsForCss(expr: string): Element[] {
+      if (!expr) return [];
+      try {
+        return Array.from(document.querySelectorAll(expr));
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function startScopePick() {
+      try {
+        if (pickerInstance && pickerInstance.cleanup) {
+          pickerInstance.cleanup();
+        }
+        var existingSelectors = Array.isArray(cfg.selectors) ? cfg.selectors.slice() : [];
+        var primaryEls: Element[] = [];
+        for (var i = 0; i < existingSelectors.length; i++) {
+          if (existingSelectors[i] && existingSelectors[i].type === 'css' && existingSelectors[i].expr) {
+            primaryEls = primaryEls.concat(collectElementsForCss(existingSelectors[i].expr));
+          }
+        }
+
+        pickerInstance = createElementPicker(function(el, meta) {
+          pickerInstance = null;
+          var scopeCands = typeof synthesizeScopeCandidates === 'function'
+            ? synthesizeScopeCandidates(el, { primaryElements: primaryEls, userAdjusted: !!(meta && meta.userAdjusted) })
+            : [{ selector: cssPathFor(el), matchCount: 1, kind: 'exact' }];
+          if (!scopeCands || scopeCands.length === 0) {
+            var fbPath = cssPathFor(el);
+            if (fbPath) scopeCands = [{ selector: fbPath, matchCount: 1, kind: 'exact' }];
+          }
+          if (!scopeCands || scopeCands.length === 0) {
+            showToast(msg('errorInvalidSelector'), { type: 'error' });
+            return;
+          }
+          showScopePickerResult(scopeCands, async function(scopeSel, onDone) {
+            try {
+              var ok = await saveScopeSelector(scopeSel, cfg);
+              if (ok) {
+                justEnabledByUser = false;
+                onDone && onDone();
+                await rebuild();
+              } else {
+                showToast(msg('errorOperationFailed'), { type: 'error' });
+              }
+            } catch (e) {
+              if (!isContextInvalidatedError(e)) {
+                debug('[toc] save scope selector failed', e);
+              }
+            }
+          }, {
+            existingSelectors: existingSelectors,
+            maxHeadingLevel: currentPrefs.maxHeadingLevel,
+            onRepick: function() { startScopePick(); }
+          });
+        }, function() {
+          pickerInstance = null;
+        }, { mode: 'scope' });
+      } catch (e) {
+        debug('[toc] start scope picker failed:', e);
+      }
+    }
+
     function startPick() {
       try {
         if (pickerInstance && pickerInstance.cleanup) {
           pickerInstance.cleanup();
         }
 
-        var existingCustomCount = (Array.isArray(cfg.selectors) ? cfg.selectors : []).filter(function(s) {
-          return !!(s && s.expr);
-        }).length;
-
-        var synthesizeForEl = function(targetEl: HTMLElement, negatives: HTMLElement[]) {
+        var synthesizeForEl = function(targetEl: HTMLElement) {
           if (typeof synthesizePickerCandidates === 'function') {
-            var cands = synthesizePickerCandidates(targetEl, { negatives: negatives });
+            var cands = synthesizePickerCandidates(targetEl);
             if (cands && cands.length > 0) return cands;
           }
           var fallbackSel = '';
@@ -401,14 +466,11 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
 
         var openReviewDialog = function(session: {
           targetEl: HTMLElement;
-          negatives: HTMLElement[];
           candidates: Array<{ selector: string; matchCount: number; kind?: string }>;
           selector: string;
-          includeHeadings: boolean;
-          assistantSelector: string;
-          urlPattern: string;
+          scopeSelector: string;
         }) {
-          showPickerResult(session.selector, async function(selector: string, onDone?: () => void, pickOpts?: { includeHeadings: boolean; replace?: boolean; assistantSelector?: string | null; urlPattern?: string }) {
+          showPickerResult(session.selector, async function(selector: string, onDone?: () => void, pickOpts?: { scopeSelector?: string | null }) {
             try {
               var success = await saveSelector(selector, cfg, pickOpts);
               if (success) {
@@ -426,90 +488,28 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
           }, {
             candidates: session.candidates,
             altSelector: session.candidates.length > 1 ? session.candidates[1].selector : null,
-            includeHeadings: session.includeHeadings,
-            assistantSelector: session.assistantSelector,
-            urlPattern: session.urlPattern,
+            scopeSelector: session.scopeSelector,
             maxHeadingLevel: currentPrefs.maxHeadingLevel,
-            existingSelectorCount: existingCustomCount,
-            negativeCount: session.negatives.length,
-            onExcludeNegative: function(snap) {
+            onPickScope: function(snap) {
               if (pickerInstance && pickerInstance.cleanup) pickerInstance.cleanup();
-              pickerInstance = createElementPicker(function(negEl) {
+              pickerInstance = createElementPicker(function(scopeEl, meta) {
                 pickerInstance = null;
-                var nextNegs = session.negatives.concat([negEl]);
-                var nextCands = typeof synthesizePickerCandidates === 'function'
-                  ? synthesizePickerCandidates(session.targetEl, { negatives: nextNegs })
+                var primaryEls = collectElementsForCss(snap.selector || session.selector);
+                var scopeCands = typeof synthesizeScopeCandidates === 'function'
+                  ? synthesizeScopeCandidates(scopeEl, { primaryElements: primaryEls, userAdjusted: !!(meta && meta.userAdjusted) })
                   : [];
-                if (!nextCands || nextCands.length === 0) {
-                  var noDiff = msg('pickerNoDifferentiator');
-                  showToast((noDiff && noDiff !== 'pickerNoDifferentiator') ? noDiff : 'Could not separate that element automatically. Try Advanced options.', { type: 'error' });
-                  openReviewDialog(Object.assign({}, session, {
-                    selector: snap.selector || session.selector,
-                    includeHeadings: snap.includeHeadings,
-                    assistantSelector: snap.assistantSelector,
-                    urlPattern: snap.urlPattern
-                  }));
-                  return;
-                }
-                openReviewDialog({
-                  targetEl: session.targetEl,
-                  negatives: nextNegs,
-                  candidates: nextCands,
-                  selector: nextCands[0].selector,
-                  includeHeadings: snap.includeHeadings,
-                  assistantSelector: snap.assistantSelector,
-                  urlPattern: snap.urlPattern
-                });
-              }, function() {
-                pickerInstance = null;
+                var scopeSel = (scopeCands && scopeCands[0] && scopeCands[0].selector) || cssPathFor(scopeEl) || '';
                 openReviewDialog(Object.assign({}, session, {
                   selector: snap.selector || session.selector,
-                  includeHeadings: snap.includeHeadings,
-                  assistantSelector: snap.assistantSelector,
-                  urlPattern: snap.urlPattern
-                }));
-              }, { mode: 'exclude' });
-            },
-            onClearNegatives: function(snap) {
-              var resetCands = synthesizeForEl(session.targetEl, []);
-              openReviewDialog({
-                targetEl: session.targetEl,
-                negatives: [],
-                candidates: resetCands,
-                selector: (resetCands[0] && resetCands[0].selector) || session.selector,
-                includeHeadings: snap.includeHeadings,
-                assistantSelector: snap.assistantSelector,
-                urlPattern: snap.urlPattern
-              });
-            },
-            onPickAssistant: function(snap) {
-              if (pickerInstance && pickerInstance.cleanup) pickerInstance.cleanup();
-              pickerInstance = createElementPicker(function(aiEl) {
-                pickerInstance = null;
-                // Contrast against the picked user prompt so the AI reply selector never hits user bubbles
-                var aiCands = typeof synthesizePickerCandidates === 'function'
-                  ? synthesizePickerCandidates(aiEl, { negatives: [session.targetEl] })
-                  : synthesizeForEl(aiEl, []);
-                var aiSel = (aiCands && aiCands[0] && aiCands[0].selector) || '';
-                if (!aiSel) {
-                  var fb = buildPickerSelectors(aiEl);
-                  aiSel = fb.primary || cssPathFor(aiEl);
-                }
-                openReviewDialog(Object.assign({}, session, {
-                  selector: snap.selector || session.selector,
-                  includeHeadings: true,
-                  assistantSelector: aiSel,
-                  urlPattern: snap.urlPattern
+                  scopeSelector: scopeSel
                 }));
               }, function() {
                 pickerInstance = null;
                 openReviewDialog(Object.assign({}, session, {
                   selector: snap.selector || session.selector,
-                  includeHeadings: snap.includeHeadings,
-                  assistantSelector: snap.assistantSelector,
-                  urlPattern: snap.urlPattern
+                  scopeSelector: snap.scopeSelector
                 }));
-              }, { mode: 'assistant' });
+              }, { mode: 'scope' });
             },
             onRepick: function() {
               startPick();
@@ -519,20 +519,13 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
 
         pickerInstance = createElementPicker(function(el) {
           pickerInstance = null;
-          var candidates = synthesizeForEl(el, []);
+          var candidates = synthesizeForEl(el);
           var primarySel = (candidates[0] && candidates[0].selector) || '';
-          var chatSignalsNow = typeof hasChatUiSignals === 'function' ? !!hasChatUiSignals() : false;
-          var defaultIncludeHeadings = existingCustomCount > 0
-            ? !!cfg.includeHeadings
-            : (!!cfg.includeHeadings || chatSignalsNow);
           openReviewDialog({
             targetEl: el,
-            negatives: [],
             candidates: candidates,
             selector: primarySel,
-            includeHeadings: defaultIncludeHeadings,
-            assistantSelector: cfg.assistantSelector || '',
-            urlPattern: cfg.urlPattern || ''
+            scopeSelector: cfg.scopeSelector || ''
           });
         }, function() {
           // canceled
@@ -570,7 +563,6 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
         onTogglePin: function() {
           if (dockInstance) dockInstance.togglePinned();
         },
-        onRefresh: rebuild,
         onPick: function() {
           if (dockInstance && dockInstance.getMode() === 'peek') dockInstance.collapse();
           startPick();
@@ -580,6 +572,10 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
             onPick: function() {
               if (dockInstance && dockInstance.getMode() === 'peek') dockInstance.collapse();
               startPick();
+            },
+            onPickScope: function() {
+              if (dockInstance && dockInstance.getMode() === 'peek') dockInstance.collapse();
+              startScopePick();
             }
           });
         },
@@ -588,7 +584,11 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
         },
         listHidden: !!(dockInstance.isListHidden && dockInstance.isListHidden()),
         onToggleListHidden: function() {
-          if (dockInstance && dockInstance.toggleListHidden) dockInstance.toggleListHidden();
+          if (dockInstance && dockInstance.toggleListHidden) {
+            var wasHidden = !!(dockInstance.isListHidden && dockInstance.isListHidden());
+            dockInstance.toggleListHidden();
+            if (wasHidden) void rebuild();
+          }
         },
         panelWidth: currentPrefs.panelWidth,
         onResizeWidth: function(width) {
@@ -598,10 +598,6 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
         onTogglePromptsOnly: function(next) {
           if (dockInstance && dockInstance.setPromptsOnly) dockInstance.setPromptsOnly(next);
           persistPrefPatch({ promptsOnly: next });
-        },
-        onLoadAllTurns: function() {
-          cfg.maxTurns = 1000;
-          void rebuild();
         },
         draggable: true
       });
@@ -728,8 +724,11 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
       });
       activeTracker = createActiveItemTracker({
         items: items,
+        isPaused: function() {
+          return !!rebuildInFlight || navLock.isLocked();
+        },
         onChange: function(_item, index) {
-          if (!rebuildInFlight && !navLock.isLocked()) syncActiveIndex(index);
+          if (!rebuildInFlight && !navLock.isLocked() && index !== activeIndex) syncActiveIndex(index);
         }
       });
       syncActiveIndex(activeIndex);

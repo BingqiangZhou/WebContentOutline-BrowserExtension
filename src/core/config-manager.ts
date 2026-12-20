@@ -11,20 +11,17 @@ import {
 } from '../utils/toc-utils.js';
 import { EXTENSION_OWNER } from '../utils/constants.js';
 import { TOC_MESSAGE } from '../shared/messages.js';
-import { isSameOriginPattern } from '../shared/primitives.js';
 
 interface StoredConfig {
   urlPattern?: string;
   selectors?: Array<{ type: string; expr: string }>;
-  includeHeadings?: boolean;
-  assistantSelector?: string;
+  scopeSelector?: string;
 }
 
 interface SiteConfigInput {
   urlPattern?: string;
   selectors?: Array<{ type: string; expr: string }>;
-  includeHeadings?: boolean;
-  assistantSelector?: string;
+  scopeSelector?: string;
   maxHeadingLevel?: number;
   __markConfigDirty?: () => void;
 }
@@ -34,7 +31,7 @@ function labelOr(key: string, fallback: string, subs?: string | string[]): strin
   return (val && val !== key) ? val : fallback;
 }
 
-// Callback set by toc-app.js via setOnConfigChanged()
+// Callback set by toc-app.ts via setOnConfigChanged()
 var _onConfigChanged: (() => void) | null = null;
 
 export function setOnConfigChanged(fn: (() => void) | null) {
@@ -45,7 +42,7 @@ function notifyConfigChanged() {
   if (_onConfigChanged) _onConfigChanged();
 }
 
-function requestConfigMutation(mutation: Record<string, unknown>): Promise<{ ok: boolean; reason?: string; config?: StoredConfig }> {
+function requestConfigMutation(mutation: Record<string, unknown>): Promise<{ ok: boolean; reason?: string; config?: StoredConfig | null }> {
   return new Promise(function (resolve) {
     try {
       if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) {
@@ -65,12 +62,21 @@ function requestConfigMutation(mutation: Record<string, unknown>): Promise<{ ok:
   });
 }
 
-function selectorsFromMutationResult(result: { ok: boolean; reason?: string; config?: StoredConfig }) {
+function selectorsFromMutationResult(result: { ok: boolean; reason?: string; config?: StoredConfig | null }) {
   var entry = result && result.config;
   return entry && Array.isArray(entry.selectors) ? entry.selectors.slice() : [];
 }
 
-export async function siteConfig(cfg: SiteConfigInput, opts?: { onPick?: () => void }) {
+/**
+ * Clean 3-pillar Site Configuration dialog (zero raw CSS / no Advanced drawer):
+ *   1. H1–H6 headings (always on by default)
+ *   2. User conversation / custom items (Pick / Re-pick / Clear)
+ *   3. Conversation / content area scope (Pick area / Re-pick area / Clear)
+ */
+export async function siteConfig(
+  cfg: SiteConfigInput,
+  opts?: { onPick?: () => void; onPickScope?: () => void }
+) {
   var dlg: ReturnType<typeof createOverlayDialog> | undefined;
   var clearConfirmTimer: ReturnType<typeof setTimeout> | null = null;
   try {
@@ -78,14 +84,11 @@ export async function siteConfig(cfg: SiteConfigInput, opts?: { onPick?: () => v
     var defaultPattern = buildSitePattern();
     var matched = findMatchingConfig(configs, location.href) as StoredConfig | null;
     var activePattern = (matched && matched.urlPattern) || defaultPattern;
-    var entryForPattern = function (pat: string): StoredConfig | null {
-      return configs.find(function (c) { return c && c.urlPattern === pat; }) || null;
-    };
-    var curEntry = entryForPattern(activePattern);
+    var curEntry = matched || configs.find(function (c) { return c && c.urlPattern === activePattern; }) || null;
     var list: Array<{ type: string; expr: string }> = (curEntry && Array.isArray(curEntry.selectors) ? curEntry.selectors : null) || [];
-    var currentAssistant = (curEntry && typeof curEntry.assistantSelector === 'string')
-      ? curEntry.assistantSelector
-      : (cfg.assistantSelector || '');
+    var currentScope = (curEntry && typeof curEntry.scopeSelector === 'string')
+      ? curEntry.scopeSelector
+      : (cfg.scopeSelector || '');
 
     dlg = createOverlayDialog({ owner: EXTENSION_OWNER, title: msg('configDialogTitle') });
     var box = dlg.wrap;
@@ -97,251 +100,94 @@ export async function siteConfig(cfg: SiteConfigInput, opts?: { onPick?: () => v
       origClose();
     };
 
-    // =========================================================================
-    // 1. Default Simple View (Human-readable summary + quick toggles + re-pick)
-    // =========================================================================
+    var pillars = document.createElement('div');
+    pillars.className = 'toc-config-pillars';
 
-    var summaryBox = document.createElement('div');
-    summaryBox.className = 'toc-config-summary';
-    body.appendChild(summaryBox);
+    // Pillar 1: Default H1–H6 headings
+    var headingCard = document.createElement('div');
+    headingCard.className = 'toc-config-pillar';
+    var headingInfo = document.createElement('div');
+    headingInfo.className = 'toc-config-pillar-info';
+    var headingTitle = document.createElement('div');
+    headingTitle.className = 'toc-config-pillar-title';
+    headingTitle.textContent = labelOr('configHeadingsTitle', 'Page headings (H1–H6)');
+    var headingDesc = document.createElement('div');
+    headingDesc.className = 'toc-config-pillar-desc';
+    headingDesc.textContent = labelOr('configHeadingsHint', 'Always on by default; toggle "Selected only" in the top bar anytime');
+    headingInfo.appendChild(headingTitle);
+    headingInfo.appendChild(headingDesc);
+    var headingBadge = document.createElement('span');
+    headingBadge.className = 'toc-picker-badge toc-status-pill';
+    headingBadge.textContent = labelOr('configHeadingsDefaultOn', 'On by default');
+    headingCard.appendChild(headingInfo);
+    headingCard.appendChild(headingBadge);
+    pillars.appendChild(headingCard);
 
-    var updateSummary = function (selectors: Array<{ type: string; expr: string }>, includeH: boolean, asstSel: string) {
-      var parts: string[] = [];
-      if (selectors && selectors.length > 0) {
-        parts.push(labelOr('configSummaryCustom', 'Custom rules (' + selectors.length + ')', String(selectors.length)));
-        if (includeH) parts.push(labelOr('optionsIncludeHeadingsBadge', 'with H1–H6'));
-        if (asstSel) parts.push(labelOr('optionsAssistantBadge', 'AI reply area set'));
-      } else {
-        parts.push(labelOr('configSummaryAuto', 'Automatic heading detection'));
-      }
-      summaryBox.textContent = parts.join(' · ');
-    };
-
+    // Pillar 2: Picked user prompts / custom items
+    var customCard = document.createElement('div');
+    customCard.className = 'toc-config-pillar';
+    var customInfo = document.createElement('div');
+    customInfo.className = 'toc-config-pillar-info';
+    var customTitle = document.createElement('div');
+    customTitle.className = 'toc-config-pillar-title';
+    customTitle.textContent = labelOr('configCustomItemsTitle', 'User prompts / custom items');
+    var customDesc = document.createElement('div');
+    customDesc.className = 'toc-config-pillar-desc';
+    customInfo.appendChild(customTitle);
+    customInfo.appendChild(customDesc);
+    var customBtns = document.createElement('div');
+    customBtns.className = 'toc-config-pillar-actions';
+    var btnPickCustom: HTMLButtonElement | null = null;
     if (opts && typeof opts.onPick === 'function') {
-      var pickQuickRow = document.createElement('div');
-      pickQuickRow.className = 'toc-config-quick-row';
-      var btnQuickPick = document.createElement('button');
-      btnQuickPick.type = 'button';
-      btnQuickPick.className = 'toc-btn toc-btn-primary';
-      btnQuickPick.dataset.act = 'quick-pick';
-      btnQuickPick.textContent = labelOr('configPickToSetup', 'Pick elements on page');
-      pickQuickRow.appendChild(btnQuickPick);
-      body.appendChild(pickQuickRow);
+      btnPickCustom = document.createElement('button');
+      btnPickCustom.type = 'button';
+      btnPickCustom.className = 'toc-btn toc-btn-primary';
+      btnPickCustom.dataset.act = 'quick-pick';
+      customBtns.appendChild(btnPickCustom);
     }
+    var btnClearCustom = document.createElement('button');
+    btnClearCustom.type = 'button';
+    btnClearCustom.className = 'toc-btn toc-btn-clear';
+    btnClearCustom.dataset.act = 'clear-custom';
+    btnClearCustom.textContent = labelOr('pickerClearScope', 'Clear');
+    customBtns.appendChild(btnClearCustom);
+    customCard.appendChild(customInfo);
+    customCard.appendChild(customBtns);
+    pillars.appendChild(customCard);
 
-    // Per-site toggle: also include H1–H6 sub-headings with custom selectors
-    var includeRow = document.createElement('label');
-    includeRow.className = 'toc-config-option-row';
-    var includeHeadingsCheckbox = document.createElement('input');
-    includeHeadingsCheckbox.type = 'checkbox';
-    includeHeadingsCheckbox.checked = !!(curEntry ? curEntry.includeHeadings : cfg.includeHeadings);
-    var includeText = document.createElement('span');
-    includeText.textContent = labelOr('configIncludeHeadings', 'Also include H1–H6 as sub-headings');
-    includeRow.appendChild(includeHeadingsCheckbox);
-    includeRow.appendChild(includeText);
-    body.appendChild(includeRow);
+    // Pillar 3: Conversation / content area scope
+    var scopeCard = document.createElement('div');
+    scopeCard.className = 'toc-config-pillar';
+    var scopeInfo = document.createElement('div');
+    scopeInfo.className = 'toc-config-pillar-info';
+    var scopeTitle = document.createElement('div');
+    scopeTitle.className = 'toc-config-pillar-title';
+    scopeTitle.textContent = labelOr('configScopeTitle', 'Conversation / content area');
+    var scopeDesc = document.createElement('div');
+    scopeDesc.className = 'toc-config-pillar-desc';
+    scopeInfo.appendChild(scopeTitle);
+    scopeInfo.appendChild(scopeDesc);
+    var scopeBtns = document.createElement('div');
+    scopeBtns.className = 'toc-config-pillar-actions';
+    var btnPickScope: HTMLButtonElement | null = null;
+    if (opts && typeof opts.onPickScope === 'function') {
+      btnPickScope = document.createElement('button');
+      btnPickScope.type = 'button';
+      btnPickScope.className = 'toc-btn toc-btn-primary';
+      btnPickScope.dataset.act = 'quick-pick-scope';
+      scopeBtns.appendChild(btnPickScope);
+    }
+    var btnClearScope = document.createElement('button');
+    btnClearScope.type = 'button';
+    btnClearScope.className = 'toc-btn toc-btn-clear';
+    btnClearScope.dataset.act = 'clear-scope';
+    btnClearScope.textContent = labelOr('pickerClearScope', 'Clear');
+    scopeBtns.appendChild(btnClearScope);
+    scopeCard.appendChild(scopeInfo);
+    scopeCard.appendChild(scopeBtns);
+    pillars.appendChild(scopeCard);
 
-    // =========================================================================
-    // 2. Collapsible Inline Advanced Options (URL Pattern + Raw Selectors)
-    // =========================================================================
-
-    var advDetails = document.createElement('details');
-    advDetails.className = 'toc-advanced-details';
-    var advSummary = document.createElement('summary');
-    advSummary.className = 'toc-advanced-summary';
-    advSummary.textContent = labelOr('pickerAdvancedOptions', 'Advanced options');
-    advDetails.appendChild(advSummary);
-
-    var advBody = document.createElement('div');
-    advBody.className = 'toc-advanced-body';
-
-    var patternRow = document.createElement('div');
-    patternRow.className = 'toc-config-pattern-row';
-    var patternLabel = document.createElement('label');
-    patternLabel.className = 'toc-config-add-title';
-    patternLabel.textContent = labelOr('configUrlPatternLabel', 'URL Pattern');
-    var patternInput = document.createElement('input');
-    patternInput.type = 'text';
-    patternInput.className = 'toc-config-add-input';
-    patternInput.value = activePattern;
-    patternInput.setAttribute('aria-label', patternLabel.textContent);
-    patternRow.appendChild(patternLabel);
-    patternRow.appendChild(patternInput);
-    advBody.appendChild(patternRow);
-
-    var getTargetPattern = function (): string {
-      var val = String(patternInput.value || '').trim();
-      return val || defaultPattern;
-    };
-
-    var countLabel = document.createElement('div');
-    countLabel.className = 'toc-config-count';
-    countLabel.textContent = msg('configSavedSelectors') + ' (' + (list ? list.length : 0) + ')';
-    advBody.appendChild(countLabel);
-
-    var listDiv = document.createElement('div');
-    listDiv.className = 'toc-overlay-list';
-    advBody.appendChild(listDiv);
-
-    var assistantChipWrap = document.createElement('div');
-    assistantChipWrap.className = 'toc-config-assistant-wrap';
-    advBody.appendChild(assistantChipWrap);
-
-    advDetails.appendChild(advBody);
-    body.appendChild(advDetails);
-
-    var refreshAssistantChip = function (asstSel: string) {
-      assistantChipWrap.replaceChildren();
-      if (!asstSel) {
-        assistantChipWrap.hidden = true;
-        return;
-      }
-      assistantChipWrap.hidden = false;
-      var asstTitle = document.createElement('div');
-      asstTitle.className = 'toc-config-add-title';
-      asstTitle.textContent = labelOr('pickerAssistantSelectorLabel', 'AI reply container selector');
-      var item = document.createElement('div');
-      item.className = 'toc-selector-item';
-      var textSpan = document.createElement('span');
-      textSpan.className = 'toc-selector-text';
-      textSpan.textContent = 'css:' + asstSel;
-      var delAsstBtn = document.createElement('button');
-      delAsstBtn.type = 'button';
-      delAsstBtn.className = 'toc-selector-delete';
-      delAsstBtn.textContent = msg('symbolClose');
-      delAsstBtn.title = labelOr('pickerClearAssistant', 'Clear');
-      delAsstBtn.setAttribute('aria-label', delAsstBtn.title);
-      delAsstBtn.addEventListener('click', async function (ev) {
-        ev.stopPropagation();
-        var targetPattern = getTargetPattern();
-        if (!isSameOriginPattern(targetPattern, location.href)) {
-          showToast(labelOr('errorInvalidUrlPattern', 'URL pattern must match this site.'), { type: 'error' });
-          return;
-        }
-        var res = await requestConfigMutation({
-          operation: 'set-site-options',
-          urlPattern: targetPattern,
-          assistantSelector: null
-        });
-        if (!res || !res.ok) {
-          showToast(msg('errorOperationFailed'), { type: 'error' });
-          return;
-        }
-        currentAssistant = '';
-        cfg.assistantSelector = undefined;
-        if (cfg.__markConfigDirty) cfg.__markConfigDirty();
-        refreshAssistantChip('');
-        updateSummary(list, includeHeadingsCheckbox.checked, currentAssistant);
-        notifyConfigChanged();
-      });
-      item.appendChild(textSpan);
-      item.appendChild(delAsstBtn);
-      assistantChipWrap.appendChild(asstTitle);
-      assistantChipWrap.appendChild(item);
-    };
-
-    var refreshList = async function (selectors: Array<{ type: string; expr: string }>) {
-      list = Array.isArray(selectors) ? selectors.slice() : [];
-      listDiv.replaceChildren();
-      if (list.length) {
-        list.forEach(function (s) {
-          var item = document.createElement('div');
-          item.className = 'toc-selector-item';
-
-          var textSpan = document.createElement('span');
-          textSpan.className = 'toc-selector-text';
-          textSpan.textContent = s.type + ':' + s.expr;
-          item.appendChild(textSpan);
-
-          var deleteBtn = document.createElement('button');
-          deleteBtn.type = 'button';
-          deleteBtn.className = 'toc-selector-delete';
-          deleteBtn.textContent = msg('symbolClose');
-          deleteBtn.title = labelOr('buttonDeleteSelector', 'Delete selector');
-          deleteBtn.setAttribute('aria-label', deleteBtn.title);
-          deleteBtn.dataset.selType = String(s.type || '');
-          deleteBtn.dataset.selExpr = String(s.expr || '');
-
-          deleteBtn.addEventListener('click', async function (e) {
-            try {
-              e.stopPropagation();
-              var selType = String(deleteBtn.dataset.selType || '').trim();
-              var selExpr = String(deleteBtn.dataset.selExpr || '').trim();
-              if (!selType || !selExpr) return;
-
-              var targetPattern = getTargetPattern();
-              var result = await requestConfigMutation({
-                operation: 'remove-selector',
-                urlPattern: targetPattern,
-                selector: { type: selType, expr: selExpr }
-              });
-
-              if (!result || !result.ok) {
-                showToast(msg('errorOperationFailed'), { type: 'error' });
-                return;
-              }
-
-              var updatedSelectors = selectorsFromMutationResult(result);
-              cfg.selectors = updatedSelectors;
-              if (cfg.__markConfigDirty) cfg.__markConfigDirty();
-              await refreshList(updatedSelectors);
-              countLabel.textContent = msg('configSavedSelectors') + ' (' + updatedSelectors.length + ')';
-              updateSummary(updatedSelectors, includeHeadingsCheckbox.checked, currentAssistant);
-
-              notifyConfigChanged();
-            } catch (e2) {
-              console.warn(msg('logClearConfigFailed'), e2);
-              showToast(msg('errorOperationFailed'), { type: 'error' });
-            }
-          });
-
-          item.appendChild(deleteBtn);
-          listDiv.appendChild(item);
-        });
-      } else {
-        listDiv.textContent = msg('configNoSelectors');
-      }
-    };
-
-    await refreshList(list);
-    refreshAssistantChip(currentAssistant);
-    updateSummary(list, includeHeadingsCheckbox.checked, currentAssistant);
-
-    patternInput.addEventListener('change', async function () {
-      configs = await getConfigs() as StoredConfig[];
-      var pat = getTargetPattern();
-      var hit = entryForPattern(pat);
-      var nextSels = (hit && Array.isArray(hit.selectors)) ? hit.selectors : [];
-      currentAssistant = (hit && typeof hit.assistantSelector === 'string') ? hit.assistantSelector : '';
-      await refreshList(nextSels);
-      refreshAssistantChip(currentAssistant);
-      countLabel.textContent = msg('configSavedSelectors') + ' (' + nextSels.length + ')';
-      includeHeadingsCheckbox.checked = !!(hit && hit.includeHeadings);
-      updateSummary(nextSels, includeHeadingsCheckbox.checked, currentAssistant);
-    });
-
-    includeHeadingsCheckbox.addEventListener('change', async function () {
-      var targetPattern = getTargetPattern();
-      if (!isSameOriginPattern(targetPattern, location.href)) {
-        includeHeadingsCheckbox.checked = !includeHeadingsCheckbox.checked;
-        showToast(labelOr('errorInvalidUrlPattern', 'URL pattern must match this site.'), { type: 'error' });
-        return;
-      }
-      var res = await requestConfigMutation({
-        operation: 'set-site-options',
-        urlPattern: targetPattern,
-        includeHeadings: includeHeadingsCheckbox.checked
-      });
-      if (!res || !res.ok) {
-        includeHeadingsCheckbox.checked = !includeHeadingsCheckbox.checked;
-        showToast(msg('errorOperationFailed'), { type: 'error' });
-        return;
-      }
-      cfg.includeHeadings = includeHeadingsCheckbox.checked;
-      if (cfg.__markConfigDirty) cfg.__markConfigDirty();
-      updateSummary(list, includeHeadingsCheckbox.checked, currentAssistant);
-      notifyConfigChanged();
-    });
+    body.appendChild(pillars);
 
     // Two-step inline clear confirmation
     var clearArmed = false;
@@ -366,6 +212,33 @@ export async function siteConfig(cfg: SiteConfigInput, opts?: { onPick?: () => v
     actions.appendChild(btnClear);
     actions.appendChild(btnClose);
 
+    var syncView = function () {
+      var hasCustom = list.length > 0;
+      if (hasCustom) {
+        customDesc.textContent = labelOr('configCustomItemsSet', 'Configured for this site');
+        if (btnPickCustom) btnPickCustom.textContent = labelOr('pickerRepick', 'Re-pick');
+        btnClearCustom.hidden = false;
+      } else {
+        customDesc.textContent = labelOr('configCustomItemsUnset', 'Not set — pick a prompt in AI chat to add as top-level items');
+        if (btnPickCustom) btnPickCustom.textContent = labelOr('configPickToSetup', 'Pick element');
+        btnClearCustom.hidden = true;
+      }
+
+      if (currentScope) {
+        scopeDesc.textContent = labelOr('configScopeSet', 'Scoped to picked area (excludes sidebar/header headings)');
+        if (btnPickScope) btnPickScope.textContent = labelOr('pickerRepickScope', 'Re-pick area');
+        btnClearScope.hidden = false;
+      } else {
+        scopeDesc.textContent = labelOr('configScopeAuto', 'Auto-detected — pick area if unrelated headings appear');
+        if (btnPickScope) btnPickScope.textContent = labelOr('pickerPickScope', 'Pick area');
+        btnClearScope.hidden = true;
+      }
+
+      btnClear.hidden = !hasCustom && !currentScope;
+    };
+
+    syncView();
+
     box.addEventListener('click', async function (e) {
       try {
         if (!e.target || (e.target as Node).nodeType !== Node.ELEMENT_NODE) return;
@@ -378,6 +251,44 @@ export async function siteConfig(cfg: SiteConfigInput, opts?: { onPick?: () => v
           opts && opts.onPick && opts.onPick();
           return;
         }
+        if (act === 'quick-pick-scope') {
+          close();
+          opts && opts.onPickScope && opts.onPickScope();
+          return;
+        }
+        if (act === 'clear-custom') {
+          var clearSelRes = await requestConfigMutation({
+            operation: 'clear-selectors',
+            urlPattern: activePattern
+          });
+          if (!clearSelRes || !clearSelRes.ok) {
+            showToast(msg('errorOperationFailed'), { type: 'error' });
+            return;
+          }
+          list = [];
+          cfg.selectors = [];
+          if (cfg.__markConfigDirty) cfg.__markConfigDirty();
+          syncView();
+          notifyConfigChanged();
+          return;
+        }
+        if (act === 'clear-scope') {
+          var clearScopeRes = await requestConfigMutation({
+            operation: 'set-site-options',
+            urlPattern: activePattern,
+            scopeSelector: null
+          });
+          if (!clearScopeRes || !clearScopeRes.ok) {
+            showToast(msg('errorOperationFailed'), { type: 'error' });
+            return;
+          }
+          currentScope = '';
+          cfg.scopeSelector = undefined;
+          if (cfg.__markConfigDirty) cfg.__markConfigDirty();
+          syncView();
+          notifyConfigChanged();
+          return;
+        }
         if (act === 'clear') {
           if (!clearArmed) {
             clearArmed = true;
@@ -386,25 +297,20 @@ export async function siteConfig(cfg: SiteConfigInput, opts?: { onPick?: () => v
             return;
           }
           disarmClear();
-          var targetPattern = getTargetPattern();
           var result = await requestConfigMutation({
             operation: 'clear-site',
-            urlPattern: targetPattern
+            urlPattern: activePattern
           });
           if (!result || !result.ok) {
             showToast(msg('errorOperationFailed'), { type: 'error' });
             return;
           }
+          list = [];
+          currentScope = '';
           cfg.selectors = [];
-          cfg.includeHeadings = false;
-          cfg.assistantSelector = undefined;
-          currentAssistant = '';
+          cfg.scopeSelector = undefined;
           if (cfg.__markConfigDirty) cfg.__markConfigDirty();
-          await refreshList([]);
-          refreshAssistantChip('');
-          countLabel.textContent = msg('configSavedSelectors') + ' (0)';
-          updateSummary([], false, '');
-
+          syncView();
           notifyConfigChanged();
           close();
         }
@@ -426,7 +332,7 @@ export async function siteConfig(cfg: SiteConfigInput, opts?: { onPick?: () => v
 export async function saveSelector(
   selector: string,
   cfg: SiteConfigInput,
-  opts?: { includeHeadings?: boolean; replace?: boolean; assistantSelector?: string | null; urlPattern?: string }
+  opts?: { scopeSelector?: string | null }
 ) {
   try {
     if (!cfg) {
@@ -439,59 +345,73 @@ export async function saveSelector(
       return false;
     }
 
-    var targetPattern = (opts && typeof opts.urlPattern === 'string' && opts.urlPattern.trim())
-      ? opts.urlPattern.trim()
-      : buildSitePattern();
-    if (!isSameOriginPattern(targetPattern, location.href)) {
-      showToast(labelOr('errorInvalidUrlPattern', 'URL pattern must match this site.'), { type: 'error' });
-      return false;
-    }
-
-    var asstExpr: string | null | undefined = undefined;
-    if (opts && opts.assistantSelector !== undefined) {
-      if (opts.assistantSelector === null || !String(opts.assistantSelector).trim()) {
-        asstExpr = null;
+    var targetPattern = buildSitePattern();
+    var scopeExpr: string | null | undefined = undefined;
+    if (opts && opts.scopeSelector !== undefined) {
+      if (opts.scopeSelector === null || !String(opts.scopeSelector).trim()) {
+        scopeExpr = null;
       } else {
-        var trimmedAsst = String(opts.assistantSelector).trim();
-        if (!validateSelectorExpression('css', trimmedAsst)) {
+        var trimmedScope = String(opts.scopeSelector).trim();
+        if (!validateSelectorExpression('css', trimmedScope)) {
           showToast(msg('errorInvalidSelector'), { type: 'error' });
           return false;
         }
-        asstExpr = trimmedAsst;
+        scopeExpr = trimmedScope;
       }
     }
 
-    var entry = { type: 'css', expr: expr };
     var payload: Record<string, unknown> = {
       operation: 'add-selector',
       urlPattern: targetPattern,
-      selector: entry
+      selector: { type: 'css', expr: expr },
+      replace: true
     };
-    if (opts && opts.replace === true) {
-      payload.replace = true;
-    }
-    if (opts && typeof opts.includeHeadings === 'boolean') {
-      payload.includeHeadings = opts.includeHeadings;
-    }
-    if (asstExpr !== undefined) {
-      payload.assistantSelector = asstExpr;
+    if (scopeExpr !== undefined) {
+      payload.scopeSelector = scopeExpr;
     }
 
     var result = await requestConfigMutation(payload);
     if (result && result.ok) {
       cfg.selectors = selectorsFromMutationResult(result);
-      if (result.config && typeof result.config.includeHeadings === 'boolean') {
-        cfg.includeHeadings = result.config.includeHeadings;
-      } else if (opts && typeof opts.includeHeadings === 'boolean') {
-        cfg.includeHeadings = opts.includeHeadings;
+      if (result.config && typeof result.config.scopeSelector === 'string') {
+        cfg.scopeSelector = result.config.scopeSelector;
+      } else if (scopeExpr === null) {
+        cfg.scopeSelector = undefined;
+      } else if (typeof scopeExpr === 'string') {
+        cfg.scopeSelector = scopeExpr;
       }
-      if (result.config && typeof result.config.assistantSelector === 'string') {
-        cfg.assistantSelector = result.config.assistantSelector;
-      } else if (asstExpr === null) {
-        cfg.assistantSelector = undefined;
-      } else if (typeof asstExpr === 'string') {
-        cfg.assistantSelector = asstExpr;
-      }
+      if (cfg.__markConfigDirty) cfg.__markConfigDirty();
+    }
+    return !!(result && result.ok);
+  } catch (e) {
+    console.error(msg('logSaveConfigFailed'), e);
+    return false;
+  }
+}
+
+export async function saveScopeSelector(
+  scopeSelector: string | null,
+  cfg: SiteConfigInput
+) {
+  try {
+    if (!cfg) {
+      showToast(msg('errorOperationFailed') || 'No config found', { type: 'error' });
+      return false;
+    }
+    var trimmed = scopeSelector === null ? '' : String(scopeSelector || '').trim();
+    if (trimmed && !validateSelectorExpression('css', trimmed)) {
+      showToast(msg('errorInvalidSelector'), { type: 'error' });
+      return false;
+    }
+
+    var targetPattern = buildSitePattern();
+    var result = await requestConfigMutation({
+      operation: 'set-site-options',
+      urlPattern: targetPattern,
+      scopeSelector: trimmed || null
+    });
+    if (result && result.ok) {
+      cfg.scopeSelector = trimmed || undefined;
       if (cfg.__markConfigDirty) cfg.__markConfigDirty();
     }
     return !!(result && result.ok);
@@ -512,14 +432,12 @@ export async function updateConfigFromStorage(cfg: SiteConfigInput) {
 
     if (latest) {
       cfg.selectors = Array.isArray(latest.selectors) ? latest.selectors.slice() : [];
-      cfg.includeHeadings = !!latest.includeHeadings;
-      cfg.assistantSelector = typeof latest.assistantSelector === 'string' && latest.assistantSelector.trim()
-        ? latest.assistantSelector.trim()
+      cfg.scopeSelector = typeof latest.scopeSelector === 'string' && latest.scopeSelector.trim()
+        ? latest.scopeSelector.trim()
         : undefined;
     } else {
       cfg.selectors = [];
-      cfg.includeHeadings = false;
-      cfg.assistantSelector = undefined;
+      cfg.scopeSelector = undefined;
     }
   } catch (e) {
     console.warn(msg('logReadConfigFailed'), e);

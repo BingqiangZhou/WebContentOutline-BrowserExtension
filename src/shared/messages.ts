@@ -44,15 +44,14 @@ export type TocRequest =
   // Options page → background: delete a site entry from tocSiteEnabledMap.
   | { type: typeof TOC_MESSAGE.REMOVE_SITE_ENABLED; origin: string }
   // The in-page config dialog (content script) or the options page → background:
-  // add/remove a selector, update site options, or clear a site's config.
+  // add/remove/clear selectors, update site options, or clear a site's config.
   | {
       type: typeof TOC_MESSAGE.MUTATE_CONFIG;
-      operation: 'add-selector' | 'remove-selector' | 'clear-site' | 'set-site-options';
+      operation: 'add-selector' | 'remove-selector' | 'clear-selectors' | 'clear-site' | 'set-site-options';
       urlPattern: string;
       selector?: SelectorPayload;
       replace?: boolean;
-      includeHeadings?: boolean;
-      assistantSelector?: string | null;
+      scopeSelector?: string | null;
     }
   // Content → background: persist UI state (e.g. badge/dock position & pinned state per host).
   | {

@@ -47,21 +47,23 @@ function normalizeTocConfigs(value: unknown) {
       var selectors = normalizeSelectorList(raw.selectors, normalizeSelectorEntry, maxSelectorsPerSite);
 
       var cfg = Object.assign({}, raw, { urlPattern: urlPattern, selectors: selectors });
-      if (typeof raw.assistantSelector === 'string' && raw.assistantSelector.trim()) {
-        var asstExpr = raw.assistantSelector.trim();
-        var asstValid = false;
+      if (typeof raw.scopeSelector === 'string' && raw.scopeSelector.trim()) {
+        var scopeExpr = raw.scopeSelector.trim();
+        var scopeValid = false;
         try {
-          asstValid = asstExpr.length <= SELECTOR_EXPR_MAX_LENGTH && validateSelectorExpression('css', asstExpr);
+          scopeValid = scopeExpr.length <= SELECTOR_EXPR_MAX_LENGTH && validateSelectorExpression('css', scopeExpr);
         } catch (_) {
-          asstValid = false;
+          scopeValid = false;
         }
-        if (asstValid) cfg.assistantSelector = asstExpr;
-        else delete cfg.assistantSelector;
+        if (scopeValid) cfg.scopeSelector = scopeExpr;
+        else delete cfg.scopeSelector;
       } else {
-        delete cfg.assistantSelector;
+        delete cfg.scopeSelector;
       }
       delete cfg.collapsedDefault; // legacy Classic UI field cleanup
       delete cfg.disableChatbot; // legacy auto-chatbot opt-out cleanup
+      delete cfg.assistantSelector; // legacy paired assistant selector cleanup
+      delete cfg.includeHeadings; // H1-H6 headings are now always on by default
       // Legacy: the dock's side is the per-host position the dock saves itself
       // (tocBadgePosMap.anchorX), never a site-config field.
       delete cfg.side;
@@ -130,7 +132,7 @@ async function setStorage(key: string, value: unknown): Promise<boolean> {
   // Convenience accessors
 
 export function getConfigs() {
-    return getStorage<Array<{ urlPattern?: string; selectors?: Array<{ type: string; expr: string }>; includeHeadings?: boolean; assistantSelector?: string }>>(STORAGE_KEYS.TOC_CONFIGS, []);
+    return getStorage<Array<{ urlPattern?: string; selectors?: Array<{ type: string; expr: string }>; scopeSelector?: string }>>(STORAGE_KEYS.TOC_CONFIGS, []);
   }
 
 export function getEnabledMap() {

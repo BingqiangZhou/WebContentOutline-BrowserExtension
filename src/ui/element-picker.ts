@@ -1,21 +1,17 @@
 'use strict';
 
-import { msg, validateSelectorExpression, buildTocItems, buildSitePattern } from '../utils/toc-utils.js';
+import { msg, validateSelectorExpression, buildTocItems } from '../utils/toc-utils.js';
 import { EXTENSION_OWNER, MAX_Z_INDEX } from '../utils/constants.js';
 import { createOverlayDialog } from './overlay-dialog.js';
 
 var CFG = {
   PICKER_TIMEOUT_MS: 45000,
   PREVIEW_HIGHLIGHT_MAX: 20,
-  ASSISTANT_HIGHLIGHT_MAX: 10,
   PREVIEW_SAMPLES_MAX: 4,
 };
 
 export interface PickerSaveOptions {
-  includeHeadings: boolean;
-  replace?: boolean;
-  assistantSelector?: string | null;
-  urlPattern?: string;
+  scopeSelector?: string | null;
 }
 
 export interface PickerCandidateOption {
@@ -26,29 +22,50 @@ export interface PickerCandidateOption {
 
 export interface PickerSessionSnapshot {
   selector: string;
-  includeHeadings: boolean;
-  assistantSelector: string;
-  urlPattern: string;
+  scopeSelector: string;
 }
 
 export interface ShowPickerResultOptions {
   altSelector?: string | null;
   candidates?: PickerCandidateOption[];
-  includeHeadings?: boolean;
-  assistantSelector?: string;
-  urlPattern?: string;
+  scopeSelector?: string;
   maxHeadingLevel?: number;
-  existingSelectorCount?: number;
-  negativeCount?: number;
-  onExcludeNegative?: (state: PickerSessionSnapshot) => void;
-  onClearNegatives?: (state: PickerSessionSnapshot) => void;
-  onPickAssistant?: (state: PickerSessionSnapshot) => void;
+  onPickScope?: (state: PickerSessionSnapshot) => void;
+  onRepick?: () => void;
+}
+
+export interface ShowScopePickerResultOptions {
+  existingSelectors?: Array<{ type: string; expr: string }>;
+  maxHeadingLevel?: number;
   onRepick?: () => void;
 }
 
 function labelOr(key: string, fallback: string, subs?: string | string[]): string {
   var val = msg(key, subs);
   return (val && val !== key) ? val : fallback;
+}
+
+function drawOverlayBoxes(
+  previewOverlays: HTMLDivElement[],
+  elements: Element[],
+  maxCount: number,
+  borderColor: string,
+  bgColor: string
+) {
+  var count = Math.min(elements.length, maxCount);
+  for (var h = 0; h < count; h++) {
+    try {
+      var el = elements[h];
+      var r = el && el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      if (!r || r.width < 2 || r.height < 2) continue;
+      if (r.bottom < 0 || r.top > window.innerHeight) continue;
+      var boxEl = document.createElement('div');
+      boxEl.setAttribute('data-toc-owner', EXTENSION_OWNER);
+      boxEl.style.cssText = 'position:fixed;border:2px dashed ' + borderColor + ';border-radius:6px;background:' + bgColor + ';box-shadow:0 0 0 1px rgba(255,255,255,0.35) inset;pointer-events:none;z-index:' + (MAX_Z_INDEX - 1) + ';left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px;box-sizing:border-box;';
+      document.documentElement.appendChild(boxEl);
+      previewOverlays.push(boxEl);
+    } catch (_) {}
+  }
 }
 
 export function showPickerResult(
@@ -90,7 +107,7 @@ export function showPickerResult(
     origRemove();
   };
 
-  // Build candidate list (for scope switching without reading CSS)
+  // Build deduplicated candidate list for visual scope switching (zero CSS exposed)
   var candidateList: PickerCandidateOption[] = [];
   var seenCand = new Set<string>();
   var pushCandidate = function (sel: string, matchCount: number, kind?: string) {
@@ -116,16 +133,11 @@ export function showPickerResult(
     }
   }
 
-  var currentAssistantSelector = (opts && typeof opts.assistantSelector === 'string') ? opts.assistantSelector.trim() : '';
-  var defaultUrlPattern = (opts && typeof opts.urlPattern === 'string' && opts.urlPattern.trim())
-    ? opts.urlPattern.trim()
-    : buildSitePattern();
-  var negativeCount = (opts && Number.isFinite(opts.negativeCount) && (opts.negativeCount as number) > 0)
-    ? Math.floor(opts.negativeCount as number)
-    : 0;
+  var currentSelector = (candidateList[candidateIndex] && candidateList[candidateIndex].selector) || String(selector || '').trim();
+  var currentScopeSelector = (opts && typeof opts.scopeSelector === 'string') ? opts.scopeSelector.trim() : '';
 
   // =========================================================================
-  // 1. Default Simple View (Zero CSS exposed)
+  // 1. Live Match Preview (Zero CSS exposed)
   // =========================================================================
 
   var previewBox = document.createElement('div');
@@ -137,44 +149,19 @@ export function showPickerResult(
   matchCountEl.setAttribute('role', 'status');
   matchHeader.appendChild(matchCountEl);
 
-  if (negativeCount > 0) {
-    var excludedBadge = document.createElement('span');
-    excludedBadge.className = 'toc-picker-badge';
-    excludedBadge.textContent = labelOr('pickerExcludedBadge', 'Excluded ' + negativeCount, String(negativeCount));
-    matchHeader.appendChild(excludedBadge);
-  }
-
   var samplesEl = document.createElement('div');
   samplesEl.className = 'toc-picker-samples';
   previewBox.appendChild(matchHeader);
   previewBox.appendChild(samplesEl);
   body.appendChild(previewBox);
 
-  // Quick visual refinement buttons (no CSS knowledge required)
+  // =========================================================================
+  // 2. Quick Visual Refinement Buttons
+  // =========================================================================
+
   var refineRow = document.createElement('div');
   refineRow.className = 'toc-picker-refine-row';
   var hasRefineButtons = false;
-
-  if (opts && typeof opts.onExcludeNegative === 'function') {
-    var btnExclude = document.createElement('button');
-    btnExclude.type = 'button';
-    btnExclude.className = 'toc-btn toc-btn-subtle';
-    btnExclude.dataset.act = 'exclude-negative';
-    btnExclude.textContent = labelOr('pickerExcludeUnwanted', 'Exclude unwanted');
-    btnExclude.title = labelOr('pickerExcludeUnwantedTip', 'Click an element that should not be included (e.g. AI reply or sidebar)');
-    refineRow.appendChild(btnExclude);
-    hasRefineButtons = true;
-  }
-
-  if (negativeCount > 0 && opts && typeof opts.onClearNegatives === 'function') {
-    var btnClearNeg = document.createElement('button');
-    btnClearNeg.type = 'button';
-    btnClearNeg.className = 'toc-btn toc-btn-subtle';
-    btnClearNeg.dataset.act = 'clear-negatives';
-    btnClearNeg.textContent = labelOr('pickerUndoExclude', 'Undo exclude');
-    refineRow.appendChild(btnClearNeg);
-    hasRefineButtons = true;
-  }
 
   var btnCycleScope: HTMLButtonElement | null = null;
   if (candidateList.length > 1) {
@@ -200,119 +187,40 @@ export function showPickerResult(
     body.appendChild(refineRow);
   }
 
-  // Toggle: include H1–H6 sub-headings inside conversation/content
-  var includeRow = document.createElement('label');
-  includeRow.className = 'toc-config-option-row';
-  var includeHeadingsCheckbox = document.createElement('input');
-  includeHeadingsCheckbox.type = 'checkbox';
-  includeHeadingsCheckbox.checked = !!(opts && opts.includeHeadings);
-  var includeText = document.createElement('span');
-  includeText.textContent = labelOr('pickerIncludeHeadings', 'Also include page H1–H6 as sub-headings');
-  includeRow.appendChild(includeHeadingsCheckbox);
-  includeRow.appendChild(includeText);
-  body.appendChild(includeRow);
+  // =========================================================================
+  // 3. Optional Conversation / Content Area Row (Scope Selector)
+  // =========================================================================
 
-  // Optional AI reply area sub-row (visible when includeHeadings is checked)
-  var assistantRow = document.createElement('div');
-  assistantRow.className = 'toc-picker-assistant-row';
-  var assistantStatusEl = document.createElement('span');
-  assistantStatusEl.className = 'toc-picker-assistant-status';
-  var assistantBtns = document.createElement('span');
-  assistantBtns.className = 'toc-picker-assistant-actions';
-  var btnPickAssistant: HTMLButtonElement | null = null;
-  var btnClearAssistant: HTMLButtonElement | null = null;
+  var scopeRow = document.createElement('div');
+  scopeRow.className = 'toc-picker-scope-row';
+  var scopeStatusEl = document.createElement('span');
+  scopeStatusEl.className = 'toc-picker-scope-status';
+  var scopeBtns = document.createElement('span');
+  scopeBtns.className = 'toc-picker-scope-actions';
+  var btnPickScope: HTMLButtonElement | null = null;
+  var btnClearScope: HTMLButtonElement | null = null;
 
-  if (opts && typeof opts.onPickAssistant === 'function') {
-    btnPickAssistant = document.createElement('button');
-    btnPickAssistant.type = 'button';
-    btnPickAssistant.className = 'toc-btn toc-btn-subtle';
-    btnPickAssistant.dataset.act = 'pick-assistant';
-    assistantBtns.appendChild(btnPickAssistant);
+  if (opts && typeof opts.onPickScope === 'function') {
+    btnPickScope = document.createElement('button');
+    btnPickScope.type = 'button';
+    btnPickScope.className = 'toc-btn toc-btn-subtle';
+    btnPickScope.dataset.act = 'pick-scope';
+    scopeBtns.appendChild(btnPickScope);
 
-    btnClearAssistant = document.createElement('button');
-    btnClearAssistant.type = 'button';
-    btnClearAssistant.className = 'toc-btn toc-btn-subtle';
-    btnClearAssistant.dataset.act = 'clear-assistant';
-    btnClearAssistant.textContent = labelOr('pickerClearAssistant', 'Clear');
-    assistantBtns.appendChild(btnClearAssistant);
+    btnClearScope = document.createElement('button');
+    btnClearScope.type = 'button';
+    btnClearScope.className = 'toc-btn toc-btn-clear';
+    btnClearScope.dataset.act = 'clear-scope';
+    btnClearScope.textContent = labelOr('pickerClearScope', 'Clear');
+    scopeBtns.appendChild(btnClearScope);
 
-    assistantRow.appendChild(assistantStatusEl);
-    assistantRow.appendChild(assistantBtns);
-    body.appendChild(assistantRow);
+    scopeRow.appendChild(scopeStatusEl);
+    scopeRow.appendChild(scopeBtns);
+    body.appendChild(scopeRow);
   }
 
   // =========================================================================
-  // 2. Collapsible Inline Advanced Options (Collapsed by default)
-  // =========================================================================
-
-  var advDetails = document.createElement('details');
-  advDetails.className = 'toc-advanced-details';
-  var advSummary = document.createElement('summary');
-  advSummary.className = 'toc-advanced-summary';
-  advSummary.textContent = labelOr('pickerAdvancedOptions', 'Advanced options');
-  advDetails.appendChild(advSummary);
-
-  var advBody = document.createElement('div');
-  advBody.className = 'toc-advanced-body';
-
-  // Primary CSS selector textarea
-  var selLabel = document.createElement('label');
-  selLabel.className = 'toc-config-add-title';
-  selLabel.textContent = labelOr('pickerPrimarySelectorLabel', 'Primary CSS selector');
-  var textarea = document.createElement('textarea');
-  textarea.className = 'toc-overlay-textarea';
-  textarea.setAttribute('aria-label', selLabel.textContent);
-  textarea.value = selector;
-  textarea.textContent = selector;
-  advBody.appendChild(selLabel);
-  advBody.appendChild(textarea);
-
-  // Assistant CSS selector input
-  var asstLabel = document.createElement('label');
-  asstLabel.className = 'toc-config-add-title';
-  asstLabel.textContent = labelOr('pickerAssistantSelectorLabel', 'AI reply container selector (optional)');
-  var assistantInput = document.createElement('input');
-  assistantInput.type = 'text';
-  assistantInput.className = 'toc-config-add-input';
-  assistantInput.value = currentAssistantSelector;
-  assistantInput.placeholder = labelOr('pickerAssistantSelectorPlaceholder', 'Leave empty to auto-scope headings');
-  assistantInput.setAttribute('aria-label', asstLabel.textContent);
-  advBody.appendChild(asstLabel);
-  advBody.appendChild(assistantInput);
-
-  // URL pattern input
-  var urlLabel = document.createElement('label');
-  urlLabel.className = 'toc-config-add-title';
-  urlLabel.textContent = labelOr('configUrlPatternLabel', 'URL Pattern');
-  var urlPatternInput = document.createElement('input');
-  urlPatternInput.type = 'text';
-  urlPatternInput.className = 'toc-config-add-input';
-  urlPatternInput.value = defaultUrlPattern;
-  urlPatternInput.setAttribute('aria-label', urlLabel.textContent);
-  advBody.appendChild(urlLabel);
-  advBody.appendChild(urlPatternInput);
-
-  // Existing selectors: replace by default, optional append checkbox inside Advanced
-  var existingCount = opts && typeof opts.existingSelectorCount === 'number' ? opts.existingSelectorCount : 0;
-  var appendCheckbox: HTMLInputElement | null = null;
-  if (existingCount > 0) {
-    var appendRow = document.createElement('label');
-    appendRow.className = 'toc-config-option-row';
-    appendCheckbox = document.createElement('input');
-    appendCheckbox.type = 'checkbox';
-    appendCheckbox.checked = false;
-    var appendSpan = document.createElement('span');
-    appendSpan.textContent = labelOr('pickerAppendInsteadOfReplace', 'Append to existing rules instead of replacing');
-    appendRow.appendChild(appendCheckbox);
-    appendRow.appendChild(appendSpan);
-    advBody.appendChild(appendRow);
-  }
-
-  advDetails.appendChild(advBody);
-  body.appendChild(advDetails);
-
-  // =========================================================================
-  // 3. Preview, Highlights & State Sync
+  // 4. Preview, Highlights & State Sync
   // =========================================================================
 
   function syncScopeButton() {
@@ -322,86 +230,59 @@ export function showPickerResult(
     btnCycleScope.textContent = labelOr('pickerSwitchScope', 'Adjust scope (' + cur + '/' + total + ')', [String(cur), String(total)]);
   }
 
-  function syncAssistantRow(matchedAssistantCount?: number) {
-    if (!assistantRow.parentNode) return;
-    var show = !!includeHeadingsCheckbox.checked;
-    assistantRow.hidden = !show;
-    if (!show) return;
-    var expr = String(assistantInput.value || '').trim();
-    if (expr) {
-      var countStr = typeof matchedAssistantCount === 'number' ? String(matchedAssistantCount) : '…';
-      assistantStatusEl.textContent = labelOr('pickerAssistantBound', 'AI reply area set (' + countStr + ')', countStr);
-      if (btnPickAssistant) btnPickAssistant.textContent = labelOr('pickerRepickAssistant', 'Re-pick');
-      if (btnClearAssistant) btnClearAssistant.hidden = false;
+  function syncScopeAreaRow() {
+    if (!scopeRow.parentNode) return;
+    if (currentScopeSelector) {
+      scopeStatusEl.textContent = labelOr('pickerScopeBound', 'Conversation area set');
+      if (btnPickScope) btnPickScope.textContent = labelOr('pickerRepickScope', 'Re-pick area');
+      if (btnClearScope) btnClearScope.hidden = false;
     } else {
-      assistantStatusEl.textContent = labelOr('pickerAssistantAutoHint', 'Headings auto-scoped to conversation area');
-      if (btnPickAssistant) btnPickAssistant.textContent = labelOr('pickerPickAssistant', 'Pick AI reply area');
-      if (btnClearAssistant) btnClearAssistant.hidden = true;
+      scopeStatusEl.textContent = labelOr('pickerScopeAutoHint', 'Headings auto-scoped; pick area if extra headings appear');
+      if (btnPickScope) btnPickScope.textContent = labelOr('pickerPickScope', 'Pick area');
+      if (btnClearScope) btnClearScope.hidden = true;
     }
   }
 
   function getSnapshot(): PickerSessionSnapshot {
     return {
-      selector: String(textarea.value || '').trim(),
-      includeHeadings: !!includeHeadingsCheckbox.checked,
-      assistantSelector: String(assistantInput.value || '').trim(),
-      urlPattern: String(urlPatternInput.value || '').trim() || defaultUrlPattern
+      selector: currentSelector,
+      scopeSelector: currentScopeSelector
     };
-  }
-
-  function drawOverlayBoxes(elements: Element[], maxCount: number, borderColor: string, bgColor: string) {
-    var count = Math.min(elements.length, maxCount);
-    for (var h = 0; h < count; h++) {
-      try {
-        var el = elements[h];
-        var r = el && el.getBoundingClientRect ? el.getBoundingClientRect() : null;
-        if (!r || r.width < 2 || r.height < 2) continue;
-        if (r.bottom < 0 || r.top > window.innerHeight) continue;
-        var boxEl = document.createElement('div');
-        boxEl.setAttribute('data-toc-owner', EXTENSION_OWNER);
-        boxEl.style.cssText = 'position:fixed;border:2px dashed ' + borderColor + ';background:' + bgColor + ';pointer-events:none;z-index:' + (MAX_Z_INDEX - 1) + ';left:' + r.left + 'px;top:' + r.top + 'px;width:' + r.width + 'px;height:' + r.height + 'px;box-sizing:border-box;';
-        document.documentElement.appendChild(boxEl);
-        previewOverlays.push(boxEl);
-      } catch (_) {}
-    }
   }
 
   function updatePreview() {
     clearPreviewHighlights();
     samplesEl.replaceChildren();
     syncScopeButton();
+    syncScopeAreaRow();
 
-    var expr = String(textarea.value || '').trim();
-    var asstExpr = String(assistantInput.value || '').trim();
+    var expr = currentSelector;
+    var scopeExpr = currentScopeSelector;
     if (!expr || !validateSelectorExpression('css', expr)) {
       matchCountEl.textContent = labelOr('errorInvalidSelector', 'Invalid selector.');
       matchCountEl.classList.add('toc-picker-match-invalid');
-      syncAssistantRow(0);
       return;
     }
-    if (asstExpr && !validateSelectorExpression('css', asstExpr)) {
+    if (scopeExpr && !validateSelectorExpression('css', scopeExpr)) {
       matchCountEl.textContent = labelOr('errorInvalidSelector', 'Invalid selector.');
       matchCountEl.classList.add('toc-picker-match-invalid');
-      syncAssistantRow(0);
       return;
     }
     matchCountEl.classList.remove('toc-picker-match-invalid');
 
-    var assistantEls: Element[] = [];
-    if (asstExpr) {
-      try { assistantEls = Array.from(document.querySelectorAll(asstExpr)); } catch (_) { assistantEls = []; }
+    var scopeEl: Element | null = null;
+    if (scopeExpr) {
+      try { scopeEl = document.querySelector(scopeExpr); } catch (_) { scopeEl = null; }
     }
-    syncAssistantRow(assistantEls.length);
 
     var ac = new AbortController();
     previewAbort = ac;
-    var includeHeadings = !!includeHeadingsCheckbox.checked;
 
     // Preview through the exact same buildTocItems() pipeline used after saving
+    // (H1-H6 sub-headings are always included by default).
     Promise.resolve(buildTocItems({
       selectors: [{ type: 'css', expr: expr }],
-      includeHeadings: includeHeadings,
-      assistantSelector: includeHeadings && asstExpr ? asstExpr : undefined,
+      scopeSelector: scopeExpr || undefined,
       maxHeadingLevel: opts && opts.maxHeadingLevel
     }, ac.signal)).then(function (res: any) {
       if (ac.signal.aborted || !wrap.isConnected) return;
@@ -409,11 +290,9 @@ export function showPickerResult(
       if (!res || res.aborted) return;
 
       var matchedItems: Array<{ el: Element; text: string; source?: string }> = Array.isArray(res.items) ? res.items : [];
-      var pickedItems = includeHeadings
-        ? matchedItems.filter(function (it) { return it && it.source !== 'custom-heading' && it.source !== 'ai'; })
-        : matchedItems;
+      var pickedItems = matchedItems.filter(function (it) { return it && it.source !== 'custom-heading'; });
 
-      if (includeHeadings && res.meta && typeof res.meta.customCount === 'number') {
+      if (res.meta && typeof res.meta.customCount === 'number') {
         var cCount = String(res.meta.customCount);
         var hCount = String(res.meta.headingCount || 0);
         matchCountEl.textContent = labelOr(
@@ -442,21 +321,18 @@ export function showPickerResult(
         shown++;
       }
 
+      if (scopeEl) {
+        drawOverlayBoxes(previewOverlays, [scopeEl], 1, '#0d9488', 'rgba(13,148,136,0.07)');
+      }
       drawOverlayBoxes(
+        previewOverlays,
         pickedItems.map(function (it) { return it.el; }),
         CFG.PREVIEW_HIGHLIGHT_MAX,
-        '#2f6feb',
-        'rgba(47,111,235,0.10)'
+        '#4f46e5',
+        'rgba(79,70,229,0.10)'
       );
-      if (includeHeadings && assistantEls.length > 0) {
-        drawOverlayBoxes(assistantEls, CFG.ASSISTANT_HIGHLIGHT_MAX, '#0d9488', 'rgba(13,148,136,0.08)');
-      }
     }).catch(function () {});
   }
-
-  textarea.addEventListener('input', updatePreview);
-  assistantInput.addEventListener('input', updatePreview);
-  includeHeadingsCheckbox.addEventListener('change', updatePreview);
 
   // Footer Actions
   var btnSave = document.createElement('button');
@@ -488,31 +364,18 @@ export function showPickerResult(
     }
     if (act === 'cycle-candidate' && candidateList.length > 1) {
       candidateIndex = (candidateIndex + 1) % candidateList.length;
-      textarea.value = candidateList[candidateIndex].selector;
+      currentSelector = candidateList[candidateIndex].selector;
       updatePreview();
       return;
     }
-    if (act === 'exclude-negative' && opts && typeof opts.onExcludeNegative === 'function') {
-      var snap1 = getSnapshot();
-      close();
-      opts.onExcludeNegative(snap1);
-      return;
-    }
-    if (act === 'clear-negatives' && opts && typeof opts.onClearNegatives === 'function') {
-      var snap2 = getSnapshot();
-      close();
-      opts.onClearNegatives(snap2);
-      return;
-    }
-    if (act === 'pick-assistant' && opts && typeof opts.onPickAssistant === 'function') {
+    if (act === 'pick-scope' && opts && typeof opts.onPickScope === 'function') {
       var snap3 = getSnapshot();
       close();
-      opts.onPickAssistant(snap3);
+      opts.onPickScope(snap3);
       return;
     }
-    if (act === 'clear-assistant') {
-      assistantInput.value = '';
-      currentAssistantSelector = '';
+    if (act === 'clear-scope') {
+      currentScopeSelector = '';
       updatePreview();
       return;
     }
@@ -523,14 +386,9 @@ export function showPickerResult(
     }
     if (act === 'save') {
       var snap = getSnapshot();
-      var shouldReplace = existingCount > 0 ? !(appendCheckbox && appendCheckbox.checked) : false;
-      var asstToSave: string | null = (snap.includeHeadings && snap.assistantSelector) ? snap.assistantSelector : null;
       try {
         saveCb && saveCb(snap.selector, close, {
-          includeHeadings: snap.includeHeadings,
-          replace: shouldReplace,
-          assistantSelector: asstToSave,
-          urlPattern: snap.urlPattern
+          scopeSelector: snap.scopeSelector || null
         });
       } catch (err) {
         console.warn('[toc] saveCb error:', err);
@@ -543,13 +401,222 @@ export function showPickerResult(
   return { close: close };
 }
 
+/**
+ * Confirmation dialog for standalone "Pick conversation / content area" (`scopeSelector`).
+ * Shows a teal dashed box around the selected area on the page, matched heading/item
+ * counts and samples inside that area, and a one-click "Switch area" cycler.
+ */
+export function showScopePickerResult(
+  candidates: PickerCandidateOption[],
+  saveCb: ((scopeSelector: string, close: () => void) => void) | undefined,
+  opts?: ShowScopePickerResultOptions
+) {
+  var dlg = createOverlayDialog({
+    owner: EXTENSION_OWNER,
+    title: labelOr('pickerConfirmScopeTitle', 'Confirm Conversation Area')
+  });
+  var wrap = dlg.wrap;
+  var body = dlg.body;
+  var actions = dlg.actions;
+  var origClose = dlg.close;
+
+  var previewAbort: AbortController | null = null;
+  var previewOverlays: HTMLDivElement[] = [];
+  function clearPreviewHighlights() {
+    if (previewAbort) {
+      try { previewAbort.abort(); } catch (_) {}
+      previewAbort = null;
+    }
+    for (var i = 0; i < previewOverlays.length; i++) {
+      try { previewOverlays[i].remove(); } catch (_) {}
+    }
+    previewOverlays = [];
+  }
+
+  var close = function () {
+    clearPreviewHighlights();
+    origClose();
+  };
+
+  var origRemove = wrap.remove.bind(wrap);
+  wrap.remove = function () {
+    clearPreviewHighlights();
+    origRemove();
+  };
+
+  var candidateList: PickerCandidateOption[] = Array.isArray(candidates)
+    ? candidates.filter(function (c) { return !!(c && c.selector && String(c.selector).trim()); })
+    : [];
+  var candidateIndex = 0;
+
+  var previewBox = document.createElement('div');
+  previewBox.className = 'toc-picker-preview';
+  var matchHeader = document.createElement('div');
+  matchHeader.className = 'toc-picker-match-header';
+  var matchCountEl = document.createElement('div');
+  matchCountEl.className = 'toc-picker-match-count';
+  matchCountEl.setAttribute('role', 'status');
+  matchHeader.appendChild(matchCountEl);
+
+  var samplesEl = document.createElement('div');
+  samplesEl.className = 'toc-picker-samples';
+  previewBox.appendChild(matchHeader);
+  previewBox.appendChild(samplesEl);
+  body.appendChild(previewBox);
+
+  var refineRow = document.createElement('div');
+  refineRow.className = 'toc-picker-refine-row';
+  var btnCycleArea: HTMLButtonElement | null = null;
+  if (candidateList.length > 1) {
+    btnCycleArea = document.createElement('button');
+    btnCycleArea.type = 'button';
+    btnCycleArea.className = 'toc-btn toc-btn-subtle';
+    btnCycleArea.dataset.act = 'cycle-area';
+    refineRow.appendChild(btnCycleArea);
+  }
+  if (opts && typeof opts.onRepick === 'function') {
+    var btnRepick = document.createElement('button');
+    btnRepick.type = 'button';
+    btnRepick.className = 'toc-btn toc-btn-subtle';
+    btnRepick.dataset.act = 'repick';
+    btnRepick.textContent = labelOr('pickerRepickScope', 'Re-pick area');
+    refineRow.appendChild(btnRepick);
+  }
+  if (refineRow.children.length > 0) {
+    body.appendChild(refineRow);
+  }
+
+  function currentScope(): string {
+    return (candidateList[candidateIndex] && candidateList[candidateIndex].selector) || '';
+  }
+
+  function syncCycleBtn() {
+    if (!btnCycleArea) return;
+    var cur = candidateIndex + 1;
+    var total = candidateList.length;
+    btnCycleArea.textContent = labelOr('pickerSwitchArea', 'Switch area (' + cur + '/' + total + ')', [String(cur), String(total)]);
+  }
+
+  function updatePreview() {
+    clearPreviewHighlights();
+    samplesEl.replaceChildren();
+    syncCycleBtn();
+
+    var scopeExpr = currentScope();
+    if (!scopeExpr || !validateSelectorExpression('css', scopeExpr)) {
+      matchCountEl.textContent = labelOr('errorInvalidSelector', 'Invalid selector.');
+      matchCountEl.classList.add('toc-picker-match-invalid');
+      return;
+    }
+    matchCountEl.classList.remove('toc-picker-match-invalid');
+
+    var scopeEl: Element | null = null;
+    try { scopeEl = document.querySelector(scopeExpr); } catch (_) { scopeEl = null; }
+    if (scopeEl) {
+      drawOverlayBoxes(previewOverlays, [scopeEl], 1, '#0d9488', 'rgba(13,148,136,0.09)');
+    }
+
+    var ac = new AbortController();
+    previewAbort = ac;
+
+    var existingSelectors = (opts && Array.isArray(opts.existingSelectors)) ? opts.existingSelectors : [];
+    Promise.resolve(buildTocItems({
+      selectors: existingSelectors,
+      scopeSelector: scopeExpr,
+      maxHeadingLevel: opts && opts.maxHeadingLevel
+    }, ac.signal)).then(function (res: any) {
+      if (ac.signal.aborted || !wrap.isConnected) return;
+      if (previewAbort === ac) previewAbort = null;
+      if (!res || res.aborted) return;
+
+      var matchedItems: Array<{ el: Element; text: string; source?: string }> = Array.isArray(res.items) ? res.items : [];
+      if (res.meta && typeof res.meta.customCount === 'number') {
+        matchCountEl.textContent = labelOr(
+          'pickerMatchCountWithHeadings',
+          'Matched ' + res.meta.customCount + ' selected + ' + (res.meta.headingCount || 0) + ' headings',
+          [String(res.meta.customCount), String(res.meta.headingCount || 0)]
+        );
+      } else {
+        matchCountEl.textContent = labelOr(
+          'pickerScopeMatchCount',
+          'Found ' + matchedItems.length + ' headings in this area',
+          String(matchedItems.length)
+        );
+      }
+
+      samplesEl.replaceChildren();
+      var shown = 0;
+      for (var s = 0; s < matchedItems.length && shown < CFG.PREVIEW_SAMPLES_MAX; s++) {
+        var txt = String(matchedItems[s].text || '').trim();
+        if (!txt) continue;
+        var row = document.createElement('div');
+        row.className = 'toc-picker-sample';
+        row.textContent = txt.length > 60 ? txt.slice(0, 60) + '…' : txt;
+        samplesEl.appendChild(row);
+        shown++;
+      }
+    }).catch(function () {});
+  }
+
+  var btnSave = document.createElement('button');
+  btnSave.type = 'button';
+  btnSave.className = 'toc-btn toc-btn-primary';
+  btnSave.dataset.act = 'save';
+  btnSave.textContent = labelOr('buttonSaveArea', 'Save area');
+  btnSave.setAttribute('aria-label', btnSave.textContent);
+
+  var btnClose = document.createElement('button');
+  btnClose.type = 'button';
+  btnClose.className = 'toc-btn';
+  btnClose.dataset.act = 'close';
+  btnClose.textContent = labelOr('buttonClose', 'Close');
+  btnClose.setAttribute('aria-label', btnClose.textContent);
+
+  actions.appendChild(btnSave);
+  actions.appendChild(btnClose);
+
+  wrap.addEventListener('click', function (e) {
+    var target = e && e.target;
+    var btn = target && (target as HTMLElement).closest ? (target as HTMLElement).closest('[data-act]') : null;
+    if (!btn) return;
+    var act = (btn as HTMLElement).dataset.act;
+    if (act === 'close') { close(); return; }
+    if (act === 'cycle-area' && candidateList.length > 1) {
+      candidateIndex = (candidateIndex + 1) % candidateList.length;
+      updatePreview();
+      return;
+    }
+    if (act === 'repick' && opts && typeof opts.onRepick === 'function') {
+      close();
+      opts.onRepick();
+      return;
+    }
+    if (act === 'save') {
+      var scopeExpr = currentScope();
+      try {
+        saveCb && saveCb(scopeExpr, close);
+      } catch (err) {
+        console.warn('[toc] scope saveCb error:', err);
+      }
+    }
+  });
+
+  updatePreview();
+  dlg.mount(btnSave);
+  return { close: close };
+}
+
 export interface ElementPickerOptions {
-  mode?: 'primary' | 'exclude' | 'assistant';
+  mode?: 'primary' | 'scope';
   hintText?: string;
 }
 
+export interface ElementPickMeta {
+  userAdjusted: boolean;
+}
+
 export function createElementPicker(
-  onPicked: ((el: HTMLElement) => void) | undefined,
+  onPicked: ((el: HTMLElement, meta?: ElementPickMeta) => void) | undefined,
   onCancel: (() => void) | undefined,
   opts?: ElementPickerOptions
 ) {
@@ -560,38 +627,35 @@ export function createElementPicker(
   }
 
   var mode = (opts && opts.mode) || 'primary';
-  var accentColor = mode === 'exclude' ? '#d92d20' : (mode === 'assistant' ? '#0d9488' : '#2f6feb');
-  var accentFill = mode === 'exclude'
-    ? 'rgba(217,45,32,0.10)'
-    : (mode === 'assistant' ? 'rgba(13,148,136,0.10)' : 'rgba(47,111,235,0.08)');
+  var accentColor = mode === 'scope' ? '#0d9488' : '#4f46e5';
+  var accentFill = mode === 'scope' ? 'rgba(13,148,136,0.10)' : 'rgba(79,70,229,0.10)';
+  var accentGlow = mode === 'scope' ? 'rgba(13,148,136,0.28)' : 'rgba(79,70,229,0.28)';
 
   var highlight: HTMLDivElement | null = document.createElement('div');
   highlight.setAttribute('data-toc-owner', EXTENSION_OWNER);
-  highlight.style.cssText = 'position:fixed;border:2px solid ' + accentColor + ';background:' + accentFill + ';pointer-events:none;z-index:' + MAX_Z_INDEX + ';left:0;top:0;width:0;height:0;box-sizing:border-box;';
+  highlight.style.cssText = 'position:fixed;border:2px solid ' + accentColor + ';border-radius:6px;background:' + accentFill + ';box-shadow:0 0 0 1px rgba(255,255,255,0.45) inset,0 4px 16px ' + accentGlow + ';pointer-events:none;z-index:' + MAX_Z_INDEX + ';left:0;top:0;width:0;height:0;box-sizing:border-box;';
   var labelBadge = document.createElement('div');
-  labelBadge.style.cssText = 'position:absolute;left:-2px;top:-22px;background:' + accentColor + ';color:#fff;font:11px/1.3 -apple-system,BlinkMacSystemFont,sans-serif;padding:2px 6px;border-radius:4px;white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis;pointer-events:none;';
+  labelBadge.style.cssText = 'position:absolute;left:-2px;top:-25px;background:' + accentColor + ';color:#fff;font:500 11px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;padding:2px 8px;border-radius:6px;box-shadow:0 3px 10px rgba(15,23,42,0.22);white-space:nowrap;max-width:260px;overflow:hidden;text-overflow:ellipsis;pointer-events:none;';
   highlight.appendChild(labelBadge);
   document.documentElement.appendChild(highlight);
 
-  // Slim top floating guidance bar so users always know what to click
+  // Slim top floating frosted-glass guidance bar so users always know what to click
   var banner: HTMLDivElement | null = document.createElement('div');
   banner.setAttribute('data-toc-owner', EXTENSION_OWNER);
-  banner.style.cssText = 'position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:' + MAX_Z_INDEX + ';display:flex;align-items:center;gap:10px;padding:8px 14px;border-radius:999px;background:rgba(17,24,39,0.92);color:#fff;font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;box-shadow:0 8px 24px rgba(0,0,0,0.28);max-width:calc(100vw - 32px);pointer-events:none;';
+  banner.style.cssText = 'position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:' + MAX_Z_INDEX + ';display:flex;align-items:center;gap:10px;padding:8px 14px;border-radius:999px;background:rgba(17,24,39,0.86);-webkit-backdrop-filter:blur(16px) saturate(180%);backdrop-filter:blur(16px) saturate(180%);border:1px solid rgba(255,255,255,0.14);color:#f9fafb;font:500 13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;box-shadow:0 12px 32px rgba(0,0,0,0.32),inset 0 1px 0 rgba(255,255,255,0.10);max-width:calc(100vw - 32px);pointer-events:none;';
   var dot = document.createElement('span');
-  dot.style.cssText = 'width:8px;height:8px;border-radius:999px;background:' + accentColor + ';flex:0 0 auto;';
+  dot.style.cssText = 'width:8px;height:8px;border-radius:999px;background:' + accentColor + ';box-shadow:0 0 0 3px ' + accentGlow + ';flex:0 0 auto;';
   var hintSpan = document.createElement('span');
-  var defaultHint = mode === 'exclude'
-    ? labelOr('pickerHintExclude', 'Click an unwanted element to exclude it · Esc to go back')
-    : (mode === 'assistant'
-      ? labelOr('pickerHintAssistant', 'Click an AI reply block to scope sub-headings · Esc to go back')
-      : labelOr('pickerHintPrimary', 'Click a prompt or heading to build TOC · ↑↓ adjust level · Esc cancel'));
+  var defaultHint = mode === 'scope'
+    ? labelOr('pickerHintScope', 'Click the conversation or content area · ↑ expand / ↓ shrink · Esc cancel')
+    : labelOr('pickerHintPrimary', 'Click a prompt or heading to build TOC · ↑↓ adjust level · Esc cancel');
   hintSpan.textContent = (opts && opts.hintText) || defaultHint;
   hintSpan.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
   var cancelBannerBtn = document.createElement('button');
   cancelBannerBtn.type = 'button';
   cancelBannerBtn.dataset.tocPickerCancel = '1';
   cancelBannerBtn.textContent = labelOr('buttonCancel', 'Cancel');
-  cancelBannerBtn.style.cssText = 'pointer-events:auto;cursor:pointer;border:1px solid rgba(255,255,255,0.28);background:rgba(255,255,255,0.12);color:#fff;border-radius:999px;padding:2px 10px;font:12px/1.4 inherit;flex:0 0 auto;';
+  cancelBannerBtn.style.cssText = 'pointer-events:auto;cursor:pointer;border:1px solid rgba(255,255,255,0.24);background:rgba(255,255,255,0.12);color:#fff;border-radius:999px;padding:3px 11px;font:500 12px/1.35 inherit;flex:0 0 auto;';
   banner.appendChild(dot);
   banner.appendChild(hintSpan);
   banner.appendChild(cancelBannerBtn);
@@ -601,6 +665,7 @@ export function createElementPicker(
   document.body.style.cursor = 'crosshair';
   var currentEl: HTMLElement | null = null;
   var childStack: HTMLElement[] = [];
+  var userAdjusted = false;
 
   function getElementNode(node: Node | null): HTMLElement | null {
     if (!node) return null;
@@ -649,7 +714,7 @@ export function createElementPicker(
     highlight.style.width = Math.max(0, r.width) + 'px';
     highlight.style.height = Math.max(0, r.height) + 'px';
     labelBadge.textContent = describeEl(el);
-    labelBadge.style.top = r.top < 26 ? '2px' : '-22px';
+    labelBadge.style.top = r.top < 28 ? '4px' : '-25px';
   }
 
   var moveRaf: number | null = null;
@@ -677,6 +742,7 @@ export function createElementPicker(
       if (el !== currentEl) {
         currentEl = el;
         childStack = [];
+        userAdjusted = false;
       }
       box(el);
     }
@@ -705,9 +771,10 @@ export function createElementPicker(
       return;
     }
     var el = currentEl || resolveNonUiElement(rawTarget, e.clientX, e.clientY);
+    var adjusted = userAdjusted;
     finished = true;
     cleanup();
-    if (el && el !== highlight && el !== banner && onPicked) onPicked(el);
+    if (el && el !== highlight && el !== banner && onPicked) onPicked(el, { userAdjusted: adjusted });
   }
 
   function key(e: KeyboardEvent): void {
@@ -724,6 +791,7 @@ export function createElementPicker(
         e.stopPropagation();
         childStack.push(currentEl);
         currentEl = parent;
+        userAdjusted = true;
         box(currentEl);
       }
       return;
@@ -734,6 +802,7 @@ export function createElementPicker(
         e.preventDefault();
         e.stopPropagation();
         currentEl = prev;
+        userAdjusted = true;
         box(currentEl);
       }
       return;
@@ -742,9 +811,10 @@ export function createElementPicker(
       e.preventDefault();
       e.stopPropagation();
       var picked = currentEl;
+      var adjusted = userAdjusted;
       finished = true;
       cleanup();
-      if (picked && picked !== highlight && picked !== banner && onPicked) onPicked(picked);
+      if (picked && picked !== highlight && picked !== banner && onPicked) onPicked(picked, { userAdjusted: adjusted });
     }
   }
 

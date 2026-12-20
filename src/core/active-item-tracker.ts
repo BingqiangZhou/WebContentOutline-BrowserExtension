@@ -1,12 +1,18 @@
 
 'use strict';
 
+interface TrackableTocItem {
+  el: Element;
+  text: string;
+  level: number;
+}
+
 /**
  * Find the visible item closest to the viewport top using a linear scan.
  * O(n) instead of sort + pick — avoids O(n log n) and intermediate allocations.
  */
-function selectActiveItem(visibleTops: Map<{ el: Element; text: string; level: number }, number>): { el: Element; text: string; level: number } | null {
-  var bestItem: { el: Element; text: string; level: number } | null = null;
+function selectActiveItem(visibleTops: Map<TrackableTocItem, number>): TrackableTocItem | null {
+  var bestItem: TrackableTocItem | null = null;
   var bestTop = Infinity;
   visibleTops.forEach(function(top, item) {
     if (top < bestTop) {
@@ -24,45 +30,57 @@ function isElementConnected(el: Element | null | undefined): boolean {
 }
 
 /**
- * Fallback reading-position selector when IntersectionObserver has no item in
- * the top viewport band (e.g. scrolling UP into a long section whose heading is
- * above the viewport, or opening a page mid-scroll). Picks the last connected
- * item whose top sits at or above the reading threshold.
+ * Compute the current reading-position item directly from live bounding rects.
+ * Picks the last connected, non-zero-size item whose top sits at or above the
+ * reading threshold (top 35% of viewport). If every measurable item sits below
+ * the threshold (e.g. scrolled to the very top above a hero banner), falls back
+ * to the first measurable item so the highlight never disappears.
  */
-function selectActiveByPosition(items: Array<{ el: Element; text: string; level: number }>): { el: Element; text: string; level: number } | null {
+function selectActiveByPosition(items: TrackableTocItem[]): TrackableTocItem | null {
   if (!items || !items.length) return null;
   var vh = (typeof window !== 'undefined' && Number.isFinite(window.innerHeight) && window.innerHeight > 0) ? window.innerHeight : 800;
   var threshold = Math.max(120, Math.round(vh * 0.35));
-  var best: { el: Element; text: string; level: number } | null = null;
+  var best: TrackableTocItem | null = null;
+  var firstMeasurable: TrackableTocItem | null = null;
   for (var i = 0; i < items.length; i++) {
     var it = items[i];
     if (!it || !it.el || !isElementConnected(it.el)) continue;
     if (typeof it.el.getBoundingClientRect !== 'function') continue;
     try {
       var rect = it.el.getBoundingClientRect();
-      if (rect && Number.isFinite(rect.top) && rect.top <= threshold) {
+      if (!rect || !Number.isFinite(rect.top)) continue;
+      // Skip collapsed / hidden zero-box elements when dimensions are reported.
+      if (Number.isFinite(rect.width) && Number.isFinite(rect.height) && rect.width === 0 && rect.height === 0) {
+        continue;
+      }
+      if (!firstMeasurable) firstMeasurable = it;
+      if (rect.top <= threshold) {
         best = it;
-      } else if (rect && Number.isFinite(rect.top) && rect.top > threshold && best) {
-        break;
       }
     } catch (_) {}
   }
-  return best;
+  return best || firstMeasurable;
 }
 
-export function createActiveItemTracker(options: { items?: Array<{ el: Element; text: string; level: number }>; onChange?: (item: { el: Element; text: string; level: number } | null, index: number) => void }) {
+export function createActiveItemTracker(options: {
+  items?: TrackableTocItem[];
+  onChange?: (item: TrackableTocItem | null, index: number) => void;
+  isPaused?: () => boolean;
+}) {
   options = options || {};
-  var items: Array<{ el: Element; text: string; level: number }> = [];
-  var onChange: ((item: { el: Element; text: string; level: number } | null, index: number) => void) | null = options.onChange || null;
+  var items: TrackableTocItem[] = [];
+  var onChange: ((item: TrackableTocItem | null, index: number) => void) | null = options.onChange || null;
+  var isPaused: (() => boolean) | null = typeof options.isPaused === 'function' ? options.isPaused : null;
   var observer: IntersectionObserver | null = null;
   var observeRaf: number | null = null;
   var processRaf: number | null = null;
   var scrollRaf: number | null = null;
   var scrollListenerAttached = false;
+  var windowListenersAttached = false;
   var pendingEntries: IntersectionObserverEntry[] = [];
-  var visibleTops = new Map<{ el: Element; text: string; level: number }, number>();
-  var itemByElement = new Map<Element, { el: Element; text: string; level: number }>();
-  var activeItem: { el: Element; text: string; level: number } | null = null;
+  var visibleTops = new Map<TrackableTocItem, number>();
+  var itemByElement = new Map<Element, TrackableTocItem>();
+  var activeItem: TrackableTocItem | null = null;
   var destroyed = false;
 
   function cancelRaf(id: number | null) {
@@ -70,45 +88,101 @@ export function createActiveItemTracker(options: { items?: Array<{ el: Element; 
     cancelAnimationFrame(id);
   }
 
-  function notify(nextItem: { el: Element; text: string; level: number } | null) {
-    if (nextItem === activeItem) return;
-    activeItem = nextItem;
-    if (onChange) onChange(nextItem, nextItem ? items.indexOf(nextItem) : -1);
+  function paused(): boolean {
+    try { return !!(isPaused && isPaused()); } catch (_) { return false; }
+  }
+
+  /**
+   * Resolve an item to its canonical entry in the current `items` array so
+   * stale wrapper references from prior rebuilds can never produce index -1.
+   */
+  function resolveCanonical(item: TrackableTocItem | null): { item: TrackableTocItem; index: number } | null {
+    if (!item) return null;
+    var idx = items.indexOf(item);
+    if (idx >= 0) return { item: item, index: idx };
+    if (item.el) {
+      var mapped = itemByElement.get(item.el);
+      if (mapped) {
+        var mappedIdx = items.indexOf(mapped);
+        if (mappedIdx >= 0) return { item: mapped, index: mappedIdx };
+      }
+    }
+    return null;
+  }
+
+  function notify(nextItem: TrackableTocItem | null, force?: boolean) {
+    if (destroyed || paused()) return;
+    if (nextItem === null) {
+      if (!force && activeItem === null) return;
+      activeItem = null;
+      if (onChange) onChange(null, -1);
+      return;
+    }
+    var resolved = resolveCanonical(nextItem);
+    if (!resolved) return;
+    if (!force && resolved.item === activeItem) return;
+    activeItem = resolved.item;
+    if (onChange) onChange(resolved.item, resolved.index);
+  }
+
+  function recompute(force?: boolean) {
+    if (destroyed || paused() || !items.length) return;
+    var nextItem = selectActiveByPosition(items) || selectActiveItem(visibleTops);
+    if (nextItem) notify(nextItem, !!force);
   }
 
   function onAnyScroll() {
     if (destroyed || scrollRaf != null || !items.length) return;
     scrollRaf = requestAnimationFrame(function() {
       scrollRaf = null;
-      if (destroyed || !items.length) return;
-      // When IO has no item intersecting the top band (e.g. scrolling up into
-      // a long section or scrolling inside an internal container), recompute
-      // from live element rects so the highlight tracks accurately in both directions.
-      if (visibleTops.size === 0) {
-        var fallback = selectActiveByPosition(items);
-        if (fallback) notify(fallback);
-      }
+      if (destroyed || !items.length || paused()) return;
+      // Always evaluate live element positions on scroll (capture phase on
+      // document catches nested chat/SPA scroll containers as well as window
+      // scroll) so stale IO caches or tall elements never lose the highlight.
+      var live = selectActiveByPosition(items);
+      if (live) notify(live);
     });
   }
 
   function attachScrollListener() {
-    if (scrollListenerAttached || destroyed) return;
-    try {
-      if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-        document.addEventListener('scroll', onAnyScroll, { capture: true, passive: true });
-        scrollListenerAttached = true;
-      }
-    } catch (_) {}
+    if (destroyed) return;
+    if (!scrollListenerAttached) {
+      try {
+        if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+          document.addEventListener('scroll', onAnyScroll, { capture: true, passive: true });
+          scrollListenerAttached = true;
+        }
+      } catch (_) {}
+    }
+    if (!windowListenersAttached) {
+      try {
+        if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+          window.addEventListener('scroll', onAnyScroll, { passive: true });
+          window.addEventListener('resize', onAnyScroll, { passive: true });
+          windowListenersAttached = true;
+        }
+      } catch (_) {}
+    }
   }
 
   function detachScrollListener() {
-    if (!scrollListenerAttached) return;
-    scrollListenerAttached = false;
-    try {
-      if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
-        document.removeEventListener('scroll', onAnyScroll, { capture: true });
-      }
-    } catch (_) {}
+    if (scrollListenerAttached) {
+      scrollListenerAttached = false;
+      try {
+        if (typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+          document.removeEventListener('scroll', onAnyScroll, { capture: true });
+        }
+      } catch (_) {}
+    }
+    if (windowListenersAttached) {
+      windowListenersAttached = false;
+      try {
+        if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+          window.removeEventListener('scroll', onAnyScroll);
+          window.removeEventListener('resize', onAnyScroll);
+        }
+      } catch (_) {}
+    }
   }
 
   function disconnectObserver() {
@@ -142,8 +216,11 @@ export function createActiveItemTracker(options: { items?: Array<{ el: Element; 
         visibleTops.delete(item);
       }
     }
-    // Linear scan for minimum-top item — no array allocation, no sort
-    var nextItem = selectActiveItem(visibleTops) || selectActiveByPosition(items);
+    if (paused()) return;
+    // Prefer live viewport geometry when available (accurate across nested
+    // scroll containers and tall chat bubbles); fall back to IO visibleTops
+    // when getBoundingClientRect is unavailable (e.g. headless unit mocks).
+    var nextItem = selectActiveByPosition(items) || selectActiveItem(visibleTops);
     if (nextItem) notify(nextItem);
   }
 
@@ -164,7 +241,7 @@ export function createActiveItemTracker(options: { items?: Array<{ el: Element; 
           pendingEntries = [];
           processEntries(batch);
         });
-      }, { root: null, rootMargin: '0px 0px -65% 0px', threshold: 0.1 });
+      }, { root: null, rootMargin: '0px 0px -65% 0px', threshold: 0 });
     }
 
     // If caller provided specific new elements, only observe those (incremental update)
@@ -188,7 +265,7 @@ export function createActiveItemTracker(options: { items?: Array<{ el: Element; 
     });
   }
 
-  function setItems(nextItems: Array<{ el: Element; text: string; level: number }>) {
+  function setItems(nextItems: TrackableTocItem[]) {
     var previousActiveEl = activeItem && activeItem.el;
     cancelRaf(observeRaf);
     observeRaf = null;
@@ -196,11 +273,13 @@ export function createActiveItemTracker(options: { items?: Array<{ el: Element; 
 
     var newItems = Array.isArray(nextItems) ? nextItems : [];
 
-    // Diff-based update: unobserve removed elements, observe added ones
+    // Diff-based update: unobserve removed elements, migrate visibleTops to
+    // the new item objects (preventing stale-object keys that yield index -1),
+    // and observe newly added elements.
     if (observer) {
       var capturedObserver = observer;
       var oldElementsByItem = itemByElement;
-      var newElementsByItem = new Map<Element, { el: Element; text: string; level: number }>();
+      var newElementsByItem = new Map<Element, TrackableTocItem>();
       for (var i = 0; i < newItems.length; i++) {
         if (newItems[i] && newItems[i].el) newElementsByItem.set(newItems[i].el, newItems[i]);
       }
@@ -212,12 +291,14 @@ export function createActiveItemTracker(options: { items?: Array<{ el: Element; 
         }
       });
 
-      // Clear stale visible entries for removed items
-      visibleTops.forEach(function(_top, item) {
-        if (item && item.el && !newElementsByItem.has(item.el)) {
-          visibleTops.delete(item);
-        }
+      // Re-key surviving visibleTops entries to the fresh TocItem objects
+      var migratedTops = new Map<TrackableTocItem, number>();
+      visibleTops.forEach(function(top, oldItem) {
+        if (!oldItem || !oldItem.el) return;
+        var fresh = newElementsByItem.get(oldItem.el);
+        if (fresh) migratedTops.set(fresh, top);
       });
+      visibleTops = migratedTops;
 
       itemByElement = newElementsByItem;
       items = newItems;
@@ -250,8 +331,21 @@ export function createActiveItemTracker(options: { items?: Array<{ el: Element; 
         return;
       }
     }
-    activeItem = null;
-    if (onChange) onChange(null, -1);
+
+    // If the previous DOM element was replaced (e.g. virtual scroll or SPA
+    // re-mount), immediately resolve the current reading position instead of
+    // clearing the highlight to -1.
+    var byPos = selectActiveByPosition(items);
+    if (byPos) {
+      activeItem = byPos;
+      if (!paused() && onChange) {
+        var byPosIdx = items.indexOf(byPos);
+        if (byPosIdx >= 0) onChange(byPos, byPosIdx);
+      }
+    } else {
+      activeItem = null;
+      if (onChange) onChange(null, -1);
+    }
     if (!observer) observeItems(items.map(function(it) { return it && it.el; }).filter(Boolean));
   }
 
@@ -267,6 +361,7 @@ export function createActiveItemTracker(options: { items?: Array<{ el: Element; 
 
   return {
     destroy: destroy,
-    setItems: setItems
+    setItems: setItems,
+    recompute: recompute
   };
 }

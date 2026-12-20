@@ -26,9 +26,10 @@ import { isStreaming, resetStreamingState } from '../utils/chat-signals.js';
   /**
    * Get dynamic debounce interval: longer during streaming to reduce rebuild frequency.
    */
-  function getDebounceMs(cfg?: { assistantSelector?: string; includeHeadings?: boolean } | null) {
-    var customOpts = cfg && (cfg.assistantSelector || cfg.includeHeadings)
-      ? { assistantSelector: cfg.assistantSelector, hasCustomChat: true }
+  function getDebounceMs(cfg?: { selectors?: Array<{ type: string; expr: string }>; scopeSelector?: string } | null) {
+    var hasCustom = !!(cfg && ((Array.isArray(cfg.selectors) && cfg.selectors.length > 0) || cfg.scopeSelector));
+    var customOpts = hasCustom
+      ? { scopeSelector: (cfg && cfg.scopeSelector) || undefined, hasCustomChat: true }
       : undefined;
     if (isStreaming(customOpts)) return STREAMING_DEBOUNCE_MS;
     return DEBOUNCE_MS;
@@ -105,7 +106,7 @@ export function createRebuildScheduler(onRebuild: () => Promise<'ok' | 'fail' | 
     // Sub-components
     var domWatcher: ReturnType<typeof createDomWatcher> | null = null;
     var urlMonitor: ReturnType<typeof createUrlMonitor> | null = null;
-    var activeCfg: { selectors?: Array<{ type: string; expr: string }>; assistantSelector?: string; includeHeadings?: boolean } | null = null;
+    var activeCfg: { selectors?: Array<{ type: string; expr: string }>; scopeSelector?: string } | null = null;
 
     // Record one rebuild failure: bump the counter and (re)arm the recovery
     // window so a half-open probe is allowed through BREAKER_RECOVERY_MS later.
@@ -265,7 +266,7 @@ export function createRebuildScheduler(onRebuild: () => Promise<'ok' | 'fail' | 
       scheduleRebuild(immediate);
     };
 
-    function start(cfg: { selectors?: Array<{ type: string; expr: string }>; assistantSelector?: string; includeHeadings?: boolean }) {
+    function start(cfg: { selectors?: Array<{ type: string; expr: string }>; scopeSelector?: string }) {
       // Stop any previous instance
       handle.disconnect();
       activeCfg = cfg;

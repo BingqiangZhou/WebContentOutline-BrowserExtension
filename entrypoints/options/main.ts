@@ -14,8 +14,7 @@ import { TOC_MESSAGE, type TocRequest } from '../../src/shared/messages.js';
 interface StoredConfig {
   urlPattern?: string;
   selectors?: Array<{ type: string; expr: string }>;
-  includeHeadings?: boolean;
-  assistantSelector?: string;
+  scopeSelector?: string;
 }
 
 interface StoredPrefs {
@@ -64,18 +63,11 @@ applyLocalizedText('sites-heading', 'optionsSitesHeading');
 applyLocalizedText('sites-description', 'optionsSitesDescription');
 applyLocalizedText('sites-empty', 'optionsNoSites');
 applyLocalizedText('configs-heading', 'optionsConfigsHeading');
-applyLocalizedText('configs-advanced-summary', 'optionsAdvancedManualAdd');
 applyLocalizedText('configs-empty', 'optionsNoConfigs');
-applyLocalizedText('btn-add-config', 'buttonAddSelector');
 applyLocalizedText('backup-heading', 'optionsBackupHeading');
 applyLocalizedText('backup-description', 'optionsBackupDescription');
 applyLocalizedText('btn-export', 'optionsExportBtn');
 applyLocalizedText('btn-import', 'optionsImportBtn');
-
-const newPatternInput = document.getElementById('new-config-pattern') as HTMLInputElement | null;
-if (newPatternInput) newPatternInput.placeholder = msg('optionsPatternPlaceholder');
-const newExprInput = document.getElementById('new-config-expr') as HTMLInputElement | null;
-if (newExprInput) newExprInput.placeholder = msg('configSelectorPlaceholder');
 
 function showMessage(parent: Element | null, text: string, kind: 'error' | 'info' = 'error'): void {
   if (!parent) return;
@@ -143,15 +135,27 @@ const configsListState: ListRenderState = { generation: 0, focusKey: null };
 
 // --- Global Preferences ---
 
+function applyOptionsTheme(theme?: StoredPrefs['theme']): void {
+  const root = typeof document !== 'undefined' ? document.documentElement : null;
+  if (!root || typeof root.setAttribute !== 'function') return;
+  if (theme === 'light' || theme === 'dark') {
+    root.setAttribute('data-theme', theme);
+  } else if (typeof root.removeAttribute === 'function') {
+    root.removeAttribute('data-theme');
+  }
+}
+
 async function renderPrefs(): Promise<void> {
   const themeEl = elementById<HTMLSelectElement>('pref-theme');
   const sideEl = elementById<HTMLSelectElement>('pref-side');
   const maxLvlEl = elementById<HTMLSelectElement>('pref-max-level');
   const pinnedEl = elementById<HTMLInputElement>('pref-default-pinned');
   const promptsEl = elementById<HTMLInputElement>('pref-prompts-only');
-  if (!themeEl && !sideEl && !maxLvlEl && !pinnedEl && !promptsEl) return;
 
   const prefs = await readStorage<StoredPrefs>('tocPrefs', {});
+  applyOptionsTheme(prefs.theme);
+  if (!themeEl && !sideEl && !maxLvlEl && !pinnedEl && !promptsEl) return;
+
   if (themeEl) themeEl.value = prefs.theme || 'system';
   if (sideEl) sideEl.value = prefs.defaultSide || 'right';
   if (maxLvlEl) maxLvlEl.value = String(prefs.maxHeadingLevel || 6);
@@ -185,7 +189,11 @@ function wirePrefs(): void {
   const pinnedEl = elementById<HTMLInputElement>('pref-default-pinned');
   const promptsEl = elementById<HTMLInputElement>('pref-prompts-only');
 
-  themeEl?.addEventListener('change', () => { void persistPrefPatch({ theme: themeEl.value }, section); });
+  themeEl?.addEventListener('change', () => {
+    const nextTheme = themeEl.value as StoredPrefs['theme'];
+    applyOptionsTheme(nextTheme);
+    void persistPrefPatch({ theme: nextTheme }, section);
+  });
   sideEl?.addEventListener('change', () => { void persistPrefPatch({ defaultSide: sideEl.value }, section); });
   maxLvlEl?.addEventListener('change', () => { void persistPrefPatch({ maxHeadingLevel: parseInt(maxLvlEl.value, 10) }, section); });
   pinnedEl?.addEventListener('change', () => { void persistPrefPatch({ defaultPinned: pinnedEl.checked }, section); });
@@ -346,12 +354,23 @@ function renderConfigs(): Promise<void> {
         const meta = document.createElement('div');
         meta.className = 'config-meta';
         const selectors = Array.isArray(cfg.selectors) ? cfg.selectors : [];
-        const selectorCount = selectors.length;
-        const metaParts: string[] = [];
-        metaParts.push(selectorCount ? msg('optionsSelectorsCount', String(selectorCount)) : '—');
-        if (cfg.includeHeadings) metaParts.push(msg('optionsIncludeHeadingsBadge'));
-        if (cfg.assistantSelector) metaParts.push(msg('optionsAssistantBadge'));
-        meta.textContent = metaParts.join(' · ');
+        const hasCustom = selectors.length > 0;
+        const hasScope = !!(cfg.scopeSelector && String(cfg.scopeSelector).trim());
+        if (hasCustom) {
+          const badge = document.createElement('span');
+          badge.className = 'config-badge config-badge-custom';
+          badge.textContent = msg('optionsCustomItemsBadge');
+          meta.appendChild(badge);
+        }
+        if (hasScope) {
+          const badge = document.createElement('span');
+          badge.className = 'config-badge config-badge-scope';
+          badge.textContent = msg('optionsScopeBadge');
+          meta.appendChild(badge);
+        }
+        if (!hasCustom && !hasScope) {
+          meta.textContent = '—';
+        }
         mainCol.append(pattern, meta);
 
         const del = document.createElement('button');
@@ -367,71 +386,63 @@ function renderConfigs(): Promise<void> {
         topRow.append(mainCol, del);
         li.appendChild(topRow);
 
-        // Individual selectors list (inspect & remove directly from options page)
-        if (selectors.length > 0 || cfg.assistantSelector) {
-          const selList = document.createElement('div');
-          selList.className = 'config-selector-list';
-          for (const sel of selectors) {
-            const chip = document.createElement('div');
-            chip.className = 'config-selector-row';
+        // Clean human-readable badges with per-item clear actions when both are configured
+        if (hasCustom && hasScope) {
+          const itemList = document.createElement('div');
+          itemList.className = 'config-selector-list';
 
-            const code = document.createElement('code');
-            code.className = 'config-selector-code';
-            code.textContent = sel.type + ':' + sel.expr;
-
-            const rmBtn = document.createElement('button');
-            rmBtn.type = 'button';
-            rmBtn.className = 'remove-site';
-            rmBtn.textContent = msg('symbolClose');
-            rmBtn.title = msg('buttonDeleteSelector');
-            rmBtn.setAttribute('aria-label', msg('buttonDeleteSelector'));
-            rmBtn.addEventListener('click', async () => {
-              const ok = await mutateConfigFromOptions({
-                type: TOC_MESSAGE.MUTATE_CONFIG,
-                operation: 'remove-selector',
-                urlPattern,
-                selector: { type: sel.type, expr: sel.expr }
-              });
-              if (!ok) {
-                showMessage(elementById('configs-list')?.closest('section') ?? null, msg('optionsSaveFailed'));
-                await renderConfigs();
-              }
+          const customRow = document.createElement('div');
+          customRow.className = 'config-selector-row';
+          const customLabel = document.createElement('span');
+          customLabel.className = 'config-item-label';
+          customLabel.textContent = msg('configCustomItemsTitle');
+          const rmCustomBtn = document.createElement('button');
+          rmCustomBtn.type = 'button';
+          rmCustomBtn.className = 'remove-site';
+          rmCustomBtn.textContent = msg('symbolClose');
+          rmCustomBtn.title = msg('pickerClearScope');
+          rmCustomBtn.setAttribute('aria-label', msg('pickerClearScope'));
+          rmCustomBtn.addEventListener('click', async () => {
+            const ok = await mutateConfigFromOptions({
+              type: TOC_MESSAGE.MUTATE_CONFIG,
+              operation: 'clear-selectors',
+              urlPattern
             });
+            if (!ok) {
+              showMessage(elementById('configs-list')?.closest('section') ?? null, msg('optionsSaveFailed'));
+              await renderConfigs();
+            }
+          });
+          customRow.append(customLabel, rmCustomBtn);
+          itemList.appendChild(customRow);
 
-            chip.append(code, rmBtn);
-            selList.appendChild(chip);
-          }
-          if (cfg.assistantSelector) {
-            const asstChip = document.createElement('div');
-            asstChip.className = 'config-selector-row';
-
-            const asstCode = document.createElement('code');
-            asstCode.className = 'config-selector-code';
-            asstCode.textContent = 'ai:' + cfg.assistantSelector;
-
-            const rmAsstBtn = document.createElement('button');
-            rmAsstBtn.type = 'button';
-            rmAsstBtn.className = 'remove-site';
-            rmAsstBtn.textContent = msg('symbolClose');
-            rmAsstBtn.title = msg('pickerClearAssistant');
-            rmAsstBtn.setAttribute('aria-label', msg('pickerClearAssistant'));
-            rmAsstBtn.addEventListener('click', async () => {
-              const ok = await mutateConfigFromOptions({
-                type: TOC_MESSAGE.MUTATE_CONFIG,
-                operation: 'set-site-options',
-                urlPattern,
-                assistantSelector: null
-              });
-              if (!ok) {
-                showMessage(elementById('configs-list')?.closest('section') ?? null, msg('optionsSaveFailed'));
-                await renderConfigs();
-              }
+          const scopeRow = document.createElement('div');
+          scopeRow.className = 'config-selector-row';
+          const scopeLabel = document.createElement('span');
+          scopeLabel.className = 'config-item-label';
+          scopeLabel.textContent = msg('configScopeTitle');
+          const rmScopeBtn = document.createElement('button');
+          rmScopeBtn.type = 'button';
+          rmScopeBtn.className = 'remove-site';
+          rmScopeBtn.textContent = msg('symbolClose');
+          rmScopeBtn.title = msg('pickerClearScope');
+          rmScopeBtn.setAttribute('aria-label', msg('pickerClearScope'));
+          rmScopeBtn.addEventListener('click', async () => {
+            const ok = await mutateConfigFromOptions({
+              type: TOC_MESSAGE.MUTATE_CONFIG,
+              operation: 'set-site-options',
+              urlPattern,
+              scopeSelector: null
             });
+            if (!ok) {
+              showMessage(elementById('configs-list')?.closest('section') ?? null, msg('optionsSaveFailed'));
+              await renderConfigs();
+            }
+          });
+          scopeRow.append(scopeLabel, rmScopeBtn);
+          itemList.appendChild(scopeRow);
 
-            asstChip.append(asstCode, rmAsstBtn);
-            selList.appendChild(asstChip);
-          }
-          li.appendChild(selList);
+          li.appendChild(itemList);
         }
 
         listEl.appendChild(li);
@@ -449,41 +460,6 @@ async function deleteSiteConfig(urlPattern: string): Promise<void> {
   if (cleared) return;
   showMessage(elementById('configs-list')?.closest('section') ?? null, msg('optionsSaveFailed'));
   await renderConfigs();
-}
-
-function wireAddConfigForm(): void {
-  const addBtn = elementById<HTMLButtonElement>('btn-add-config');
-  const patternEl = elementById<HTMLInputElement>('new-config-pattern');
-  const typeEl = elementById<HTMLSelectElement>('new-config-type');
-  const exprEl = elementById<HTMLInputElement>('new-config-expr');
-  if (!addBtn || !patternEl || !typeEl || !exprEl) return;
-
-  const submit = async () => {
-    const urlPattern = String(patternEl.value || '').trim();
-    const selType = typeEl.value === 'xpath' ? 'xpath' : 'css';
-    const selExpr = String(exprEl.value || '').trim();
-    const section = addBtn.closest('section');
-    if (!urlPattern || !/^https?:\/\//i.test(urlPattern) || !selExpr) {
-      showMessage(section, msg('errorInvalidSelector'));
-      return;
-    }
-    const ok = await mutateConfigFromOptions({
-      type: TOC_MESSAGE.MUTATE_CONFIG,
-      operation: 'add-selector',
-      urlPattern,
-      selector: { type: selType, expr: selExpr }
-    });
-    if (!ok) {
-      showMessage(section, msg('optionsSaveFailed'));
-      return;
-    }
-    exprEl.value = '';
-  };
-
-  addBtn.addEventListener('click', () => { void submit(); });
-  exprEl.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { e.preventDefault(); void submit(); }
-  });
 }
 
 // --- Backup & Restore (JSON) ---
@@ -565,6 +541,5 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 
 renderHowTo();
 wirePrefs();
-wireAddConfigForm();
 wireBackupRestore();
 void Promise.all([renderSites(), renderConfigs(), renderPrefs()]);

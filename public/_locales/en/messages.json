@@ -15,10 +15,6 @@
     "message": "TOC",
     "description": "Short text for Table of Contents"
   },
-  "buttonRefresh": {
-    "message": "Refresh",
-    "description": "Button text to refresh the TOC"
-  },
   "buttonPickElement": {
     "message": "Pick Element",
     "description": "Button text to activate element picker"
@@ -108,8 +104,8 @@
     "description": "Heading of the per-site selector config section"
   },
   "optionsNoConfigs": {
-    "message": "No custom selectors configured. Use \"Pick element\" in a page's TOC menu, or add one under Site Configuration.",
-    "description": "Empty state for the selector config list"
+    "message": "No site rules configured yet. Use \"Pick Element\" or \"Site Config\" on a page to pick user prompts or scope the conversation area.",
+    "description": "Empty state for the site config list"
   },
   "optionsEnabled": {
     "message": "Enabled",
@@ -250,7 +246,7 @@
     "description": "Quick-start step 2"
   },
   "optionsHowToStep3": {
-    "message": "Articles and docs build automatically from headings. On any AI chat window or custom page, click Pick Element once on a prompt or item to save a rule for that site.",
+    "message": "H1–H6 headings are on by default. On any AI chat window, click Pick Element once on a prompt; if unrelated sidebar headings appear, pick the conversation area in Site Config.",
     "description": "Quick-start step 3"
   },
   "optionsQuickHeading": {
@@ -457,28 +453,6 @@
     "message": "Confirm TOC elements",
     "description": "Title of the picker preview dialog"
   },
-  "pickerExcludedBadge": {
-    "message": "Excluded $COUNT$",
-    "description": "Badge showing how many negative samples have been excluded",
-    "placeholders": {
-      "count": {
-        "content": "$1",
-        "example": "1"
-      }
-    }
-  },
-  "pickerExcludeUnwanted": {
-    "message": "Exclude unwanted",
-    "description": "Button to click an unwanted element to exclude it from matched items"
-  },
-  "pickerExcludeUnwantedTip": {
-    "message": "Click an element that should not be included (such as an AI reply or sidebar item)",
-    "description": "Tooltip for Exclude unwanted button"
-  },
-  "pickerUndoExclude": {
-    "message": "Undo exclude",
-    "description": "Button to clear all excluded negative examples"
-  },
   "pickerRepick": {
     "message": "Re-pick",
     "description": "Button to restart primary element picking"
@@ -547,17 +521,9 @@
     "message": "Click a prompt or heading to build TOC · ↑↓ adjust level · Esc cancel",
     "description": "Top banner guidance during primary element picking"
   },
-  "pickerHintExclude": {
-    "message": "Click an unwanted element to exclude it · Esc to go back",
-    "description": "Top banner guidance during negative-sample exclusion picking"
-  },
   "pickerHintAssistant": {
     "message": "Click an AI reply block to scope sub-headings · Esc to go back",
     "description": "Top banner guidance during AI reply area picking"
-  },
-  "pickerNoDifferentiator": {
-    "message": "Could not separate that element automatically. Try Advanced options.",
-    "description": "Toast shown when negative-sample synthesis finds no separating CSS selector"
   },
   "buttonCancel": {
     "message": "Cancel",
@@ -582,15 +548,107 @@
     "description": "Summary text in site config dialog when using automatic detection"
   },
   "configPickToSetup": {
-    "message": "Pick elements on page",
+    "message": "Pick element",
     "description": "Quick action button in site config dialog to launch the element picker"
   },
-  "optionsAssistantBadge": {
-    "message": "AI reply area set",
-    "description": "Metadata badge when a site config includes an AI reply container selector"
+  "pickerClearScope": {
+    "message": "Clear",
+    "description": "Button to clear the picked conversation/content area or custom selection"
   },
-  "optionsAdvancedManualAdd": {
-    "message": "Advanced: manually add CSS / XPath rule",
-    "description": "Collapsible summary label for the manual selector form on the options page"
+  "pickerScopeBound": {
+    "message": "Conversation area set",
+    "description": "Status text when a conversation/content area scope is configured"
+  },
+  "pickerRepickScope": {
+    "message": "Re-pick area",
+    "description": "Button to re-pick the conversation/content area"
+  },
+  "pickerScopeAutoHint": {
+    "message": "Headings auto-scoped; pick area if extra headings appear",
+    "description": "Hint explaining default auto scoping when no explicit area is picked"
+  },
+  "pickerPickScope": {
+    "message": "Pick area",
+    "description": "Button to pick the conversation/content area"
+  },
+  "pickerConfirmScopeTitle": {
+    "message": "Confirm conversation area",
+    "description": "Title of the standalone conversation/content area confirmation dialog"
+  },
+  "pickerSwitchArea": {
+    "message": "Switch area ($CUR$/$TOTAL$)",
+    "description": "Button cycling through candidate container scopes",
+    "placeholders": {
+      "cur": {
+        "content": "$1",
+        "example": "1"
+      },
+      "total": {
+        "content": "$2",
+        "example": "3"
+      }
+    }
+  },
+  "pickerScopeMatchCount": {
+    "message": "Found $COUNT$ headings in this area",
+    "description": "Match count in standalone scope picker dialog",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "8"
+      }
+    }
+  },
+  "buttonSaveArea": {
+    "message": "Save area",
+    "description": "Primary button in scope confirmation dialog"
+  },
+  "pickerHintScope": {
+    "message": "Click the conversation or content area · ↑ expand / ↓ shrink · Esc cancel",
+    "description": "Top banner guidance during conversation/content area picking"
+  },
+  "configHeadingsTitle": {
+    "message": "Page headings (H1–H6)",
+    "description": "Pillar 1 title in Site Config"
+  },
+  "configHeadingsHint": {
+    "message": "Always on by default; toggle \"Selected only\" in the top bar anytime",
+    "description": "Pillar 1 description in Site Config"
+  },
+  "configHeadingsDefaultOn": {
+    "message": "On by default",
+    "description": "Badge showing H1-H6 headings are enabled by default"
+  },
+  "configCustomItemsTitle": {
+    "message": "User prompts / custom items",
+    "description": "Pillar 2 title in Site Config"
+  },
+  "configCustomItemsSet": {
+    "message": "Configured for this site",
+    "description": "Pillar 2 status when custom elements are configured"
+  },
+  "configCustomItemsUnset": {
+    "message": "Not set — pick a prompt in AI chat to add as top-level items",
+    "description": "Pillar 2 status when no custom elements are configured"
+  },
+  "configScopeTitle": {
+    "message": "Conversation / content area",
+    "description": "Pillar 3 title in Site Config"
+  },
+  "configScopeSet": {
+    "message": "Scoped to picked area (excludes sidebar/header headings)",
+    "description": "Pillar 3 status when a conversation/content area is set"
+  },
+  "configScopeAuto": {
+    "message": "Auto-detected — pick area if unrelated headings appear",
+    "description": "Pillar 3 status when using automatic region detection"
+  },
+  "optionsCustomItemsBadge": {
+    "message": "Custom items set",
+    "description": "Metadata badge on options page when custom prompt items are configured"
+  },
+  "optionsScopeBadge": {
+    "message": "Area scoped",
+    "description": "Metadata badge on options page when a conversation/content area is set"
   }
 }

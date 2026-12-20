@@ -145,7 +145,7 @@ async function removeEnabledByOrigin(origin: string): Promise<{ ok: boolean; rem
   }) as Promise<{ ok: boolean; removed: boolean; error: Error | null }>;
 }
 
-async function mutateTocConfigs(mutation: { operation: string; urlPattern: string; selector?: any; replace?: boolean; includeHeadings?: boolean; assistantSelector?: string | null }): Promise<any> {
+async function mutateTocConfigs(mutation: { operation: string; urlPattern: string; selector?: any; replace?: boolean; scopeSelector?: string | null }): Promise<any> {
   const KEY = BG_STORAGE_KEYS.TOC_CONFIGS;
   return serializedWrite('tocConfigs', async () => {
     try {
@@ -624,8 +624,7 @@ browser.runtime.onMessage.addListener((msg: TocRequest, sender: any, sendRespons
             urlPattern: msg.urlPattern,
             selector: msg.selector,
             replace: msg.replace,
-            includeHeadings: msg.includeHeadings,
-            assistantSelector: msg.assistantSelector
+            scopeSelector: msg.scopeSelector
           });
           sendResponse?.(result);
         } catch (_) { sendResponse?.({ ok: false, reason: 'storage-write-failed' }); }
