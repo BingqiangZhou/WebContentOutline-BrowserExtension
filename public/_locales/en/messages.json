@@ -43,10 +43,6 @@
     "message": "Move to right side",
     "description": "Quick settings action for moving the dock to the right"
   },
-  "pickerResultTitle": {
-    "message": "Selector Generated",
-    "description": "Title of the picker result dialog"
-  },
   "buttonSaveAsConfig": {
     "message": "Save as Site Config",
     "description": "Button text to save selector as site configuration"
@@ -59,29 +55,9 @@
     "message": "Site Configuration",
     "description": "Title of the configuration management dialog"
   },
-  "configSavedSelectors": {
-    "message": "Saved Selectors",
-    "description": "Label for saved selectors list"
-  },
-  "configNoSelectors": {
-    "message": "(None)",
-    "description": "Text displayed when no selectors are saved"
-  },
   "buttonClearConfig": {
     "message": "Clear Site Config",
     "description": "Button text to clear site configuration"
-  },
-  "buttonDeleteSelector": {
-    "message": "Delete this selector",
-    "description": "Tooltip for delete selector button"
-  },
-  "configSelectorPlaceholder": {
-    "message": "e.g. h2, .section-title",
-    "description": "Placeholder for the selector expression input"
-  },
-  "buttonAddSelector": {
-    "message": "Add",
-    "description": "Button text to add the entered selector"
   },
   "optionsTitle": {
     "message": "Web TOC Assistant Settings",
@@ -118,16 +94,6 @@
   "optionsDeleteConfig": {
     "message": "Delete this site's selectors",
     "description": "Accessible label for the delete-config button"
-  },
-  "optionsSelectorsCount": {
-    "message": "$COUNT$ selectors",
-    "description": "Selector count cell text; $COUNT$ is the number",
-    "placeholders": {
-      "count": {
-        "content": "$1",
-        "example": "3"
-      }
-    }
   },
   "optionsSaveFailed": {
     "message": "Save failed. Please retry.",
@@ -199,16 +165,6 @@
       }
     }
   },
-  "truncatedRecentTurns": {
-    "message": "For performance, only the most recent $max$ conversation turns are listed.",
-    "description": "Notice when a chatbot conversation is truncated to recent turns",
-    "placeholders": {
-      "max": {
-        "content": "$1",
-        "example": "50"
-      }
-    }
-  },
   "symbolClose": {
     "message": "×",
     "description": "Close symbol used in small UI buttons"
@@ -229,10 +185,6 @@
     "message": "Refresh Page",
     "description": "Clickable refresh button text shown in the extension context invalidated notice"
   },
-  "titleSuggest": {
-    "message": "Web TOC: this looks like an AI chat site — click to enable",
-    "description": "Icon title on a known AI chat site where the TOC is not enabled yet"
-  },
   "optionsHowToHeading": {
     "message": "Getting started",
     "description": "Heading of the quick-start section of the options page"
@@ -248,18 +200,6 @@
   "optionsHowToStep3": {
     "message": "H1–H6 headings are on by default. On any AI chat window, click Pick Element once on a prompt; if unrelated sidebar headings appear, pick the conversation area in Site Config.",
     "description": "Quick-start step 3"
-  },
-  "optionsQuickHeading": {
-    "message": "AI chat sites",
-    "description": "Heading of the one-click AI chat site section"
-  },
-  "optionsQuickDescription": {
-    "message": "Built-in support for the 4 core AI chat platforms below. For any other AI chat site, click the toolbar icon and use Pick Element on one of your prompts.",
-    "description": "Explanation under the AI chat site section heading"
-  },
-  "optionsQuickEnable": {
-    "message": "Enable",
-    "description": "Button that enables the TOC for one AI chat site"
   },
   "pinPanel": {
     "message": "Pin outline open",
@@ -277,14 +217,6 @@
     "message": "Show outline list",
     "description": "Tooltip and accessible label to restore the outline list body and edge preview lines"
   },
-  "promptsOnlyMode": {
-    "message": "Show prompts only",
-    "description": "Tooltip to filter chatbot outline to user prompts only"
-  },
-  "showAllChatItems": {
-    "message": "Show AI headings",
-    "description": "Tooltip to restore AI response headings in chatbot outline"
-  },
   "customOnlyMode": {
     "message": "Show selected items only",
     "description": "Tooltip to hide merged H1-H6 sub-headings and show only picked custom items"
@@ -292,10 +224,6 @@
   "showCustomHeadings": {
     "message": "Show H1–H6 sub-headings",
     "description": "Tooltip to restore merged H1-H6 sub-headings beneath picked custom items"
-  },
-  "loadAllTurns": {
-    "message": "Show all",
-    "description": "Action link to load all turns in a long chatbot conversation"
   },
   "pickerMatchCount": {
     "message": "Matched $COUNT$ elements",
@@ -321,45 +249,9 @@
       }
     }
   },
-  "pickerIncludeHeadings": {
-    "message": "Also include page H1–H6 as sub-headings",
-    "description": "Checkbox in picker dialog to merge page H1-H6 headings beneath picked items"
-  },
-  "pickerUseSimilar": {
-    "message": "Match similar",
-    "description": "Button to switch picker selector to generalized sibling-matching selector"
-  },
-  "pickerUseExact": {
-    "message": "Exact match",
-    "description": "Button to switch picker selector to the exact element selector"
-  },
-  "configUrlPatternLabel": {
-    "message": "URL pattern (supports *)",
-    "description": "Label for the URL pattern input in Site Config"
-  },
-  "configDisableChatbot": {
-    "message": "Disable AI chat mode on this site",
-    "description": "Checkbox label in Site Config to opt out of chatbot detection on this site"
-  },
-  "configIncludeHeadings": {
-    "message": "Also include H1–H6 as sub-headings",
-    "description": "Checkbox label in Site Config to merge page H1-H6 headings beneath custom selector items"
-  },
-  "errorInvalidUrlPattern": {
-    "message": "URL pattern must stay on this site.",
-    "description": "Error toast when a site-config URL pattern does not match the current origin"
-  },
   "buttonConfirmClear": {
     "message": "Confirm clear?",
     "description": "Second-click confirmation label on Clear Site Config"
-  },
-  "buttonReplaceConfig": {
-    "message": "Replace existing",
-    "description": "Primary button in picker result dialog when site already has saved selectors"
-  },
-  "buttonAppendSelector": {
-    "message": "Append",
-    "description": "Secondary button in picker result dialog to keep existing selectors and add the new one"
   },
   "optionsPrefsHeading": {
     "message": "Preferences",
@@ -413,18 +305,6 @@
     "message": "Remove site entry",
     "description": "Tooltip and aria-label to remove a site from the activation list"
   },
-  "optionsChatbotDisabledBadge": {
-    "message": "AI chat mode off",
-    "description": "Metadata tag when chatbot detection is disabled for a site config"
-  },
-  "optionsIncludeHeadingsBadge": {
-    "message": "Includes H1–H6",
-    "description": "Metadata tag when a site config merges H1-H6 sub-headings with custom selectors"
-  },
-  "optionsPatternPlaceholder": {
-    "message": "https://example.com/docs/*",
-    "description": "Placeholder for adding a URL pattern config on the options page"
-  },
   "optionsBackupHeading": {
     "message": "Backup & restore",
     "description": "Heading for JSON import/export section"
@@ -471,59 +351,9 @@
       }
     }
   },
-  "pickerClearAssistant": {
-    "message": "Clear",
-    "description": "Button to clear the optional AI reply container selector"
-  },
-  "pickerAdvancedOptions": {
-    "message": "Advanced options",
-    "description": "Summary label for collapsible advanced CSS/URL options"
-  },
-  "pickerPrimarySelectorLabel": {
-    "message": "Primary CSS selector",
-    "description": "Label for primary CSS selector input in Advanced options"
-  },
-  "pickerAssistantSelectorLabel": {
-    "message": "AI reply container selector (optional)",
-    "description": "Label for optional AI reply CSS selector input in Advanced options"
-  },
-  "pickerAssistantSelectorPlaceholder": {
-    "message": "Leave empty to auto-scope headings",
-    "description": "Placeholder for optional AI reply container selector input"
-  },
-  "pickerAppendInsteadOfReplace": {
-    "message": "Append to existing rules instead of replacing",
-    "description": "Checkbox in Advanced options to append rather than replace existing selectors"
-  },
-  "pickerAssistantBound": {
-    "message": "AI reply area set ($COUNT$)",
-    "description": "Status text when an AI reply container selector is configured",
-    "placeholders": {
-      "count": {
-        "content": "$1",
-        "example": "5"
-      }
-    }
-  },
-  "pickerRepickAssistant": {
-    "message": "Re-pick",
-    "description": "Button to re-pick the AI reply area"
-  },
-  "pickerAssistantAutoHint": {
-    "message": "Headings auto-scoped to conversation area",
-    "description": "Hint explaining default LCA heading scoping when no AI reply area is picked"
-  },
-  "pickerPickAssistant": {
-    "message": "Pick AI reply area",
-    "description": "Button to optionally pick an AI reply block"
-  },
   "pickerHintPrimary": {
     "message": "Click a prompt or heading to build TOC · ↑↓ adjust level · Esc cancel",
     "description": "Top banner guidance during primary element picking"
-  },
-  "pickerHintAssistant": {
-    "message": "Click an AI reply block to scope sub-headings · Esc to go back",
-    "description": "Top banner guidance during AI reply area picking"
   },
   "buttonCancel": {
     "message": "Cancel",
@@ -532,20 +362,6 @@
   "emptyPickAction": {
     "message": "Pick elements for TOC",
     "description": "Primary CTA button shown in empty TOC panel"
-  },
-  "configSummaryCustom": {
-    "message": "Custom rules ($COUNT$)",
-    "description": "Summary text in site config dialog when custom selectors are configured",
-    "placeholders": {
-      "count": {
-        "content": "$1",
-        "example": "1"
-      }
-    }
-  },
-  "configSummaryAuto": {
-    "message": "Automatic heading detection (H1–H6)",
-    "description": "Summary text in site config dialog when using automatic detection"
   },
   "configPickToSetup": {
     "message": "Pick element",

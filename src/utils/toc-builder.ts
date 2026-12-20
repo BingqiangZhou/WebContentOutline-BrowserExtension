@@ -2,10 +2,57 @@
 'use strict';
 
 import { collectBySelector, uniqueInDocumentOrder } from './dom-utils.js';
-import { getBoundedText } from './bounded-text.js';
 import { detectContentRegion } from './content-region.js';
 import { TOC_TEXT_MAX_LEN, TOC_MAX_ITEMS, TOC_MAX_CANDIDATES } from './constants.js';
 import { dedupeMirrorItems } from './core-utils.js';
+
+const HIDDEN_TEXT_CLASS_RE = /(?:^|\s)(?:sr-only|visually-hidden|cdk-visually-hidden|hide-visually)(?:\s|$)/i;
+
+function isHiddenTextNode(node: Node): boolean {
+  if (!node || (node as Element).nodeType !== 1) return false;
+  const el = node as Element;
+  try {
+    if (el.getAttribute?.('aria-hidden') === 'true') return true;
+  } catch {}
+  const cls = (el as any).className;
+  return typeof cls === 'string' && HIDDEN_TEXT_CLASS_RE.test(cls);
+}
+
+/** Extract bounded visible text from a DOM subtree, skipping visually-hidden nodes. */
+export function getBoundedText(
+  root: Node,
+  opts?: { maxChars?: number; maxNodes?: number; maxDepth?: number }
+): string {
+  const positiveInt = (v: unknown, fb: number) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n > 0 ? Math.max(1, Math.floor(n)) : fb;
+  };
+  const maxChars = positiveInt(opts?.maxChars, 200);
+  const maxNodes = positiveInt(opts?.maxNodes, 200);
+  const maxDepth = positiveInt(opts?.maxDepth, 8);
+  let text = '';
+  let visited = 0;
+  const stack: Array<{ node: Node; depth: number }> = [{ node: root, depth: 0 }];
+
+  while (stack.length && text.length < maxChars && visited < maxNodes) {
+    const item = stack.pop();
+    if (!item?.node) continue;
+    const { node, depth } = item;
+    visited++;
+    if (node.nodeType === 3 || node.nodeType === 4) {
+      const value = String(node.nodeValue || '');
+      if (value) text += value.slice(0, maxChars - text.length);
+      continue;
+    }
+    if (isHiddenTextNode(node) || depth >= maxDepth) continue;
+    const children = node.childNodes;
+    if (!children?.length) continue;
+    for (let i = children.length - 1; i >= 0; i--) {
+      stack.push({ node: children[i], depth: depth + 1 });
+    }
+  }
+  return text;
+}
 
     // Yield control back to the browser so a long TOC build does not block
     // input/animation on the main thread. Prefer scheduler.yield() (Chrome 129+,
@@ -471,13 +518,12 @@ export async function buildTocItems(cfg: { selectors?: Array<{ type: string; exp
       // True when every custom selector is just a generic heading tag list
       // (e.g. `h2`, `h1, h2, h3`) where region scoping is needed to keep
       // sidebar/footer headings out. More specific user-picked selectors
-      // (classes, attributes, combinators, XPath) are allowed to expand beyond
-      // a narrow auto-detected content region when the whole page has more matches.
+      // (classes, attributes, combinators) can expand beyond a narrow
+      // auto-detected content region when the whole page has more matches.
       var isGenericHeadingOnly = function(sels: Array<{ type: string; expr: string }>): boolean {
         for (var gi = 0; gi < sels.length; gi++) {
           var s = sels[gi];
           if (!s) continue;
-          if (s.type !== 'css') return false;
           var parts = String(s.expr || '').split(',');
           for (var pi = 0; pi < parts.length; pi++) {
             var p = parts[pi].trim().toLowerCase();
@@ -514,9 +560,8 @@ export async function buildTocItems(cfg: { selectors?: Array<{ type: string; exp
         for (var si = 0; si < result.items.length; si++) {
           result.items[si].source = 'custom';
         }
-        // H1–H6 sub-headings are enabled by default (unless explicitly opted out
-        // via `includeHeadings: false` in tests or legacy callers).
-        if (cfg.includeHeadings !== false) {
+        // Always merge H1–H6 sub-headings beneath picked custom items (3-pillar model).
+        {
           var customItems = result.items;
           if (customItems.length > 0) {
             for (var ci2 = 0; ci2 < customItems.length; ci2++) {

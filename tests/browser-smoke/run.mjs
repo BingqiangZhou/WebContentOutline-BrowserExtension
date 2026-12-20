@@ -2,11 +2,11 @@
 // Loads the built `.output/chrome-mv3` extension into headless Chromium via
 // Playwright, inspects the real CLOSED Shadow DOM over CDP (`DOM.getDocument`
 // with `pierce: true`), and verifies:
-//   1. First-run onboarding opens options.html with quick-start & AI chat buttons
+//   1. First-run onboarding opens options.html with quick-start guide
 //   2. Opt-in default (no DOM trace before the user enables a site)
 //   3. Article content-region & hidden filtering, closed-shadow isolation, scroll
-//   4. Chatbot snapshots (ChatGPT + streaming append, Claude, Gemini, DeepSeek, Agnes)
-//   5. In-panel search filtering, Escape clear-then-close, and live updates
+//   4. 3-pillar visual picking across 5 real AI chat DOM snapshots (+ streaming append & scope picking)
+//   5. Single-row direct toolbar (no search box), hide-list toggle, and Escape close
 //   6. Disable / full shadow-host teardown
 //
 // Run: `npm run test:browser` (after `npm run build`).

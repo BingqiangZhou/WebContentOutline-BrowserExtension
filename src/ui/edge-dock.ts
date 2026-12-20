@@ -1,7 +1,9 @@
 
 'use strict';
 
-import { msg, getBadgePosByHost, setBadgePosByHost, cleanupOwnedElements, normalizeSide } from '../utils/toc-utils.js';
+import { msg, normalizeSide } from '../utils/core-utils.js';
+import { getBadgePosByHost, setBadgePosByHost } from '../utils/storage.js';
+import { cleanupOwnedElements } from '../utils/dom-utils.js';
 import { createDragController, DragState } from '../utils/drag-helper.js';
 import { EXTENSION_OWNER } from '../utils/constants.js';
 import { getTocShadowRootSync } from './shadow-root.js';
@@ -229,7 +231,7 @@ export function renderEdgeDock(options: EdgeDockOptions) {
 
   function isPreviewItemVisible(item: DockItem | undefined): boolean {
     if (!item) return false;
-    if (promptsOnly && (item.source === 'ai' || item.source === 'custom-heading')) return false;
+    if (promptsOnly && item.source === 'custom-heading') return false;
     return true;
   }
 

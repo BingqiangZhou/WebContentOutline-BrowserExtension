@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { Resvg } from '@resvg/resvg-js';
-import { cp, mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -10,9 +10,7 @@ import {
 } from './brand-common.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const ICON_SVG_DIR = path.join(ROOT, 'icons', 'svg');
-const ICON_PNG_DIR = path.join(ROOT, 'icons', 'png');
-const PUBLIC_ICON_DIR = path.join(ROOT, 'public/icons');
+const PUBLIC_ICON_DIR = path.join(ROOT, 'public', 'icons');
 const BRAND_DIR = path.join(ROOT, 'branding', 'assets');
 const ICON_SIZES = [16, 32, 48, 128];
 
@@ -50,7 +48,7 @@ const COPY = {
 
 // ── Helpers ───────────────────────────────────────────────────────────────
 async function ensureDirs() {
-  for (const d of [ICON_SVG_DIR, ICON_PNG_DIR, path.join(PUBLIC_ICON_DIR, 'svg'), path.join(PUBLIC_ICON_DIR, 'png'), BRAND_DIR])
+  for (const d of [path.join(PUBLIC_ICON_DIR, 'svg'), path.join(PUBLIC_ICON_DIR, 'png'), BRAND_DIR])
     await mkdir(d, { recursive: true });
 }
 
@@ -81,11 +79,6 @@ async function renderPng(svg, rel, width, locale = 'en') {
     font: resvgFontOptions(locale),
   });
   await writeWithRetry(t, renderer.render().asPng());
-}
-
-async function syncRuntimeIconsToPublic() {
-  await cp(ICON_SVG_DIR, path.join(PUBLIC_ICON_DIR, 'svg'), { recursive: true, force: true });
-  await cp(ICON_PNG_DIR, path.join(PUBLIC_ICON_DIR, 'png'), { recursive: true, force: true });
 }
 
 // ── Runtime / master icon SVGs ────────────────────────────────────────────
@@ -230,13 +223,12 @@ async function generate() {
 
   const enabledSvg = documentOutlineSvg('enabled');
   const disabledSvg = documentOutlineSvg('disabled');
-  await writeText('icons/svg/toc-enabled.svg', enabledSvg);
-  await writeText('icons/svg/toc-disabled.svg', disabledSvg);
+  await writeText('public/icons/svg/toc-enabled.svg', enabledSvg);
+  await writeText('public/icons/svg/toc-disabled.svg', disabledSvg);
   for (const size of ICON_SIZES) {
-    await renderPng(enabledSvg, `icons/png/toc-enabled-${size}.png`, size);
-    await renderPng(disabledSvg, `icons/png/toc-disabled-${size}.png`, size);
+    await renderPng(enabledSvg, `public/icons/png/toc-enabled-${size}.png`, size);
+    await renderPng(disabledSvg, `public/icons/png/toc-disabled-${size}.png`, size);
   }
-  await syncRuntimeIconsToPublic();
 
   await writeText('branding/assets/web-toc-assistant-mark-enabled.svg', standaloneMarkSvg('enabled'));
   await writeText('branding/assets/web-toc-assistant-mark-disabled.svg', standaloneMarkSvg('disabled'));

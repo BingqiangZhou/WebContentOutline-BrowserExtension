@@ -61,7 +61,7 @@ const COPY = {
         '100% local — nothing leaves your browser',
         'No tracking, telemetry or uploads',
         'Closed Shadow DOM, zero style clashes',
-        'Chrome, Edge and Firefox (MV3)',
+        'Chrome & Edge (MV3)',
       ],
     },
     footer: {
@@ -114,7 +114,7 @@ const COPY = {
         '所有处理均在浏览器本地完成',
         '不收集、不上传、不追踪',
         'closed Shadow DOM 隔离，不污染页面',
-        '支持 Chrome、Edge 与 Firefox',
+        '支持 Chrome 与 Edge (MV3)',
       ],
     },
     footer: {

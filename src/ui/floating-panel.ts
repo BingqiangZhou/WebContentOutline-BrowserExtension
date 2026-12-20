@@ -1,13 +1,8 @@
 
 'use strict';
 
-import {
-  msg,
-  scrollToElement,
-  cleanupOwnedElements,
-  isTocContentIdentical,
-  normalizeSide
-} from '../utils/toc-utils.js';
+import { msg, isTocContentIdentical, normalizeSide } from '../utils/core-utils.js';
+import { scrollToElement, cleanupOwnedElements } from '../utils/dom-utils.js';
 import { EXTENSION_OWNER, PANEL_WIDTH_MIN, PANEL_WIDTH_MAX } from '../utils/constants.js';
 import { NAV_LOCK_MS } from '../core/nav-lock.js';
 import { getTocShadowRootSync } from './shadow-root.js';
@@ -38,9 +33,6 @@ interface TocMeta {
   truncated: boolean;
   maxItems: number;
   totalCandidates: number;
-  /** 'max-turns' — chatbot conversation truncated to recent turns (uses a
-   *  dedicated notice); absent — generic item-cap notice. */
-  reason?: string;
 }
 
 interface FloatingPanelOpts {
@@ -73,12 +65,10 @@ interface FloatingPanelOpts {
   panelWidth?: number;
   /** Invoked when the user finishes resizing the panel width. */
   onResizeWidth?: (width: number) => void;
-  /** Chatbot mode: show only user prompts (hide AI response headings). */
+  /** Custom+headings mode: show only picked items (hide merged H1–H6 sub-headings). */
   promptsOnly?: boolean;
-  /** Invoked when the user toggles prompts-only mode. */
+  /** Invoked when the user toggles selected-only mode. */
   onTogglePromptsOnly?: (next: boolean) => void;
-  /** Invoked when the user clicks "Load all turns" on a truncated chat outline. */
-  onLoadAllTurns?: () => void;
   /** Mark the blank top-bar area as a vertical-drag zone (dragging is owned by edge-dock). */
   draggable?: boolean;
   navLock?: { lock: (durationMs?: number) => void; unlock: () => void; isLocked: () => boolean };
@@ -108,7 +98,6 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     var onResizeWidth: ((width: number) => void) | undefined = typeof opts.onResizeWidth === 'function' ? opts.onResizeWidth : undefined;
     var promptsOnly = !!opts.promptsOnly;
     var onTogglePromptsOnly: ((next: boolean) => void) | undefined = typeof opts.onTogglePromptsOnly === 'function' ? opts.onTogglePromptsOnly : undefined;
-    var onLoadAllTurns: (() => void) | undefined = typeof opts.onLoadAllTurns === 'function' ? opts.onLoadAllTurns : undefined;
     var currentSide = normalizeSide(side);
     var pointerInList = false;
     // Track collapsed parent sections by underlying heading element so state survives streaming rebuilds.
@@ -220,17 +209,12 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       return (text && text !== key) ? text : fallback;
     }
 
-    // --- Prompts-only / custom-only toggle button (shown on chatbot or custom+headings outlines) ---
+    // --- Selected-only toggle button (shown when custom items have merged H1–H6 sub-headings) ---
     var promptsBtn: HTMLButtonElement | null = null;
     function syncPromptsButton(): void {
       if (!promptsBtn) return;
-      var isCustomHybrid = !hasChatbotItems() && hasCustomSubHeadings();
-      var labelKey = isCustomHybrid
-        ? (promptsOnly ? 'showCustomHeadings' : 'customOnlyMode')
-        : (promptsOnly ? 'showAllChatItems' : 'promptsOnlyMode');
-      var fallback = isCustomHybrid
-        ? (promptsOnly ? 'Show H1–H6 sub-headings' : 'Selected items only')
-        : (promptsOnly ? 'Show AI headings' : 'Prompts only');
+      var labelKey = promptsOnly ? 'showCustomHeadings' : 'customOnlyMode';
+      var fallback = promptsOnly ? 'Show H1–H6 sub-headings' : 'Selected items only';
       var text = msg(labelKey);
       var label = (text && text !== labelKey) ? text : fallback;
       promptsBtn.setAttribute('aria-pressed', promptsOnly ? 'true' : 'false');
@@ -471,7 +455,7 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       if (index < 0 || index >= items.length) return false;
       var curLvl = items[index].level || 2;
       for (var j = index + 1; j < items.length; j++) {
-        if (promptsOnly && (items[j].source === 'ai' || items[j].source === 'custom-heading')) continue;
+        if (promptsOnly && items[j].source === 'custom-heading') continue;
         return (items[j].level || 2) > curLvl;
       }
       return false;
@@ -491,13 +475,6 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       return false;
     }
 
-    function hasChatbotItems(): boolean {
-      for (var i = 0; i < items.length; i++) {
-        if (items[i].source === 'user' || items[i].source === 'ai') return true;
-      }
-      return false;
-    }
-
     function hasCustomSubHeadings(): boolean {
       for (var i = 0; i < items.length; i++) {
         if (items[i].source === 'custom-heading') return true;
@@ -506,7 +483,7 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     }
 
     function isItemShown(item: TocItem, index?: number): boolean {
-      if (promptsOnly && (item.source === 'ai' || item.source === 'custom-heading')) return false;
+      if (promptsOnly && item.source === 'custom-heading') return false;
       if (typeof index === 'number' && isHiddenByCollapse(index)) return false;
       return true;
     }
@@ -524,7 +501,7 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
           node.classList.toggle('toc-item-collapsed', hasChild && !!items[i].el && collapsedParents.has(items[i].el));
         }
       }
-      var hasSubToggle = !listHidden && (hasChatbotItems() || hasCustomSubHeadings());
+      var hasSubToggle = !listHidden && hasCustomSubHeadings();
       if (promptsBtn) {
         promptsBtn.hidden = !hasSubToggle;
         if (hasSubToggle) syncPromptsButton();
@@ -562,39 +539,12 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
         note.setAttribute('role', 'note');
         note.setAttribute('aria-live', 'polite');
         var max = currentTocMeta.maxItems || 400;
-        if (currentTocMeta.reason === 'max-turns') {
-          var turnsMsg = msg('truncatedRecentTurns', String(max));
-          note.textContent = (turnsMsg && turnsMsg !== 'truncatedRecentTurns') ? turnsMsg : '';
-          if (onLoadAllTurns && note.textContent) {
-            var loadAllLink = document.createElement('span');
-            loadAllLink.className = 'toc-load-all-link';
-            loadAllLink.setAttribute('role', 'button');
-            loadAllLink.tabIndex = 0;
-            var loadLabel = msg('loadAllTurns');
-            loadAllLink.textContent = (loadLabel && loadLabel !== 'loadAllTurns') ? loadLabel : 'Show all';
-            loadAllLink.addEventListener('click', function(ev) {
-              ev.preventDefault();
-              ev.stopPropagation();
-              onLoadAllTurns && onLoadAllTurns();
-            });
-            loadAllLink.addEventListener('keydown', function(ev) {
-              if (ev.key === 'Enter' || ev.key === ' ') {
-                ev.preventDefault();
-                ev.stopPropagation();
-                onLoadAllTurns && onLoadAllTurns();
-              }
-            });
-            note.appendChild(document.createTextNode(' '));
-            note.appendChild(loadAllLink);
-          }
+        var msgWithMax = msg('truncatedNoticeWithMax', String(max));
+        if (msgWithMax && msgWithMax !== 'truncatedNoticeWithMax') {
+          note.textContent = msgWithMax;
         } else {
-          var msgWithMax = msg('truncatedNoticeWithMax', String(max));
-          if (msgWithMax && msgWithMax !== 'truncatedNoticeWithMax') {
-            note.textContent = msgWithMax;
-          } else {
-            var msgText = msg('truncatedNotice');
-            note.textContent = (msgText && msgText !== 'truncatedNotice') ? msgText : '';
-          }
+          var msgText = msg('truncatedNotice');
+          note.textContent = (msgText && msgText !== 'truncatedNotice') ? msgText : '';
         }
         if (note.textContent) list.appendChild(note);
       }
@@ -855,11 +805,7 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     panel.__TOC_CLEANUP__ = function() { cleanup(); };
 
     function sameNoticeState(m1: TocMeta | null, m2: TocMeta | null): boolean {
-      var t1 = !!(m1 && m1.truncated);
-      var t2 = !!(m2 && m2.truncated);
-      if (t1 !== t2) return false;
-      if (!t1) return true;
-      return String((m1 && m1.reason) || '') === String((m2 && m2.reason) || '');
+      return !!(m1 && m1.truncated) === !!(m2 && m2.truncated);
     }
 
     function tryAppendUpdate(newItems: TocItem[], newTocMeta: TocMeta | null): boolean {

@@ -27,7 +27,6 @@
 
   --toc-link: #4f46e5;
   --toc-link-hover: #4338ca;
-  --toc-source-user: #4f46e5;
   --toc-source-custom: #10b981;
   --toc-scope-accent: #0d9488;
   --toc-scope-soft: rgba(13, 148, 136, 0.10);
@@ -154,7 +153,6 @@
   max-height: 70vh !important;
   z-index: var(--toc-z-index) !important;
   background: var(--toc-bg-panel) !important;
-  -webkit-backdrop-filter: var(--toc-glass-blur) !important;
   backdrop-filter: var(--toc-glass-blur) !important;
   color: var(--toc-text-primary) !important;
   border: 1px solid var(--toc-border) !important;
@@ -352,7 +350,6 @@
   background: var(--toc-dock-rail-hover-bg) !important;
   border-color: var(--toc-dock-rail-hover-border) !important;
   box-shadow: var(--toc-dock-rail-hover-shadow) !important;
-  -webkit-backdrop-filter: blur(12px) saturate(160%) !important;
   backdrop-filter: blur(12px) saturate(160%) !important;
 }
 
@@ -423,20 +420,9 @@
 
 /* Source-colored edge dock preview lines: stay calm neutral while resting so
    reading is undisturbed, revealing subtle accent colors only on dock hover/focus. */
-.toc-edge-dock-toc:hover .toc-edge-dock-preview-line[data-source="user"],
-.toc-edge-dock-toc:focus-within .toc-edge-dock-preview-line[data-source="user"] {
-  background: var(--toc-source-user) !important;
-}
-
 .toc-edge-dock-toc:hover .toc-edge-dock-preview-line[data-source="custom"],
 .toc-edge-dock-toc:focus-within .toc-edge-dock-preview-line[data-source="custom"] {
   background: var(--toc-source-custom) !important;
-}
-
-.toc-edge-dock-preview-line[data-source="user"]:hover,
-.toc-edge-dock-preview-line[data-source="user"]:focus-visible {
-  background: var(--toc-source-user) !important;
-  box-shadow: 0 0 0 3px var(--toc-preview-active-glow) !important;
 }
 
 .toc-edge-dock-preview-line[data-source="custom"]:hover,
@@ -485,7 +471,6 @@
   right: 20px !important;
   z-index: var(--toc-z-index) !important;
   background: var(--toc-bg-overlay) !important;
-  -webkit-backdrop-filter: var(--toc-glass-blur) !important;
   backdrop-filter: var(--toc-glass-blur) !important;
   color: var(--toc-text-primary) !important;
   border: 1px solid var(--toc-border) !important;
@@ -745,7 +730,6 @@
   border-radius: 12px !important;
   border: 1px solid var(--toc-border-toast) !important;
   background: var(--toc-bg-toast) !important;
-  -webkit-backdrop-filter: var(--toc-glass-blur) !important;
   backdrop-filter: var(--toc-glass-blur) !important;
   color: var(--toc-text-primary) !important;
   box-shadow: var(--toc-shadow-toast) !important;
@@ -818,8 +802,6 @@
    ============================================================================ */
 .toc-btn {
   appearance: none !important;
-  -webkit-appearance: none !important;
-  -moz-appearance: none !important;
   border: 0 !important;
   background: transparent !important;
   cursor: pointer !important;
@@ -1052,8 +1034,7 @@
   color: var(--toc-text-muted) !important;
 }
 
-/* Source indicator: inset pill bar for user-sourced or custom-picked items */
-.toc-item[data-source="user"]::before,
+/* Source indicator: inset pill bar for custom-picked items */
 .toc-item[data-source="custom"]::before {
   content: '' !important;
   position: absolute !important;
@@ -1062,14 +1043,9 @@
   bottom: 6px !important;
   width: 2.5px !important;
   border-radius: 999px !important;
-  background: var(--toc-source-user) !important;
-}
-
-.toc-item[data-source="custom"]::before {
   background: var(--toc-source-custom) !important;
 }
 
-.toc-item[data-source="user"][data-level="1"],
 .toc-item[data-source="custom"][data-level="1"] {
   padding-left: 13px !important;
 }
@@ -1088,7 +1064,7 @@
   text-decoration: none !important;
 }
 
-.toc-item.active:not([data-source="user"]):not([data-source="custom"])::before {
+.toc-item.active:not([data-source="custom"])::before {
   content: '' !important;
   position: absolute !important;
   left: 3px !important;
@@ -1306,18 +1282,6 @@
   transform: translateX(-1px) rotate(-45deg) !important;
 }
 
-.toc-load-all-link {
-  display: inline !important;
-  color: var(--toc-link) !important;
-  cursor: pointer !important;
-  text-decoration: underline !important;
-  font-weight: 500 !important;
-}
-
-.toc-load-all-link:hover {
-  color: var(--toc-link-hover) !important;
-}
-
 /* Inner-edge panel width resize handle with centered Indigo pill cue */
 .toc-resize-handle {
   position: absolute !important;
@@ -1397,124 +1361,7 @@
 }
 
 /* ============================================================================
-   Dark Theme Support (System Dark unless explicitly forced Light)
-   ============================================================================ */
-@media (prefers-color-scheme: dark) {
-  :host(:not([data-toc-theme="light"])) {
-    color: #f3f4f6;
-    color-scheme: dark;
-
-    /* Brand Indigo & Semantic Accents (Dark) */
-    --toc-accent: #818cf8;
-    --toc-accent-hover: #6366f1;
-    --toc-accent-soft: rgba(129, 140, 248, 0.16);
-    --toc-accent-soft-strong: rgba(129, 140, 248, 0.24);
-    --toc-accent-border: rgba(129, 140, 248, 0.34);
-    --toc-focus-ring: rgba(129, 140, 248, 0.65);
-
-    --toc-link: #818cf8;
-    --toc-link-hover: #a5b4fc;
-    --toc-source-user: #818cf8;
-    --toc-source-custom: #34d399;
-    --toc-scope-accent: #2dd4bf;
-    --toc-scope-soft: rgba(45, 212, 191, 0.14);
-    --toc-scope-border: rgba(45, 212, 191, 0.32);
-
-    /* Frosted Glass Surfaces (Dark) */
-    --toc-bg-panel: rgba(24, 24, 29, 0.84);
-    --toc-bg-overlay: rgba(24, 24, 29, 0.90);
-    --toc-bg-toast: rgba(24, 24, 29, 0.92);
-    --toc-bg-header: rgba(255, 255, 255, 0.035);
-    --toc-bg-surface: rgba(255, 255, 255, 0.045);
-    --toc-bg-surface-hover: rgba(255, 255, 255, 0.07);
-    --toc-bg-footer: rgba(255, 255, 255, 0.025);
-
-    /* Interactive States (Dark) */
-    --toc-bg-hover: rgba(255, 255, 255, 0.08);
-    --toc-bg-hover-strong: rgba(255, 255, 255, 0.14);
-    --toc-bg-close-hover: rgba(255, 255, 255, 0.10);
-    --toc-bg-hover-item: rgba(255, 255, 255, 0.065);
-    --toc-bg-active-item: rgba(129, 140, 248, 0.18);
-    --toc-bg-hover-item-strong: rgba(129, 140, 248, 0.25);
-
-    /* Typography Colors (Dark) */
-    --toc-text-primary: #f3f4f6;
-    --toc-text-secondary: #d1d5db;
-    --toc-text-muted: #9ca3af;
-    --toc-text-btn: #d1d5db;
-    --toc-text-btn-hover: #f9fafb;
-    --toc-text-on-accent: #ffffff;
-    --toc-text-item-active: #c7d2fe;
-    --toc-text-item-hover: #f9fafb;
-
-    /* Status Pill (Dark) */
-    --toc-status-bg: rgba(52, 211, 153, 0.14);
-    --toc-status-border: rgba(52, 211, 153, 0.30);
-    --toc-status-text: #6ee7b7;
-
-    /* Buttons (Dark) */
-    --toc-bg-btn-primary: #6366f1;
-    --toc-bg-btn-primary-hover: #4f46e5;
-    --toc-shadow-btn-primary: 0 1px 3px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.16);
-    --toc-bg-btn-danger: #e11d48;
-    --toc-bg-btn-danger-hover: #f43f5e;
-    --toc-shadow-btn-danger: 0 1px 3px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.14);
-    --toc-bg-btn-subtle: rgba(255, 255, 255, 0.07);
-    --toc-bg-btn-subtle-hover: rgba(255, 255, 255, 0.13);
-    --toc-border-btn: rgba(255, 255, 255, 0.18);
-    --toc-border-btn-hover: rgba(255, 255, 255, 0.30);
-    --toc-border-btn-clear: rgba(251, 113, 133, 0.42);
-    --toc-text-btn-clear: #fda4af;
-    --toc-bg-btn-clear-hover: rgba(244, 63, 94, 0.18);
-    --toc-bg-btn-clear-active: rgba(244, 63, 94, 0.28);
-
-    /* Borders & Elevation (Dark) */
-    --toc-border: rgba(255, 255, 255, 0.11);
-    --toc-border-subtle: rgba(255, 255, 255, 0.08);
-    --toc-border-toast: rgba(255, 255, 255, 0.13);
-    --toc-specular: inset 0 1px 0 rgba(255, 255, 255, 0.07);
-    --toc-shadow-panel: 0 16px 40px rgba(0, 0, 0, 0.48), 0 2px 10px rgba(0, 0, 0, 0.28), var(--toc-specular);
-    --toc-shadow-overlay: 0 22px 48px rgba(0, 0, 0, 0.56), 0 4px 14px rgba(0, 0, 0, 0.32), var(--toc-specular);
-    --toc-shadow-toast: 0 14px 36px rgba(0, 0, 0, 0.50), 0 2px 10px rgba(0, 0, 0, 0.30), var(--toc-specular);
-
-    /* Semantic Toast & Notice (Dark) */
-    --toc-border-toast-info: #818cf8;
-    --toc-border-toast-success: #34d399;
-    --toc-border-toast-warning: #fbbf24;
-    --toc-border-toast-error: #fb7185;
-    --toc-bg-notice: rgba(120, 53, 15, 0.45);
-    --toc-notice-text: #fde68a;
-    --toc-notice-border: rgba(251, 191, 36, 0.35);
-
-    /* Scrollbar (Dark) */
-    --toc-scrollbar-thumb: rgba(255, 255, 255, 0.20);
-    --toc-scrollbar-thumb-hover: rgba(255, 255, 255, 0.36);
-
-    /* Edge Dock Preview Rail (Dark) */
-    --toc-dock-rail-hover-bg: rgba(24, 24, 29, 0.78);
-    --toc-dock-rail-hover-border: rgba(255, 255, 255, 0.12);
-    --toc-dock-rail-hover-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
-    --toc-preview-active-glow: rgba(129, 140, 248, 0.32);
-    --toc-preview-hover-glow: rgba(129, 140, 248, 0.24);
-  }
-
-  :host(:not([data-toc-theme="light"])) .toc-edge-dock {
-    --toc-dock-bg: #242424;
-    --toc-dock-color: #e5e7eb;
-    --toc-dock-border: rgba(255, 255, 255, 0.12);
-    --toc-dock-hover: #303030;
-    --toc-dock-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
-  }
-
-  :host(:not([data-toc-theme="light"])) .toc-floating,
-  :host(:not([data-toc-theme="light"])) .toc-overlay,
-  :host(:not([data-toc-theme="light"])) .toc-toast-container {
-    color-scheme: dark !important;
-  }
-}
-
-/* ============================================================================
-   Explicit Theme Override via [data-toc-theme="dark" | "light"]
+   Dark Theme (Resolved onto [data-toc-theme="dark"] by shadow-root.ts)
    ============================================================================ */
 :host([data-toc-theme="dark"]) {
   color: #f3f4f6;
@@ -1529,7 +1376,6 @@
 
   --toc-link: #818cf8;
   --toc-link-hover: #a5b4fc;
-  --toc-source-user: #818cf8;
   --toc-source-custom: #34d399;
   --toc-scope-accent: #2dd4bf;
   --toc-scope-soft: rgba(45, 212, 191, 0.14);

@@ -18,7 +18,7 @@ import {
   buildPickerSelectors,
   cssPathFor
 } from './css-selector.js';
-import { validateSelectorExpression } from './core-utils.js';
+import { isValidCssSelector } from './core-utils.js';
 
 export type PickerCandidateKind = 'semantic' | 'class' | 'structural' | 'exact';
 
@@ -367,7 +367,7 @@ export function synthesizePickerCandidates(target: Element, opts?: SynthesizeOpt
 
   for (var h = 0; h < hyps.length; h++) {
     var hyp = hyps[h];
-    if (!validateSelectorExpression('css', hyp.selector)) continue;
+    if (!isValidCssSelector(hyp.selector)) continue;
 
     var matched: Element[];
     try {
@@ -675,7 +675,7 @@ export function synthesizeScopeCandidates(target: Element, opts?: SynthesizeScop
   var evaluated: Array<PickerCandidate & { node: Element }> = [];
   for (var h = 0; h < hyps.length; h++) {
     var hyp = hyps[h];
-    if (!validateSelectorExpression('css', hyp.selector)) continue;
+    if (!isValidCssSelector(hyp.selector)) continue;
     var matched: Element[];
     try {
       matched = Array.from(document.querySelectorAll(hyp.selector));

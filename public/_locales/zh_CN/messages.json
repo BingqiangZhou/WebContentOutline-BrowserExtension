@@ -43,10 +43,6 @@
     "message": "移动到右侧",
     "description": "将工具条移动到右侧的快捷操作"
   },
-  "pickerResultTitle": {
-    "message": "已生成选择器",
-    "description": "拾取结果对话框的标题"
-  },
   "buttonSaveAsConfig": {
     "message": "保存为站点配置",
     "description": "将选择器保存为站点配置的按钮文本"
@@ -59,29 +55,9 @@
     "message": "站点配置",
     "description": "配置管理对话框的标题"
   },
-  "configSavedSelectors": {
-    "message": "已保存选择器",
-    "description": "已保存选择器列表的标签"
-  },
-  "configNoSelectors": {
-    "message": "（无）",
-    "description": "没有保存选择器时显示的文本"
-  },
   "buttonClearConfig": {
     "message": "清空站点配置",
     "description": "清空站点配置的按钮文本"
-  },
-  "buttonDeleteSelector": {
-    "message": "删除该选择器",
-    "description": "删除选择器按钮的提示文本"
-  },
-  "configSelectorPlaceholder": {
-    "message": "例如 h2, .section-title",
-    "description": "选择器表达式输入框的占位文本"
-  },
-  "buttonAddSelector": {
-    "message": "添加",
-    "description": "添加所输入选择器的按钮文本"
   },
   "optionsTitle": {
     "message": "Web TOC Assistant 设置",
@@ -118,16 +94,6 @@
   "optionsDeleteConfig": {
     "message": "删除该站点的选择器",
     "description": "删除配置按钮的无障碍标签"
-  },
-  "optionsSelectorsCount": {
-    "message": "$COUNT$ 个选择器",
-    "description": "选择器数量单元格文本；$COUNT$ 为数量",
-    "placeholders": {
-      "count": {
-        "content": "$1",
-        "example": "3"
-      }
-    }
   },
   "optionsSaveFailed": {
     "message": "保存失败，请重试",
@@ -199,16 +165,6 @@
       }
     }
   },
-  "truncatedRecentTurns": {
-    "message": "为保证性能，仅列出最近 $max$ 轮对话。",
-    "description": "聊天对话被截断为最近几轮时的提示",
-    "placeholders": {
-      "max": {
-        "content": "$1",
-        "example": "50"
-      }
-    }
-  },
   "symbolClose": {
     "message": "×",
     "description": "关闭符号，用于小按钮"
@@ -229,10 +185,6 @@
     "message": "刷新页面",
     "description": "扩展上下文失效通知中的可点击刷新按钮文本"
   },
-  "titleSuggest": {
-    "message": "Web TOC：检测到 AI 对话站点，点击开启目录",
-    "description": "已知 AI 对话站点且尚未启用目录时的图标标题"
-  },
   "optionsHowToHeading": {
     "message": "快速上手",
     "description": "选项页快速上手分区的标题"
@@ -248,18 +200,6 @@
   "optionsHowToStep3": {
     "message": "页面 H1–H6 标题默认开启；在任意 AI 对话窗口点一次「拾取元素」选择你的提问，如有侧边栏等无关标题混入，再在「站点配置」中框选对话区域即可。",
     "description": "快速上手第 3 步"
-  },
-  "optionsQuickHeading": {
-    "message": "AI 对话站点",
-    "description": "一键开启 AI 对话站点分区的标题"
-  },
-  "optionsQuickDescription": {
-    "message": "下方 4 个核心 AI 平台开箱即用；其他任意 AI 对话网站只需点击工具栏图标开启，再用「拾取元素」点一下你的提问即可支持。",
-    "description": "AI 对话站点分区标题下方的说明"
-  },
-  "optionsQuickEnable": {
-    "message": "开启",
-    "description": "为单个 AI 对话站点开启目录的按钮"
   },
   "pinPanel": {
     "message": "固定目录面板",
@@ -277,14 +217,6 @@
     "message": "显示目录列表",
     "description": "恢复显示目录列表与边缘预览横线的按钮提示与无障碍标签"
   },
-  "promptsOnlyMode": {
-    "message": "仅看我的提问",
-    "description": "筛选 AI 对话目录仅显示用户提问的提示"
-  },
-  "showAllChatItems": {
-    "message": "显示 AI 回复标题",
-    "description": "恢复显示 AI 回复内标题的提示"
-  },
   "customOnlyMode": {
     "message": "仅看自选元素",
     "description": "筛选自定义混合目录仅显示自选元素的提示"
@@ -292,10 +224,6 @@
   "showCustomHeadings": {
     "message": "显示 H1–H6 子标题",
     "description": "恢复显示合并进自定义目录的 H1–H6 子标题的提示"
-  },
-  "loadAllTurns": {
-    "message": "显示全部",
-    "description": "在被截断的长对话提示中加载全部轮次的链接文字"
   },
   "pickerMatchCount": {
     "message": "匹配到 $COUNT$ 个元素",
@@ -321,45 +249,9 @@
       }
     }
   },
-  "pickerIncludeHeadings": {
-    "message": "同时包含页面 H1–H6 作为子标题",
-    "description": "拾取器弹窗中将页面 H1–H6 标题合并为子项的复选框标签"
-  },
-  "pickerUseSimilar": {
-    "message": "匹配同类元素",
-    "description": "切换拾取器为泛化同类选择器的按钮"
-  },
-  "pickerUseExact": {
-    "message": "精确匹配",
-    "description": "切换拾取器为精确元素选择器的按钮"
-  },
-  "configUrlPatternLabel": {
-    "message": "URL 匹配规则（支持 * 通配符）",
-    "description": "站点配置中 URL 匹配规则输入框的标签"
-  },
-  "configDisableChatbot": {
-    "message": "在此站点关闭 AI 对话模式",
-    "description": "站点配置中关闭 AI 对话自动检测的复选框标签"
-  },
-  "configIncludeHeadings": {
-    "message": "自定义选择器同时包含 H1–H6 子标题",
-    "description": "站点配置中为自定义选择器合并页面 H1–H6 子标题的复选框标签"
-  },
-  "errorInvalidUrlPattern": {
-    "message": "URL 规则必须属于当前站点。",
-    "description": "站点配置中 URL 规则不属于当前源时的错误提示"
-  },
   "buttonConfirmClear": {
     "message": "确认清空？",
     "description": "清空站点配置按钮的二次确认文本"
-  },
-  "buttonReplaceConfig": {
-    "message": "替换现有规则",
-    "description": "站点已有选择器时拾取弹窗的主操作按钮，用新选择器替换原有配置"
-  },
-  "buttonAppendSelector": {
-    "message": "追加规则",
-    "description": "站点已有选择器时拾取弹窗的次操作按钮，保留原有选择器并追加新选择器"
   },
   "optionsPrefsHeading": {
     "message": "全局偏好设置",
@@ -413,18 +305,6 @@
     "message": "移除站点记录",
     "description": "从站点启用列表中删除条目的按钮提示"
   },
-  "optionsChatbotDisabledBadge": {
-    "message": "已关闭 AI 模式",
-    "description": "站点配置禁用 AI 对话模式时的状态标记"
-  },
-  "optionsIncludeHeadingsBadge": {
-    "message": "含 H1–H6 子标题",
-    "description": "站点配置开启自定义选择器合并 H1–H6 子标题时的状态标记"
-  },
-  "optionsPatternPlaceholder": {
-    "message": "https://example.com/docs/*",
-    "description": "选项页新增 URL 规则输入框占位符"
-  },
   "optionsBackupHeading": {
     "message": "备份与恢复",
     "description": "导入导出配置分区标题"
@@ -471,59 +351,9 @@
       }
     }
   },
-  "pickerClearAssistant": {
-    "message": "清除",
-    "description": "清除可选 AI 回复区选择器的按钮"
-  },
-  "pickerAdvancedOptions": {
-    "message": "高级选项",
-    "description": "可折叠的高级 CSS/URL 规则区域标题"
-  },
-  "pickerPrimarySelectorLabel": {
-    "message": "主选择器（CSS）",
-    "description": "高级选项中主选择器输入框的标签"
-  },
-  "pickerAssistantSelectorLabel": {
-    "message": "AI 回复区域选择器（可选）",
-    "description": "高级选项中 AI 回复区选择器输入框的标签"
-  },
-  "pickerAssistantSelectorPlaceholder": {
-    "message": "留空则自动限定在对话容器内提取标题",
-    "description": "AI 回复区选择器输入框占位符"
-  },
-  "pickerAppendInsteadOfReplace": {
-    "message": "追加到现有规则（不勾选则替换）",
-    "description": "高级选项中追加而非替换现有选择器的复选框"
-  },
-  "pickerAssistantBound": {
-    "message": "已指定 AI 回复区（匹配 $COUNT$ 条）",
-    "description": "已绑定 AI 回复区时的状态文字",
-    "placeholders": {
-      "count": {
-        "content": "$1",
-        "example": "5"
-      }
-    }
-  },
-  "pickerRepickAssistant": {
-    "message": "重选",
-    "description": "重新拾取 AI 回复区的按钮"
-  },
-  "pickerAssistantAutoHint": {
-    "message": "自动在对话区域内提取标题",
-    "description": "未指定 AI 回复区时的默认范围说明"
-  },
-  "pickerPickAssistant": {
-    "message": "指定 AI 回复区",
-    "description": "可选拾取 AI 回复区域的按钮"
-  },
   "pickerHintPrimary": {
     "message": "请点击一条「我的提问」或目录元素 · ↑↓ 调整层级 · Esc 取消",
     "description": "主元素拾取时的顶部引导条文案"
-  },
-  "pickerHintAssistant": {
-    "message": "请点击一条「AI 回复」区域用于精准提取标题 · Esc 返回",
-    "description": "指定 AI 回复区拾取时的顶部引导条文案"
   },
   "buttonCancel": {
     "message": "取消",
@@ -532,20 +362,6 @@
   "emptyPickAction": {
     "message": "拾取元素生成目录",
     "description": "空目录面板中的主引导按钮"
-  },
-  "configSummaryCustom": {
-    "message": "自定义规则（$COUNT$ 条）",
-    "description": "站点配置弹窗中已配置自定义规则时的摘要",
-    "placeholders": {
-      "count": {
-        "content": "$1",
-        "example": "1"
-      }
-    }
-  },
-  "configSummaryAuto": {
-    "message": "自动识别正文标题（H1–H6）",
-    "description": "站点配置弹窗中使用自动识别时的摘要"
   },
   "configPickToSetup": {
     "message": "选取元素",

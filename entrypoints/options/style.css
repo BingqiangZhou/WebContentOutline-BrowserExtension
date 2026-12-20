@@ -36,42 +36,6 @@
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #111216;
-    --bg-glow: radial-gradient(900px 380px at 50% -110px, rgba(99, 102, 241, 0.18), transparent 70%);
-    --card: rgba(28, 29, 36, 0.86);
-    --card-hover: rgba(34, 36, 44, 0.94);
-    --surface: rgba(255, 255, 255, 0.045);
-    --text: #f3f4f6;
-    --text-secondary: #d1d5db;
-    --text-muted: #9ca3af;
-    --border: rgba(255, 255, 255, 0.10);
-    --border-strong: rgba(255, 255, 255, 0.18);
-    --shadow-card: 0 8px 28px rgba(0, 0, 0, 0.32), 0 1px 4px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-
-    --accent: #818cf8;
-    --accent-hover: #6366f1;
-    --accent-soft: rgba(129, 140, 248, 0.16);
-    --accent-border: rgba(129, 140, 248, 0.34);
-    --focus-ring: rgba(129, 140, 248, 0.55);
-
-    --scope: #2dd4bf;
-    --scope-soft: rgba(45, 212, 191, 0.14);
-    --scope-border: rgba(45, 212, 191, 0.30);
-
-    --danger: #fda4af;
-    --danger-soft: rgba(244, 63, 94, 0.16);
-    --danger-border: rgba(251, 113, 133, 0.42);
-
-    --btn-bg: rgba(255, 255, 255, 0.07);
-    --btn-hover: rgba(255, 255, 255, 0.13);
-    --track-off: rgba(148, 163, 184, 0.30);
-
-    color-scheme: dark;
-  }
-}
-
 :root[data-theme="dark"] {
   --bg: #111216;
   --bg-glow: radial-gradient(900px 380px at 50% -110px, rgba(99, 102, 241, 0.18), transparent 70%);
@@ -196,7 +160,6 @@ h2 {
   align-items: flex-start;
   gap: 10px;
   background: var(--card);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
   backdrop-filter: blur(14px) saturate(160%);
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -240,7 +203,6 @@ h2 {
   justify-content: space-between;
   gap: 12px;
   background: var(--card);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
   backdrop-filter: blur(14px) saturate(160%);
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -308,7 +270,6 @@ h2 {
 /* Preferences Card */
 .prefs-card {
   background: var(--card);
-  -webkit-backdrop-filter: blur(14px) saturate(160%);
   backdrop-filter: blur(14px) saturate(160%);
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -334,8 +295,7 @@ h2 {
   border-bottom: none;
 }
 
-.pref-select,
-.inline-input {
+.pref-select {
   border: 1px solid var(--border-strong);
   background: var(--btn-bg);
   color: var(--text);
@@ -352,8 +312,7 @@ h2 {
   border-color: var(--accent-border);
 }
 
-.pref-select:focus-visible,
-.inline-input:focus-visible {
+.pref-select:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
@@ -403,12 +362,6 @@ h2 {
   background: #4f46e5;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .switch input:checked + .track {
-    background: #6366f1;
-  }
-}
-
 :root[data-theme="dark"] .switch input:checked + .track {
   background: #6366f1;
 }
@@ -454,15 +407,6 @@ button.btn-primary:active {
 button.btn-primary:focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) button.btn-primary {
-    background: #6366f1;
-  }
-  :root:not([data-theme="light"]) button.btn-primary:hover {
-    background: #4f46e5;
-  }
 }
 
 :root[data-theme="dark"] button.btn-primary {

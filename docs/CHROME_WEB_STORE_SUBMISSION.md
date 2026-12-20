@@ -32,7 +32,7 @@ Due to the Host Permission, your extension may require an in-depth review which 
 The "storage" permission persists user preferences locally in chrome.storage.local across four keys, all remaining on the user's device and never transmitted externally:
 
 1. tocSiteEnabledMap — per-site (origin) enable/disable state, so the extension remembers which websites have the TOC enabled.
-2. tocConfigs — per-site CSS/XPath selector configurations and site options (disabling AI chat mode or merging H1–H6 sub-headings), saved via the element picker, Site Configuration dialog, or Options page.
+2. tocConfigs — per-site visual-picker CSS selector and optional conversation/content area scope (`scopeSelector`), saved via the element picker or Site Configuration dialog.
 3. tocBadgePosMap — per-host edge dock position, side (`anchorX`), pinned state, and minimized list state.
 4. tocPrefs — global preferences (theme, default dock side, max heading level, panel width, default pinned state, prompts-only default), also exportable/importable as local JSON on the Options page.
 
@@ -95,7 +95,7 @@ The extension stores only user preference data in chrome.storage.local on the us
 | Storage Key | Data Description | Purpose |
 |---|---|---|
 | `tocSiteEnabledMap` | Map of website origins to boolean (enabled/disabled) | Remember which sites the user has enabled the TOC for |
-| `tocConfigs` | Per-site CSS/XPath selector configurations and site options | Persist custom element selectors and per-site behavior toggles chosen via the element picker, Site Configuration dialog, or Options page |
+| `tocConfigs` | Per-site picked CSS selector and optional area scope (`scopeSelector`) | Persist custom element selectors and content area scopes chosen via the visual picker or Site Configuration dialog |
 | `tocBadgePosMap` | Map of hosts to `{x, y, anchorX, pinned, listHidden}` state | Remember the dragged vertical position, left/right side, pinned state, and minimized list state of the edge dock per site |
 | `tocPrefs` | Global preferences object (`theme`, `defaultSide`, `maxHeadingLevel`, `panelWidth`, `promptsOnly`, `defaultPinned`) | Remember global appearance and behavior defaults configured on the Options page or resized in-page |
 
@@ -123,16 +123,8 @@ Generated with `npm run assets:brand`.
 
 | Asset | Path |
 |---|---|
-| Extension icons | `icons/png/toc-{enabled,disabled}-{16,32,48,128}.png` |
+| Extension icons | `public/icons/png/toc-{enabled,disabled}-{16,32,48,128}.png` |
 | Brand mark SVGs | `branding/assets/web-toc-assistant-mark-{enabled,disabled}.svg` |
 | Small promotional tiles | `branding/assets/chrome-web-store-small-promo-{en,zh-CN}.png` |
 | Marquee promotional tiles | `branding/assets/chrome-web-store-marquee-{en,zh-CN}.png` |
 | Screenshot cover images | `branding/assets/store-screenshot-cover-{en,zh-CN}.png` |
-
----
-
-## Firefox Add-ons (AMO) Notes
-
-- Built with `npm run build:firefox` (`wxt build -b firefox`) and packaged with `npm run zip:firefox` into `.output/webtoc-assistant-v<version>-firefox.zip`.
-- Declares `browser_specific_settings.gecko` (`strict_min_version: "109.0"`) and `data_collection_permissions: { required: ["none"] }` to reflect zero data collection.
-- Strips Chromium-only `minimum_chrome_version` and `web_accessible_resources[].use_dynamic_url` automatically in `wxt.config.ts`.

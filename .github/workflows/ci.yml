@@ -27,9 +27,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # typecheck + Vitest + WXT builds (Chrome + Firefox MV3)
-      - name: Build (Chrome MV3)
+      # typecheck + Vitest + WXT build (Chromium MV3)
+      - name: Build (Chromium MV3)
         run: npm run build
-
-      - name: Build (Firefox MV3)
-        run: npx wxt build -b firefox
