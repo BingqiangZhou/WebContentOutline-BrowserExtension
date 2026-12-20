@@ -47,7 +47,21 @@ function normalizeTocConfigs(value: unknown) {
       var selectors = normalizeSelectorList(raw.selectors, normalizeSelectorEntry, maxSelectorsPerSite);
 
       var cfg = Object.assign({}, raw, { urlPattern: urlPattern, selectors: selectors });
+      if (typeof raw.assistantSelector === 'string' && raw.assistantSelector.trim()) {
+        var asstExpr = raw.assistantSelector.trim();
+        var asstValid = false;
+        try {
+          asstValid = asstExpr.length <= SELECTOR_EXPR_MAX_LENGTH && validateSelectorExpression('css', asstExpr);
+        } catch (_) {
+          asstValid = false;
+        }
+        if (asstValid) cfg.assistantSelector = asstExpr;
+        else delete cfg.assistantSelector;
+      } else {
+        delete cfg.assistantSelector;
+      }
       delete cfg.collapsedDefault; // legacy Classic UI field cleanup
+      delete cfg.disableChatbot; // legacy auto-chatbot opt-out cleanup
       // Legacy: the dock's side is the per-host position the dock saves itself
       // (tocBadgePosMap.anchorX), never a site-config field.
       delete cfg.side;
@@ -116,7 +130,7 @@ async function setStorage(key: string, value: unknown): Promise<boolean> {
   // Convenience accessors
 
 export function getConfigs() {
-    return getStorage<Array<{ urlPattern?: string; selectors?: Array<{ type: string; expr: string }>; disableChatbot?: boolean }>>(STORAGE_KEYS.TOC_CONFIGS, []);
+    return getStorage<Array<{ urlPattern?: string; selectors?: Array<{ type: string; expr: string }>; includeHeadings?: boolean; assistantSelector?: string }>>(STORAGE_KEYS.TOC_CONFIGS, []);
   }
 
 export function getEnabledMap() {

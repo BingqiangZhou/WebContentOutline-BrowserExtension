@@ -103,7 +103,7 @@ export function startTocContent(ctx: any) {
     };
   }
 
-  async function startApp() {
+  async function startApp(startOpts?: { justEnabledByUser?: boolean }) {
     try {
       if (disposed) return;
       // Whose enable is this? Any later state change (disable, or disable and
@@ -136,7 +136,8 @@ export function startTocContent(ctx: any) {
       await getTocShadowRoot();
       if (disposed || !currentEnabled || gen !== enabledGeneration) return;
       appInstance = initForConfig(cfg, {
-        prefs: prefs
+        prefs: prefs,
+        justEnabledByUser: !!(startOpts && startOpts.justEnabledByUser)
       }) as TocAppInstance | null;
     } catch (err) {
       if (isContextInvalidatedError(err)) {
@@ -170,7 +171,7 @@ export function startTocContent(ctx: any) {
     } catch (_) {}
   }
 
-  async function applyEnabledState(want: boolean, opts?: { expandPanel?: boolean; focus?: boolean }) {
+  async function applyEnabledState(want: boolean, opts?: { expandPanel?: boolean; focus?: boolean; userAction?: boolean }) {
     if (want === currentEnabled) {
       if (want && opts?.expandPanel && appInstance) {
         await applyExpandState(opts);
@@ -185,7 +186,7 @@ export function startTocContent(ctx: any) {
       return;
     }
     // Enabled: start TOC app
-    await startApp();
+    await startApp({ justEnabledByUser: !!(opts && opts.userAction) });
     // A disable or re-enable that landed while startApp() was running retired
     // that start (see enabledGeneration). The app that exists now — if any —
     // belongs to a newer request, and this call's panel state is not for it.
@@ -259,7 +260,7 @@ export function startTocContent(ctx: any) {
             if (enabled === currentEnabled) { respondOnce({ ok: true, unchanged: true }); return; }
             (async function() {
               try {
-                await applyEnabledState(enabled);
+                await applyEnabledState(enabled, { userAction: !!msgObj.userAction });
                 respondOnce({ ok: true });
               } catch (err) {
                 respondOnce({ ok: false, error: String(err) });

@@ -275,7 +275,7 @@ async function run() {
     }
 
     // 1. First-run onboarding: onInstalled opens options.html automatically.
-    await scenario('first-run install opens options page with quick-start and AI chat one-click buttons', async () => {
+    await scenario('first-run install opens options page with 3-step getting-started guide', async () => {
       optionsPage = await waitFor(
         () => context.pages().find((p) => p.url().startsWith(optionsUrl)),
         { timeout: 6000, label: 'first-run options tab' }
@@ -283,15 +283,7 @@ async function run() {
       await optionsPage.waitForSelector('#howto-steps li');
       const stepCount = await optionsPage.locator('#howto-steps li').count();
       assert.equal(stepCount, 3, 'three getting-started steps rendered');
-
-      const chatgptBtn = optionsPage.locator('#quick-list button[data-focus-key="chatgpt"]');
-      await chatgptBtn.waitFor({ state: 'visible' });
-      await chatgptBtn.click();
-
-      // Clicking "Enable" on ChatGPT persists https://chatgpt.com through the background.
-      await waitFor(async () => (await chatgptBtn.count()) === 0, { label: 'ChatGPT quick-enable button disappears' });
-      const stored = await optionsPage.evaluate(() => chrome.storage.local.get(['tocSiteEnabledMap']));
-      assert.equal(stored.tocSiteEnabledMap['https://chatgpt.com'], true);
+      assert.equal(await optionsPage.locator('#quick-list').count(), 0, 'no hardcoded AI site list');
     });
 
     // 2. Opt-in by default + article content-region filtering + closed shadow root + click-to-scroll.
@@ -440,14 +432,103 @@ async function run() {
       await page.close();
     });
 
-    // 3. Chatbot snapshots: ChatGPT (plus live streaming append), Claude, Gemini, DeepSeek, Agnes.
-    await scenario('ChatGPT snapshot builds conversation outline and live-updates on streaming append', async () => {
-      // Already enabled in scenario 1 via the options page one-click button!
+    // Helper: run the real visual element picker on an AI chat page (with optional
+    // negative-sample exclusion) and return the saved TOC panel & items.
+    async function pickChatPromptAndSave(page, cdp, promptSelector, opts = {}) {
+      const { panel } = await expandDockAndReadItems(page, cdp);
+      const pickBtn = findNodes(panel, (n) => hasClass(n, 'toc-pick-btn'))[0];
+      assert.ok(pickBtn, 'Pick Element button is reachable');
+      const pickPos = await nodeCenter(cdp, pickBtn.nodeId);
+      await page.mouse.click(pickPos.x, pickPos.y);
+
+      await waitFor(() => page.evaluate(() => document.body.style.cursor === 'crosshair'), { label: 'picker active' });
+      const promptBox = await page.locator(promptSelector).first().boundingBox();
+      assert.ok(promptBox, `prompt element visible: ${promptSelector}`);
+      await page.mouse.move(promptBox.x + promptBox.width / 2, promptBox.y + promptBox.height / 2);
+      await page.mouse.click(promptBox.x + promptBox.width / 2, promptBox.y + promptBox.height / 2);
+
+      let overlay = await waitFor(async () => {
+        const res = await getExtensionShadowRoot(cdp);
+        const dlg = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-overlay'))[0];
+        if (!dlg) return null;
+        const samples = findNodes(dlg, (n) => hasClass(n, 'toc-picker-sample'));
+        return samples.length >= 1 ? dlg : null;
+      }, { label: 'smart picker confirmation dialog' });
+
+      // Progressive disclosure: Advanced options are collapsed by default.
+      const advDetails = findNodes(overlay, (n) => hasClass(n, 'toc-advanced-details'))[0];
+      assert.ok(advDetails, 'Advanced options details exists');
+      assert.ok(!advDetails.attributes || !advDetails.attributes.includes('open'), 'Advanced options collapsed by default');
+
+      // Optional negative-sample exclusion step (e.g. DeepSeek shared .ds-message wrapper).
+      if (opts.excludeSelector) {
+        const excludeBtn = findNodes(overlay, (n) => getAttr(n, 'data-act') === 'exclude-negative')[0];
+        assert.ok(excludeBtn, 'Exclude unwanted button exists');
+        const exPos = await nodeCenter(cdp, excludeBtn.nodeId);
+        await page.mouse.click(exPos.x, exPos.y);
+
+        await waitFor(() => page.evaluate(() => document.body.style.cursor === 'crosshair'), { label: 'exclude picker active' });
+        const negBox = await page.locator(opts.excludeSelector).first().boundingBox();
+        assert.ok(negBox, `negative element visible: ${opts.excludeSelector}`);
+        await page.mouse.move(negBox.x + negBox.width / 2, negBox.y + negBox.height / 2);
+        await page.mouse.click(negBox.x + negBox.width / 2, negBox.y + negBox.height / 2);
+
+        overlay = await waitFor(async () => {
+          const res = await getExtensionShadowRoot(cdp);
+          const dlg = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-overlay'))[0];
+          if (!dlg) return null;
+          const badge = findNodes(dlg, (n) => hasClass(n, 'toc-picker-badge'))[0];
+          return badge ? dlg : null;
+        }, { label: 'picker dialog reopened with excluded badge' });
+      }
+
+      const saveBtn = findNodes(overlay, (n) => hasClass(n, 'toc-btn-primary'))[0];
+      assert.ok(saveBtn, 'Save config button exists');
+      const savePos = await nodeCenter(cdp, saveBtn.nodeId);
+      await page.mouse.click(savePos.x, savePos.y);
+
+      await waitFor(async () => {
+        const res = await getExtensionShadowRoot(cdp);
+        return res && res.shadow && !findNodes(res.shadow, (n) => hasClass(n, 'toc-overlay'))[0];
+      }, { label: 'picker dialog closed after save' });
+
+      return await waitFor(async () => {
+        const res = await getExtensionShadowRoot(cdp);
+        const dock = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-edge-dock'))[0];
+        if (!dock) return null;
+        let openPanel = findNodes(res.shadow, (n) => hasClass(n, 'toc-floating'))[0];
+        if (!openPanel) {
+          const btn = findNodes(dock, (n) => hasClass(n, 'toc-edge-dock-button'))[0];
+          if (btn) {
+            const p = await nodeCenter(cdp, btn.nodeId);
+            await page.mouse.move(p.x, p.y);
+          }
+          return null;
+        }
+        const itemNodes = findNodes(openPanel, (n) => hasClass(n, 'toc-item'));
+        const items = itemNodes.map((n) => ({
+          nodeId: n.nodeId,
+          text: textOf(n).trim(),
+          level: Number(getAttr(n, 'data-level') || 0),
+          source: getAttr(n, 'data-source') || '',
+        }));
+        if (!opts.waitForText || items.some((i) => i.text.includes(opts.waitForText))) {
+          return { panel: openPanel, items };
+        }
+        return null;
+      }, { timeout: 6000, label: 'saved picked TOC items' });
+    }
+
+    // 3. Universal smart picking across 5 real AI chat DOM architectures (zero hardcoded adapters!).
+    await scenario('ChatGPT snapshot builds picked conversation outline and live-updates on streaming append', async () => {
+      await setSiteEnabled('https://chatgpt.com', true);
       const page = await context.newPage();
       const cdp = await context.newCDPSession(page);
       await page.goto('https://chatgpt.com/c/smoke', { waitUntil: 'load' });
 
-      const { items } = await expandDockAndReadItems(page, cdp);
+      const { items } = await pickChatPromptAndSave(page, cdp, '[data-message-author-role="user"]', {
+        waitForText: 'Shadow DOM isolation'
+      });
       const texts = items.map((i) => i.text);
       assert.ok(texts.some((t) => t.includes('Shadow DOM isolation')), `user turn 1 present: ${JSON.stringify(texts)}`);
       assert.ok(texts.includes('Closed Shadow Root'), `assistant h2 present: ${JSON.stringify(texts)}`);
@@ -468,29 +549,34 @@ async function run() {
 
     const chatCases = [
       {
-        name: 'Claude snapshot builds user + assistant heading outline',
+        name: 'Claude snapshot builds picked outline and supports custom-only toggle',
         url: 'https://claude.ai/chat/smoke',
+        promptSelector: '[data-testid="user-message"]',
+        waitForText: 'Compare Manifest V3',
         expected: ['Compare Manifest V3 on Chrome and Firefox', 'Background Lifecycle', 'Dynamic URLs'],
       },
       {
-        name: 'Gemini modern custom-element snapshot builds conversation outline',
-        url: 'https://gemini.google.com/app/smoke',
-        expected: ['Summarize circuit breaker design', 'Failure Threshold', 'Navigation Lock'],
-      },
-      {
-        name: 'Gemini 2026 data-test-id snapshot builds user + assistant outline',
+        name: 'Gemini 2026 data-test-id snapshot builds picked outline and scopes headings to conversation',
         url: 'https://gemini.google.com/app/smoke-2026',
+        promptSelector: '[data-test-id="user-query"]',
+        waitForText: '显示该帐号无法使用gemini',
         expected: ['显示该帐号无法使用gemini', '常见原因', '排查与解决步骤', '如果是 Workspace 账号怎么处理', '管理员控制台开启方式'],
       },
       {
-        name: 'DeepSeek snapshot builds user + .ds-markdown outline',
+        name: 'DeepSeek shared-wrapper snapshot uses negative-sample exclusion (:not(:has(.ds-markdown)))',
         url: 'https://chat.deepseek.com/a/chat/smoke',
-        expected: ['Explain XPath validation safety rules', 'Rejected Wildcards', 'Client and Background Parity'],
+        promptSelector: '.ds-message',
+        excludeSelector: '.ds-markdown',
+        waitForText: 'Explain XPath validation safety rules',
+        expected: ['Explain XPath validation safety rules', 'Rejected Wildcards', 'Why keep validator parity?', 'Client and Background Parity'],
       },
       {
-        name: 'Agnes AI snapshot uses per-site hostname adapter fallback',
+        name: 'Agnes Tailwind snapshot builds picked outline with LCA heading scoping (excludes sidebar)',
         url: 'https://app.agnes-ai.com/chat',
-        expected: ['First Agnes prompt about quarterly report', 'Second Agnes prompt about risk factors'],
+        promptSelector: '.animate-message-in.justify-end',
+        waitForText: 'First Agnes prompt',
+        expected: ['First Agnes prompt about quarterly report', 'Revenue Highlights', 'Second Agnes prompt about risk factors', 'Supply Chain Risks'],
+        forbidden: ['Chat History'],
       },
     ];
 
@@ -501,33 +587,38 @@ async function run() {
         const page = await context.newPage();
         const cdp = await context.newCDPSession(page);
         await page.goto(tc.url, { waitUntil: 'load' });
-        const { panel: chatPanel, items } = await expandDockAndReadItems(page, cdp);
+        const { panel: chatPanel, items } = await pickChatPromptAndSave(page, cdp, tc.promptSelector, {
+          excludeSelector: tc.excludeSelector,
+          waitForText: tc.waitForText,
+        });
         const texts = items.map((i) => i.text);
         for (const want of tc.expected) {
           assert.ok(texts.some((t) => t.includes(want)), `expected "${want}" in ${JSON.stringify(texts)}`);
         }
-        // On Claude (mix of user prompts + AI headings), verify prompts-only also filters collapsed edge preview lines.
+        for (const bad of (tc.forbidden || [])) {
+          assert.ok(!texts.some((t) => t.includes(bad)), `forbidden "${bad}" leaked into ${JSON.stringify(texts)}`);
+        }
+        // On Claude (mix of picked prompts + H1-H6 sub-headings), verify prompts/custom-only filter works.
         if (tc.url.includes('claude.ai')) {
-          const userCount = items.filter((i) => i.source === 'user').length;
-          assert.ok(userCount > 0 && userCount < items.length, 'Claude fixture has both user prompts and AI headings');
+          const customCount = items.filter((i) => i.source === 'custom').length;
+          assert.ok(customCount > 0 && customCount < items.length, 'Claude picked outline has both custom prompts and H1-H6 sub-headings');
           const promptsBtn = findNodes(chatPanel, (n) => hasClass(n, 'toc-prompts-btn'))[0];
-          assert.ok(promptsBtn, 'prompts-only button renders on chatbot outline');
+          assert.ok(promptsBtn, 'custom-only toggle button renders on hybrid outline');
           const pPos = await nodeCenter(cdp, promptsBtn.nodeId);
           await page.mouse.click(pPos.x, pPos.y);
           await waitFor(async () => {
             const res = await getExtensionShadowRoot(cdp);
             const lines = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-edge-dock-preview-line'));
             const visibleFolds = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-item-fold') && !isHiddenNode(n));
-            return lines && lines.length === userCount && visibleFolds && visibleFolds.length === 0;
-          }, { label: 'collapsed edge preview and fold toggles hide AI headings when prompts-only is enabled' });
-          // Toggle back off so persisted pref stays clean for later scenarios.
+            return lines && lines.length === customCount && visibleFolds && visibleFolds.length === 0;
+          }, { label: 'collapsed edge preview and fold toggles hide sub-headings when custom-only is enabled' });
           await page.mouse.click(pPos.x, pPos.y);
           await waitFor(async () => {
             const res = await getExtensionShadowRoot(cdp);
             const lines = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-edge-dock-preview-line'));
             const visibleFolds = res && res.shadow && findNodes(res.shadow, (n) => hasClass(n, 'toc-item-fold') && !isHiddenNode(n));
             return lines && lines.length === items.length && visibleFolds && visibleFolds.length > 0;
-          }, { label: 'collapsed edge preview and fold toggles restore when prompts-only is disabled' });
+          }, { label: 'collapsed edge preview and fold toggles restore when custom-only is disabled' });
         }
         await page.close();
       });

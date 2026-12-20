@@ -623,7 +623,22 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
         var empty = document.createElement('div');
         empty.className = 'toc-empty';
         empty.setAttribute('role', 'status');
-        empty.textContent = msg('emptyTocMessage');
+        var emptyText = document.createElement('div');
+        emptyText.className = 'toc-empty-text';
+        emptyText.textContent = msg('emptyTocMessage');
+        empty.appendChild(emptyText);
+        if (onPick) {
+          var emptyPickBtn = document.createElement('button');
+          emptyPickBtn.type = 'button';
+          emptyPickBtn.className = 'toc-btn toc-btn-primary toc-empty-pick-btn';
+          emptyPickBtn.textContent = labelWithFallback('emptyPickAction', 'Pick elements for TOC');
+          emptyPickBtn.addEventListener('click', function(ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            onPick && onPick();
+          });
+          empty.appendChild(emptyPickBtn);
+        }
         list.appendChild(empty);
       }
       applyFilter();

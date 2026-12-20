@@ -17,6 +17,8 @@ import {
   invalidateScrollCaches
 } from '../utils/toc-utils.js';
 import { buildClassSelector, cssPathFor, buildPickerSelectors } from '../utils/css-selector.js';
+import { synthesizePickerCandidates } from '../utils/smart-selector.js';
+import { hasChatUiSignals } from '../utils/chat-signals.js';
 import {
   isContextInvalidatedError,
   isExtensionContextInvalidated,
@@ -51,8 +53,8 @@ import { getTocShadowRootSync } from '../ui/shadow-root.js';
   interface TocAppConfig {
     urlPattern?: string;
     selectors?: Array<{ type: string; expr: string }>;
-    disableChatbot?: boolean;
     includeHeadings?: boolean;
+    assistantSelector?: string;
     maxTurns?: number;
     maxHeadingLevel?: number;
     __markConfigDirty?: () => void;
@@ -60,6 +62,8 @@ import { getTocShadowRootSync } from '../ui/shadow-root.js';
 
   interface TocAppOptions {
     prefs?: Partial<TocPrefs>;
+    /** True when the user just clicked the toolbar icon to enable this tab. */
+    justEnabledByUser?: boolean;
   }
 
   // Live rebuild callbacks for all active instances. A single module-level
@@ -157,21 +161,27 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
     var configDirty = true; // true on init so first rebuild reads from storage
     cfg.__markConfigDirty = function() { configDirty = true; };
 
+    var justEnabledByUser = !!(options && options.justEnabledByUser);
+    var autoPeekedOnEmpty = false;
+
     // True when the user has explicitly configured selectors for this site.
-    // Sites without custom selectors hide the dock entirely while the TOC is
-    // empty (no headings) — video players, admin consoles, galleries. With
-    // custom selectors the dock stays visible so picker/settings stay usable.
+    // Sites without custom selectors hide the dock while empty — UNLESS the
+    // user just clicked the toolbar icon to enable this tab OR the page shows
+    // chat UI signals (input + send button), so unrecognized AI chat sites
+    // always keep the dock & "Pick element" CTA reachable.
     var hasCustomSelectors = function() {
       var list = Array.isArray(cfg.selectors) ? cfg.selectors : [];
       for (var i = 0; i < list.length; i++) {
-        if (list[i] && list[i].expr && !(list[i] as any)._tocSentinel) return true;
+        if (list[i] && list[i].expr) return true;
       }
       return false;
     };
 
     var syncEmptyDockState = function() {
       if (dockInstance && dockInstance.setEmptyHidden) {
-        dockInstance.setEmptyHidden(!hasCustomSelectors());
+        var chatSignals = typeof hasChatUiSignals === 'function' ? !!hasChatUiSignals() : false;
+        var keepReachable = hasCustomSelectors() || justEnabledByUser || chatSignals;
+        dockInstance.setEmptyHidden(!keepReachable);
       }
     };
 
@@ -362,28 +372,47 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
           pickerInstance.cleanup();
         }
 
-        pickerInstance = createElementPicker(function(el) {
-          pickerInstance = null;
-          var sel = '';
-          var alt: string | null = null;
-          if (typeof buildPickerSelectors === 'function') {
-            var picked = buildPickerSelectors(el);
-            sel = picked.primary;
-            alt = picked.alt;
-          } else {
-            var cls = buildClassSelector(el);
-            if (cls && el && el.tagName) sel = String(el.tagName).toLowerCase() + cls;
-            if (!sel) sel = cssPathFor(el);
+        var existingCustomCount = (Array.isArray(cfg.selectors) ? cfg.selectors : []).filter(function(s) {
+          return !!(s && s.expr);
+        }).length;
+
+        var synthesizeForEl = function(targetEl: HTMLElement, negatives: HTMLElement[]) {
+          if (typeof synthesizePickerCandidates === 'function') {
+            var cands = synthesizePickerCandidates(targetEl, { negatives: negatives });
+            if (cands && cands.length > 0) return cands;
           }
+          var fallbackSel = '';
+          var fallbackAlt: string | null = null;
+          if (typeof buildPickerSelectors === 'function') {
+            var picked = buildPickerSelectors(targetEl);
+            fallbackSel = picked.primary;
+            fallbackAlt = picked.alt;
+          } else {
+            var cls = buildClassSelector(targetEl);
+            if (cls && targetEl && targetEl.tagName) fallbackSel = String(targetEl.tagName).toLowerCase() + cls;
+            if (!fallbackSel) fallbackSel = cssPathFor(targetEl);
+          }
+          var list = fallbackSel ? [{ selector: fallbackSel, matchCount: 1, kind: 'structural' }] : [];
+          if (fallbackAlt && fallbackAlt !== fallbackSel) {
+            list.push({ selector: fallbackAlt, matchCount: 1, kind: 'exact' });
+          }
+          return list;
+        };
 
-          var existingCustomCount = (Array.isArray(cfg.selectors) ? cfg.selectors : []).filter(function(s) {
-            return !!(s && s.expr && !(s as any)._tocSentinel);
-          }).length;
-
-          showPickerResult(sel, async function(selector: string, onDone?: () => void, pickOpts?: { includeHeadings: boolean; replace?: boolean }) {
+        var openReviewDialog = function(session: {
+          targetEl: HTMLElement;
+          negatives: HTMLElement[];
+          candidates: Array<{ selector: string; matchCount: number; kind?: string }>;
+          selector: string;
+          includeHeadings: boolean;
+          assistantSelector: string;
+          urlPattern: string;
+        }) {
+          showPickerResult(session.selector, async function(selector: string, onDone?: () => void, pickOpts?: { includeHeadings: boolean; replace?: boolean; assistantSelector?: string | null; urlPattern?: string }) {
             try {
               var success = await saveSelector(selector, cfg, pickOpts);
               if (success) {
+                justEnabledByUser = false;
                 onDone && onDone();
                 await rebuild();
               } else {
@@ -395,15 +424,120 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
               }
             }
           }, {
-            altSelector: alt,
-            includeHeadings: !!cfg.includeHeadings,
+            candidates: session.candidates,
+            altSelector: session.candidates.length > 1 ? session.candidates[1].selector : null,
+            includeHeadings: session.includeHeadings,
+            assistantSelector: session.assistantSelector,
+            urlPattern: session.urlPattern,
             maxHeadingLevel: currentPrefs.maxHeadingLevel,
-            existingSelectorCount: existingCustomCount
+            existingSelectorCount: existingCustomCount,
+            negativeCount: session.negatives.length,
+            onExcludeNegative: function(snap) {
+              if (pickerInstance && pickerInstance.cleanup) pickerInstance.cleanup();
+              pickerInstance = createElementPicker(function(negEl) {
+                pickerInstance = null;
+                var nextNegs = session.negatives.concat([negEl]);
+                var nextCands = typeof synthesizePickerCandidates === 'function'
+                  ? synthesizePickerCandidates(session.targetEl, { negatives: nextNegs })
+                  : [];
+                if (!nextCands || nextCands.length === 0) {
+                  var noDiff = msg('pickerNoDifferentiator');
+                  showToast((noDiff && noDiff !== 'pickerNoDifferentiator') ? noDiff : 'Could not separate that element automatically. Try Advanced options.', { type: 'error' });
+                  openReviewDialog(Object.assign({}, session, {
+                    selector: snap.selector || session.selector,
+                    includeHeadings: snap.includeHeadings,
+                    assistantSelector: snap.assistantSelector,
+                    urlPattern: snap.urlPattern
+                  }));
+                  return;
+                }
+                openReviewDialog({
+                  targetEl: session.targetEl,
+                  negatives: nextNegs,
+                  candidates: nextCands,
+                  selector: nextCands[0].selector,
+                  includeHeadings: snap.includeHeadings,
+                  assistantSelector: snap.assistantSelector,
+                  urlPattern: snap.urlPattern
+                });
+              }, function() {
+                pickerInstance = null;
+                openReviewDialog(Object.assign({}, session, {
+                  selector: snap.selector || session.selector,
+                  includeHeadings: snap.includeHeadings,
+                  assistantSelector: snap.assistantSelector,
+                  urlPattern: snap.urlPattern
+                }));
+              }, { mode: 'exclude' });
+            },
+            onClearNegatives: function(snap) {
+              var resetCands = synthesizeForEl(session.targetEl, []);
+              openReviewDialog({
+                targetEl: session.targetEl,
+                negatives: [],
+                candidates: resetCands,
+                selector: (resetCands[0] && resetCands[0].selector) || session.selector,
+                includeHeadings: snap.includeHeadings,
+                assistantSelector: snap.assistantSelector,
+                urlPattern: snap.urlPattern
+              });
+            },
+            onPickAssistant: function(snap) {
+              if (pickerInstance && pickerInstance.cleanup) pickerInstance.cleanup();
+              pickerInstance = createElementPicker(function(aiEl) {
+                pickerInstance = null;
+                // Contrast against the picked user prompt so the AI reply selector never hits user bubbles
+                var aiCands = typeof synthesizePickerCandidates === 'function'
+                  ? synthesizePickerCandidates(aiEl, { negatives: [session.targetEl] })
+                  : synthesizeForEl(aiEl, []);
+                var aiSel = (aiCands && aiCands[0] && aiCands[0].selector) || '';
+                if (!aiSel) {
+                  var fb = buildPickerSelectors(aiEl);
+                  aiSel = fb.primary || cssPathFor(aiEl);
+                }
+                openReviewDialog(Object.assign({}, session, {
+                  selector: snap.selector || session.selector,
+                  includeHeadings: true,
+                  assistantSelector: aiSel,
+                  urlPattern: snap.urlPattern
+                }));
+              }, function() {
+                pickerInstance = null;
+                openReviewDialog(Object.assign({}, session, {
+                  selector: snap.selector || session.selector,
+                  includeHeadings: snap.includeHeadings,
+                  assistantSelector: snap.assistantSelector,
+                  urlPattern: snap.urlPattern
+                }));
+              }, { mode: 'assistant' });
+            },
+            onRepick: function() {
+              startPick();
+            }
+          });
+        };
+
+        pickerInstance = createElementPicker(function(el) {
+          pickerInstance = null;
+          var candidates = synthesizeForEl(el, []);
+          var primarySel = (candidates[0] && candidates[0].selector) || '';
+          var chatSignalsNow = typeof hasChatUiSignals === 'function' ? !!hasChatUiSignals() : false;
+          var defaultIncludeHeadings = existingCustomCount > 0
+            ? !!cfg.includeHeadings
+            : (!!cfg.includeHeadings || chatSignalsNow);
+          openReviewDialog({
+            targetEl: el,
+            negatives: [],
+            candidates: candidates,
+            selector: primarySel,
+            includeHeadings: defaultIncludeHeadings,
+            assistantSelector: cfg.assistantSelector || '',
+            urlPattern: cfg.urlPattern || ''
           });
         }, function() {
           // canceled
           pickerInstance = null;
-        });
+        }, { mode: 'primary' });
       } catch (e) {
         debug('[toc] start element picker failed:', e);
       }
@@ -441,7 +575,14 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
           if (dockInstance && dockInstance.getMode() === 'peek') dockInstance.collapse();
           startPick();
         },
-        onSiteConfig: function() { return siteConfig(cfg); },
+        onSiteConfig: function() {
+          return siteConfig(cfg, {
+            onPick: function() {
+              if (dockInstance && dockInstance.getMode() === 'peek') dockInstance.collapse();
+              startPick();
+            }
+          });
+        },
         onToggleSide: function() {
           if (dockInstance && dockInstance.toggleSide) dockInstance.toggleSide();
         },
@@ -617,7 +758,17 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions) {
 
       // Kick off the first (async, chunked) build now that the dock, scheduler
       // and active-item tracker are wired. rebuild() dedupes via rebuildInFlight.
-      rebuild();
+      rebuild().then(function() {
+        if (destroyed) return;
+        syncEmptyDockState();
+        // If the user explicitly clicked the toolbar icon on a page with 0 items
+        // (e.g. an unrecognized AI chat window), peek the panel once so they see
+        // the empty-state "Pick elements" button immediately instead of silence.
+        if (justEnabledByUser && !autoPeekedOnEmpty && items.length === 0 && dockInstance) {
+          autoPeekedOnEmpty = true;
+          dockInstance.peek({ autoCollapse: false });
+        }
+      });
 
       return {
         rebuild: rebuild,

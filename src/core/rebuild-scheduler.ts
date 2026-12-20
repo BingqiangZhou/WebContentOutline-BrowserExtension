@@ -4,7 +4,7 @@
 import { createDomWatcher } from './dom-watcher.js';
 import { createUrlMonitor } from './url-monitor.js';
 import { isContextInvalidatedError } from '../utils/core-utils.js';
-import { invalidateChatbotCache, isStreaming, getChatbotContainerSelector } from '../utils/chatbot-detector.js';
+import { isStreaming, resetStreamingState } from '../utils/chat-signals.js';
 
   var DEBOUNCE_MS = 400;
   var STREAMING_DEBOUNCE_MS = 1200;
@@ -26,8 +26,11 @@ import { invalidateChatbotCache, isStreaming, getChatbotContainerSelector } from
   /**
    * Get dynamic debounce interval: longer during streaming to reduce rebuild frequency.
    */
-  function getDebounceMs() {
-    if (isStreaming()) return STREAMING_DEBOUNCE_MS;
+  function getDebounceMs(cfg?: { assistantSelector?: string; includeHeadings?: boolean } | null) {
+    var customOpts = cfg && (cfg.assistantSelector || cfg.includeHeadings)
+      ? { assistantSelector: cfg.assistantSelector, hasCustomChat: true }
+      : undefined;
+    if (isStreaming(customOpts)) return STREAMING_DEBOUNCE_MS;
     return DEBOUNCE_MS;
   }
 
@@ -102,6 +105,7 @@ export function createRebuildScheduler(onRebuild: () => Promise<'ok' | 'fail' | 
     // Sub-components
     var domWatcher: ReturnType<typeof createDomWatcher> | null = null;
     var urlMonitor: ReturnType<typeof createUrlMonitor> | null = null;
+    var activeCfg: { selectors?: Array<{ type: string; expr: string }>; assistantSelector?: string; includeHeadings?: boolean } | null = null;
 
     // Record one rebuild failure: bump the counter and (re)arm the recovery
     // window so a half-open probe is allowed through BREAKER_RECOVERY_MS later.
@@ -232,7 +236,7 @@ export function createRebuildScheduler(onRebuild: () => Promise<'ok' | 'fail' | 
       debounceTimer = setTimeout(function() {
         debounceTimer = null;
         runScheduledRebuild();
-      }, getDebounceMs());
+      }, getDebounceMs(activeCfg));
       // Pin a max-wait deadline to the FIRST pending mutation. Without this a
       // continuous mutation stream resets the debounce forever and the TOC
       // freezes on its last-rendered state. Only arm when not already armed so
@@ -251,15 +255,8 @@ export function createRebuildScheduler(onRebuild: () => Promise<'ok' | 'fail' | 
 
     var onUrlChange = function(immediate: boolean) {
       if (onConfigDirty) onConfigDirty();
-      // Invalidate chatbot detection cache on URL change so new pages get re-detected
-      invalidateChatbotCache();
-      // The page may have switched between chatbot and non-chatbot contexts;
-      // recompute the watcher scope so mutations aren't filtered by a stale
-      // chatbot container selector (or left unscoped after leaving a chat page).
-      try {
-        var nextScope = getChatbotContainerSelector() || null;
-        if (domWatcher && domWatcher.updateScope) domWatcher.updateScope(nextScope);
-      } catch (_) {}
+      // Reset streaming baseline on SPA navigation
+      try { if (typeof resetStreamingState === 'function') resetStreamingState(); } catch (_) {}
       // A navigation is a fresh page context — give the breaker an immediate
       // chance to recover instead of staying latched from the previous route.
       consecutiveFailures = 0;
@@ -268,22 +265,18 @@ export function createRebuildScheduler(onRebuild: () => Promise<'ok' | 'fail' | 
       scheduleRebuild(immediate);
     };
 
-    function start(cfg: { selectors?: Array<{ type: string; expr: string }> }) {
+    function start(cfg: { selectors?: Array<{ type: string; expr: string }>; assistantSelector?: string; includeHeadings?: boolean }) {
       // Stop any previous instance
       handle.disconnect();
+      activeCfg = cfg;
       hasPendingRebuild = false;
       isExtensionContextValid = true;
       consecutiveFailures = 0;
       lastTripAt = 0;
       clearRecoveryTimer();
 
-      // Create dom-watcher with optional scope selector for chatbot pages
-      var scopeSelector: string | null = getChatbotContainerSelector() || null;
-      // The list is read live: the chatbot sentinel is pushed into cfg.selectors
-      // by the first rebuild, after this watcher has already started.
       domWatcher = createDomWatcher(onMutation, {
         getSelectors: function() { return Array.isArray(cfg.selectors) ? cfg.selectors : []; },
-        scopeSelector: scopeSelector,
       });
       var watcherOk = domWatcher.start();
 
@@ -317,6 +310,7 @@ export function createRebuildScheduler(onRebuild: () => Promise<'ok' | 'fail' | 
         }
         if (domWatcher) { domWatcher.stop(); domWatcher = null; }
         if (urlMonitor) { urlMonitor.stop(); urlMonitor = null; }
+        activeCfg = null;
         clearScheduledTimers();
         clearRecoveryTimer();
         hasPendingRebuild = false;

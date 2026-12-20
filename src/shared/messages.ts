@@ -36,7 +36,8 @@ export type TocRequest =
   // Content → background: ask the SW to refresh this tab's action icon.
   | { type: typeof TOC_MESSAGE.ENSURE_ICON }
   // Background → content: broadcast the new per-origin enabled state (cross-tab).
-  | { type: typeof TOC_MESSAGE.UPDATE_ENABLED; enabled: boolean }
+  // `userAction` is true only on the tab where the user just clicked the toolbar icon.
+  | { type: typeof TOC_MESSAGE.UPDATE_ENABLED; enabled: boolean; userAction?: boolean }
   // The in-page "Close TOC" menu entry (content script) or the options page →
   // background: persist the per-origin enabled state.
   | { type: typeof TOC_MESSAGE.PERSIST_ACTIVE_STATE; enabled: boolean; origin: string }
@@ -50,8 +51,8 @@ export type TocRequest =
       urlPattern: string;
       selector?: SelectorPayload;
       replace?: boolean;
-      disableChatbot?: boolean;
       includeHeadings?: boolean;
+      assistantSelector?: string | null;
     }
   // Content → background: persist UI state (e.g. badge/dock position & pinned state per host).
   | {

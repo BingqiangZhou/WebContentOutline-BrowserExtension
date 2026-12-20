@@ -119,6 +119,14 @@ function normalizeSelectors(selectors: unknown, maxSelectors: number): Normalize
   return normalizeSelectorList<NormalizedSelector>(selectors, normalizeSelector, maxSelectors);
 }
 
+function normalizeAssistantSelector(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  var expr = raw.trim();
+  if (!expr || expr.length > SELECTOR_EXPR_MAX_LENGTH) return null;
+  if (isHighRiskBroadCssSelector(expr)) return null;
+  return expr;
+}
+
 interface ConfigLimits {
   maxSites?: number;
   maxSelectorsPerSite?: number;
@@ -127,8 +135,8 @@ interface ConfigLimits {
 interface NormalizedConfig {
   urlPattern: string;
   selectors: NormalizedSelector[];
-  disableChatbot?: boolean;
   includeHeadings?: boolean;
+  assistantSelector?: string;
   updatedAt: number;
   [key: string]: unknown;
 }
@@ -148,13 +156,13 @@ function normalizeConfigs(configs: unknown, limits: ConfigLimits | null): Normal
       selectors: normalizeSelectors(raw.selectors, maxSels),
       updatedAt: Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0
     }) as NormalizedConfig;
-    if (raw.disableChatbot === true) cfg.disableChatbot = true;
-    else delete cfg.disableChatbot;
     if (raw.includeHeadings === true) cfg.includeHeadings = true;
     else delete cfg.includeHeadings;
-    // Legacy field: the dock's side is a per-host preference the dock saves
-    // itself (tocBadgePosMap.anchorX). A `side` copied into the site config was
-    // a write-once second copy that went stale when the dock was moved.
+    var normAssistant = normalizeAssistantSelector(raw.assistantSelector);
+    if (normAssistant) cfg.assistantSelector = normAssistant;
+    else delete cfg.assistantSelector;
+    // Legacy fields stripped on normalize (older backups remain importable).
+    delete cfg.disableChatbot;
     delete cfg.side;
     var previous = byPattern.get(urlPattern);
     if (!previous || cfg.updatedAt >= previous.cfg.updatedAt) {
@@ -201,13 +209,23 @@ function applyTocConfigMutation(configs: unknown, mutation: unknown, now: number
   }
 
   if (operation === 'set-site-options') {
-    var hasDisable = typeof mut.disableChatbot === 'boolean';
     var hasInclude = typeof mut.includeHeadings === 'boolean';
+    var hasAssistant = mut.assistantSelector !== undefined;
+    var parsedAssistant: string = '';
+    if (hasAssistant) {
+      if (mut.assistantSelector === null || (typeof mut.assistantSelector === 'string' && !mut.assistantSelector.trim())) {
+        parsedAssistant = '';
+      } else {
+        var validAssistant = normalizeAssistantSelector(mut.assistantSelector);
+        if (!validAssistant) return unchanged('invalid-selector');
+        parsedAssistant = validAssistant;
+      }
+    }
     var optIdx = normalized.findIndex(function(cfg) { return cfg.urlPattern === urlPattern; });
     if (optIdx < 0) {
-      var initDisable = hasDisable ? !!mut.disableChatbot : false;
       var initInclude = hasInclude ? !!mut.includeHeadings : false;
-      if (!initDisable && !initInclude) {
+      var initAssistant = hasAssistant ? parsedAssistant : '';
+      if (!initInclude && !initAssistant) {
         return { ok: true, reason: null, configs: normalized, config: null, changed: false };
       }
       var createdOpt: NormalizedConfig = {
@@ -215,8 +233,8 @@ function applyTocConfigMutation(configs: unknown, mutation: unknown, now: number
         selectors: [],
         updatedAt: timestamp
       };
-      if (initDisable) createdOpt.disableChatbot = true;
       if (initInclude) createdOpt.includeHeadings = true;
+      if (initAssistant) createdOpt.assistantSelector = initAssistant;
       var withOpt = normalized.concat([createdOpt]);
       var finalWithOpt = normalizeConfigs(withOpt, limits);
       return {
@@ -228,23 +246,23 @@ function applyTocConfigMutation(configs: unknown, mutation: unknown, now: number
       };
     }
     var curOpt = normalized[optIdx];
-    var prevDisable = !!curOpt.disableChatbot;
     var prevInclude = !!curOpt.includeHeadings;
-    var nextDisable = hasDisable ? !!mut.disableChatbot : prevDisable;
+    var prevAssistant = typeof curOpt.assistantSelector === 'string' ? curOpt.assistantSelector : '';
     var nextInclude = hasInclude ? !!mut.includeHeadings : prevInclude;
-    if (prevDisable === nextDisable && prevInclude === nextInclude) {
+    var nextAssistant = hasAssistant ? parsedAssistant : prevAssistant;
+    if (prevInclude === nextInclude && prevAssistant === nextAssistant) {
       return { ok: true, reason: null, configs: normalized, config: curOpt, changed: false };
     }
     var afterOpt = normalized.slice();
-    if (!nextDisable && !nextInclude && (!curOpt.selectors || curOpt.selectors.length === 0)) {
+    if (!nextInclude && !nextAssistant && (!curOpt.selectors || curOpt.selectors.length === 0)) {
       afterOpt.splice(optIdx, 1);
       return { ok: true, reason: null, configs: normalizeConfigs(afterOpt, limits), config: null, changed: true };
     }
     var updatedOpt = Object.assign({}, curOpt, { updatedAt: timestamp }) as NormalizedConfig;
-    if (nextDisable) updatedOpt.disableChatbot = true;
-    else delete updatedOpt.disableChatbot;
     if (nextInclude) updatedOpt.includeHeadings = true;
     else delete updatedOpt.includeHeadings;
+    if (nextAssistant) updatedOpt.assistantSelector = nextAssistant;
+    else delete updatedOpt.assistantSelector;
     afterOpt[optIdx] = updatedOpt;
     var finalOptConfigs = normalizeConfigs(afterOpt, limits);
     return {
@@ -299,6 +317,15 @@ function applyTocConfigMutation(configs: unknown, mutation: unknown, now: number
   if (typeof mut.includeHeadings === 'boolean') {
     if (mut.includeHeadings) nextConfig.includeHeadings = true;
     else delete nextConfig.includeHeadings;
+  }
+  if (mut.assistantSelector !== undefined) {
+    if (mut.assistantSelector === null || (typeof mut.assistantSelector === 'string' && !mut.assistantSelector.trim())) {
+      delete nextConfig.assistantSelector;
+    } else {
+      var addAssistant = normalizeAssistantSelector(mut.assistantSelector);
+      if (!addAssistant) return unchanged('invalid-selector');
+      nextConfig.assistantSelector = addAssistant;
+    }
   }
   var afterAdd = normalized.slice();
   if (index >= 0) afterAdd[index] = nextConfig;

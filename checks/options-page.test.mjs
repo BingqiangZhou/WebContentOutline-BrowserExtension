@@ -19,7 +19,6 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'vitest';
 import vm from 'node:vm';
 import { moduleScript, loadTocMessage } from './test-helpers.mjs';
-import { CHATBOT_ADAPTERS } from '../src/utils/chatbot-adapters.ts';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TOC_MESSAGE = loadTocMessage();
@@ -223,7 +222,6 @@ function loadOptionsPage(stored) {
     chrome,
     // What the page imports from the shared module.
     TOC_MESSAGE,
-    CHATBOT_ADAPTERS,
     CSS: { escape: (value) => String(value).replace(/[^a-zA-Z0-9_-]/g, (c) => '\\' + c) },
     __exports: {}
   };
@@ -256,8 +254,6 @@ function loadOptionsPage(stored) {
     },
     stepCount: () => document.querySelectorAll('#howto-steps li').length,
     listedConfigPatterns: () => document.querySelectorAll('#configs-list .config-pattern').map((el) => el.textContent),
-    quickEnableButton: (id) => document.querySelector('#quick-list button[data-focus-key="' + id + '"]'),
-    quickNames: () => document.querySelectorAll('#quick-list .quick-name').map((el) => el.textContent),
     listedOrigins: () => document.querySelectorAll('#sites-list input[aria-label]').map((el) => el.getAttribute('aria-label')),
     // Error notes that a visitor could actually read: attached to the document.
     visibleErrors: () => descendants(document.body).filter((el) => el._classes.has('save-error')).map((el) => el.textContent),
@@ -451,44 +447,9 @@ test('the page explains how to start', async () => {
   }
 });
 
-test('known AI chat sites can be enabled with one click, each through the background', async () => {
+test('getting-started steps render cleanly without a hardcoded site list', async () => {
   const env = loadOptionsPage({ tocSiteEnabledMap: {} });
   await settle();
-  env.background((message) => {
-    if (message.type !== TOC_MESSAGE.PERSIST_ACTIVE_STATE) return { ok: false };
-    env.store.tocSiteEnabledMap[message.origin] = message.enabled;
-    env.fireStorageChange('tocSiteEnabledMap');
-    return { ok: true };
-  });
-
-  const offered = CHATBOT_ADAPTERS.filter((a) => a.origins && a.origins.length);
-  assert.deepEqual(Array.from(env.quickNames()), Array.from(offered, (a) => a.name));
-  assert.ok(!env.quickNames().includes('GitHub Copilot'), 'a site that is not chat-only is not offered');
-
-  const kimi = CHATBOT_ADAPTERS.find((a) => a.id === 'kimi');
-  assert.ok(kimi.origins.length > 1, 'fixture: this adapter has several origins');
-  env.quickEnableButton('kimi').click();
-  await settle();
-
-  assert.deepEqual(
-    env.sentMessages().map((m) => m.origin).sort(),
-    Array.from(kimi.origins).sort(),
-    'every origin of the site is enabled'
-  );
-  assert.ok(env.sentMessages().every((m) => m.type === TOC_MESSAGE.PERSIST_ACTIVE_STATE && m.enabled === true));
-  assert.equal(env.quickEnableButton('kimi'), null, 'an enabled site no longer offers the button');
+  assert.equal(env.stepCount(), 3);
   assert.equal(env.directWrites(), 0);
-});
-
-test('a refused quick-enable stops and reports instead of pretending', async () => {
-  const env = loadOptionsPage({ tocSiteEnabledMap: {} });
-  await settle();
-  env.background(() => ({ ok: false }));
-
-  env.quickEnableButton('chatgpt').click();
-  await settle();
-
-  assert.equal(env.sentMessages().length, 1);
-  assert.ok(env.visibleErrors().length >= 1, 'the failure is shown');
-  assert.ok(env.quickEnableButton('chatgpt'), 'the button is still there to retry');
 });

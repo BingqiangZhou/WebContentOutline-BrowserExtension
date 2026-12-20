@@ -250,7 +250,7 @@
     "description": "快速上手第 2 步"
   },
   "optionsHowToStep3": {
-    "message": "将鼠标移到页面边缘的目录条上预览目录，点击固定按钮可保持面板展开。",
+    "message": "文章与文档页会自动按标题生成目录；在任意 AI 对话窗口或特殊网页上，点一次「拾取元素」选择提问或条目即可为该站点永久生效。",
     "description": "快速上手第 3 步"
   },
   "optionsQuickHeading": {
@@ -258,7 +258,7 @@
     "description": "一键开启 AI 对话站点分区的标题"
   },
   "optionsQuickDescription": {
-    "message": "长对话很难回顾。一键为你常用的对话站点开启目录。",
+    "message": "下方 4 个核心 AI 平台开箱即用；其他任意 AI 对话网站只需点击工具栏图标开启，再用「拾取元素」点一下你的提问即可支持。",
     "description": "AI 对话站点分区标题下方的说明"
   },
   "optionsQuickEnable": {
@@ -452,5 +452,145 @@
   "optionsImportInvalid": {
     "message": "无效的备份文件。",
     "description": "导入文件格式无效时的错误提示"
+  },
+  "pickerConfirmTitle": {
+    "message": "确认目录内容",
+    "description": "拾取预览确认弹窗的标题"
+  },
+  "pickerExcludedBadge": {
+    "message": "已排除 $COUNT$ 项",
+    "description": "已排除的负样本数量标记",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "1"
+      }
+    }
+  },
+  "pickerExcludeUnwanted": {
+    "message": "排除误选",
+    "description": "点击页面上不需要包含的元素以自动排除的按钮"
+  },
+  "pickerExcludeUnwantedTip": {
+    "message": "点选页面上一个不该被包含的元素（如 AI 回复或侧边栏）",
+    "description": "排除误选按钮的悬停提示"
+  },
+  "pickerUndoExclude": {
+    "message": "撤销排除",
+    "description": "清空已排除负样本的按钮"
+  },
+  "pickerRepick": {
+    "message": "重新拾取",
+    "description": "重新开始主元素拾取的按钮"
+  },
+  "pickerSwitchScope": {
+    "message": "切换范围 ($CUR$/$TOTAL$)",
+    "description": "在多个候选匹配范围间切换的按钮",
+    "placeholders": {
+      "cur": {
+        "content": "$1",
+        "example": "1"
+      },
+      "total": {
+        "content": "$2",
+        "example": "3"
+      }
+    }
+  },
+  "pickerClearAssistant": {
+    "message": "清除",
+    "description": "清除可选 AI 回复区选择器的按钮"
+  },
+  "pickerAdvancedOptions": {
+    "message": "高级选项",
+    "description": "可折叠的高级 CSS/URL 规则区域标题"
+  },
+  "pickerPrimarySelectorLabel": {
+    "message": "主选择器（CSS）",
+    "description": "高级选项中主选择器输入框的标签"
+  },
+  "pickerAssistantSelectorLabel": {
+    "message": "AI 回复区域选择器（可选）",
+    "description": "高级选项中 AI 回复区选择器输入框的标签"
+  },
+  "pickerAssistantSelectorPlaceholder": {
+    "message": "留空则自动限定在对话容器内提取标题",
+    "description": "AI 回复区选择器输入框占位符"
+  },
+  "pickerAppendInsteadOfReplace": {
+    "message": "追加到现有规则（不勾选则替换）",
+    "description": "高级选项中追加而非替换现有选择器的复选框"
+  },
+  "pickerAssistantBound": {
+    "message": "已指定 AI 回复区（匹配 $COUNT$ 条）",
+    "description": "已绑定 AI 回复区时的状态文字",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "5"
+      }
+    }
+  },
+  "pickerRepickAssistant": {
+    "message": "重选",
+    "description": "重新拾取 AI 回复区的按钮"
+  },
+  "pickerAssistantAutoHint": {
+    "message": "自动在对话区域内提取标题",
+    "description": "未指定 AI 回复区时的默认范围说明"
+  },
+  "pickerPickAssistant": {
+    "message": "指定 AI 回复区",
+    "description": "可选拾取 AI 回复区域的按钮"
+  },
+  "pickerHintPrimary": {
+    "message": "请点击一条「我的提问」或目录元素 · ↑↓ 调整层级 · Esc 取消",
+    "description": "主元素拾取时的顶部引导条文案"
+  },
+  "pickerHintExclude": {
+    "message": "请点击一条不该包含的元素（如 AI 回复或侧边栏） · Esc 返回",
+    "description": "排除误选拾取时的顶部引导条文案"
+  },
+  "pickerHintAssistant": {
+    "message": "请点击一条「AI 回复」区域用于精准提取标题 · Esc 返回",
+    "description": "指定 AI 回复区拾取时的顶部引导条文案"
+  },
+  "pickerNoDifferentiator": {
+    "message": "未能自动区分该元素，可展开「高级选项」微调选择器。",
+    "description": "正负样本无法自动推导区分选择器时的提示"
+  },
+  "buttonCancel": {
+    "message": "取消",
+    "description": "取消按钮文字"
+  },
+  "emptyPickAction": {
+    "message": "拾取元素生成目录",
+    "description": "空目录面板中的主引导按钮"
+  },
+  "configSummaryCustom": {
+    "message": "自定义规则（$COUNT$ 条）",
+    "description": "站点配置弹窗中已配置自定义规则时的摘要",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "1"
+      }
+    }
+  },
+  "configSummaryAuto": {
+    "message": "自动识别正文标题（H1–H6）",
+    "description": "站点配置弹窗中使用自动识别时的摘要"
+  },
+  "configPickToSetup": {
+    "message": "拾取页面元素",
+    "description": "站点配置弹窗中直接启动拾取器的按钮"
+  },
+  "optionsAssistantBadge": {
+    "message": "已指定 AI 回复区",
+    "description": "配置包含 AI 回复区选择器时的状态标记"
+  },
+  "optionsAdvancedManualAdd": {
+    "message": "高级：手动添加 CSS / XPath 规则",
+    "description": "选项页中折叠手动添加选择器表单的标题"
   }
 }

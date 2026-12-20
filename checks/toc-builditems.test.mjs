@@ -124,46 +124,6 @@ test('default auto selector includes ARIA role=heading', async () => {
   assert.match(env.calls.collectBySelector[0].expr, /\[role="heading"\]/);
 });
 
-test('chatbot still runs after the sentinel is injected (later rebuilds)', async () => {
-  // Regression: the chatbot branch injects a sentinel into cfg.selectors so the
-  // DOM watcher tracks message mutations. cfg persists across rebuilds, so on
-  // the 2nd+ rebuild cfg.selectors already holds the sentinel. The sentinel must
-  // NOT count as a user-configured selector (otherwise the chatbot path gets
-  // permanently disabled and AI replies disappear).
-  var env = loadBuildTocItems({
-    confidence: 0.9,
-    sentinel: '[data-message-author-role]',
-    chatbotResult: { items: [{ id: 'c', text: 'AI reply', level: 2, source: 'ai' }], meta: {} }
-  });
-
-  var cfg = {
-    selectors: [{ type: 'css', expr: '[data-message-author-role]', _tocSentinel: true }]
-  };
-  var result = await env.buildTocItems(cfg);
-
-  assert.equal(env.calls.chatbotCalled, 1, 'chatbot must run even when the sentinel is present');
-  assert.equal(result.items[0].text, 'AI reply');
-});
-
-test('injected sentinel is marked and injected only once', async () => {
-  var env = loadBuildTocItems({
-    confidence: 0.9,
-    sentinel: '[data-message-author-role]',
-    chatbotResult: { items: [{ id: 'c', text: 'AI reply', level: 2 }], meta: {} }
-  });
-  var cfg = { selectors: [] };
-
-  await env.buildTocItems(cfg);
-  var sentinels = cfg.selectors.filter(function (s) { return s._tocSentinel; });
-  assert.equal(sentinels.length, 1, 'sentinel injected once');
-  assert.equal(sentinels[0].expr, '[data-message-author-role]');
-
-  env.calls.chatbotCalled = 0;
-  await env.buildTocItems(cfg);
-  var sentinels2 = cfg.selectors.filter(function (s) { return s._tocSentinel; });
-  assert.equal(sentinels2.length, 1, 'sentinel not double-injected');
-});
-
 test('headings scrolled above the viewport are kept (long-page scroll regression)', async () => {
   // Reproduces the reported bug: scroll a long page down and click a lower TOC
   // item; the rebuild runs while upper headings are >1000px above the viewport.
@@ -229,23 +189,6 @@ test('region scoping never mutates the caller’s stored selector config', async
   assert.equal(env.calls.collectBySelector[0]._root, regionV1);
 });
 
-test('region scoping preserves the injected chatbot sentinel entry', async () => {
-  // Regression: the aliased combined array let the scoping loop replace the
-  // sentinel entry, stripping _tocSentinel — which permanently flipped the
-  // page to "custom selectors" and disabled chatbot detection.
-  var env = loadBuildTocItems({
-    confidence: 0,
-    regionRoot: { id: 'region' },
-    regionSource: 'landmark',
-    collectElements: [visibleHeading('H2', 'In content')]
-  });
-  var cfg = { selectors: [{ type: 'css', expr: 'h2' }] };
-  cfg.selectors.push({ type: 'css', expr: '.msg-row', _tocSentinel: true });
-  await env.buildTocItems(cfg);
-  var sentinels = cfg.selectors.filter(function (s) { return s._tocSentinel === true; });
-  assert.equal(sentinels.length, 1, 'sentinel entry must survive non-chatbot rebuilds');
-});
-
 // ---------------------------------------------------------------------------
 // Region scoping vs. the user's intent
 // ---------------------------------------------------------------------------
@@ -290,28 +233,6 @@ test('custom selectors with matches inside the content region stay scoped', asyn
   assert.equal(env.calls.collectBySelector.length, 1, 'no unscoped pass when the region has matches');
   assert.equal(result.items.length, 1);
   assert.equal(result.items[0].text, 'In article');
-});
-
-test('a sentinel-only selector list is not retried outside the content region', async () => {
-  // After chat detection stops matching on a page, cfg.selectors can be left
-  // holding nothing but the chatbot sentinel. That is not a user selector: the
-  // whole-page retry exists for elements the user picked, and must not promote
-  // raw message elements into the TOC.
-  var regionRoot = { id: 'main-root' };
-  var rawMessage = visibleHeading('DIV', 'Raw message text');
-  var env = loadBuildTocItems({
-    confidence: 0,
-    regionRoot: regionRoot,
-    regionSource: 'landmark',
-    collectElements: function (selector) { return selector._root ? [] : [rawMessage]; }
-  });
-
-  var result = await env.buildTocItems({
-    selectors: [{ type: 'css', expr: '[data-message-author-role]', _tocSentinel: true }]
-  });
-
-  assert.equal(env.calls.collectBySelector.length, 1, 'no whole-page retry for a selector the user did not choose');
-  assert.equal(result.items.length, 0);
 });
 
 test('specific user-picked selector expands beyond a narrow content region when whole page has more matches', async () => {

@@ -250,7 +250,7 @@
     "description": "Quick-start step 2"
   },
   "optionsHowToStep3": {
-    "message": "Hover the bar at the edge of the page to preview the outline, or pin it open while reading.",
+    "message": "Articles and docs build automatically from headings. On any AI chat window or custom page, click Pick Element once on a prompt or item to save a rule for that site.",
     "description": "Quick-start step 3"
   },
   "optionsQuickHeading": {
@@ -258,7 +258,7 @@
     "description": "Heading of the one-click AI chat site section"
   },
   "optionsQuickDescription": {
-    "message": "Long conversations are hard to navigate. Turn the TOC on for the chat sites you use with one click.",
+    "message": "Built-in support for the 4 core AI chat platforms below. For any other AI chat site, click the toolbar icon and use Pick Element on one of your prompts.",
     "description": "Explanation under the AI chat site section heading"
   },
   "optionsQuickEnable": {
@@ -452,5 +452,145 @@
   "optionsImportInvalid": {
     "message": "Invalid backup file.",
     "description": "Error message when imported file is not valid JSON"
+  },
+  "pickerConfirmTitle": {
+    "message": "Confirm TOC elements",
+    "description": "Title of the picker preview dialog"
+  },
+  "pickerExcludedBadge": {
+    "message": "Excluded $COUNT$",
+    "description": "Badge showing how many negative samples have been excluded",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "1"
+      }
+    }
+  },
+  "pickerExcludeUnwanted": {
+    "message": "Exclude unwanted",
+    "description": "Button to click an unwanted element to exclude it from matched items"
+  },
+  "pickerExcludeUnwantedTip": {
+    "message": "Click an element that should not be included (such as an AI reply or sidebar item)",
+    "description": "Tooltip for Exclude unwanted button"
+  },
+  "pickerUndoExclude": {
+    "message": "Undo exclude",
+    "description": "Button to clear all excluded negative examples"
+  },
+  "pickerRepick": {
+    "message": "Re-pick",
+    "description": "Button to restart primary element picking"
+  },
+  "pickerSwitchScope": {
+    "message": "Adjust scope ($CUR$/$TOTAL$)",
+    "description": "Button cycling through deduplicated candidate selector scopes",
+    "placeholders": {
+      "cur": {
+        "content": "$1",
+        "example": "1"
+      },
+      "total": {
+        "content": "$2",
+        "example": "3"
+      }
+    }
+  },
+  "pickerClearAssistant": {
+    "message": "Clear",
+    "description": "Button to clear the optional AI reply container selector"
+  },
+  "pickerAdvancedOptions": {
+    "message": "Advanced options",
+    "description": "Summary label for collapsible advanced CSS/URL options"
+  },
+  "pickerPrimarySelectorLabel": {
+    "message": "Primary CSS selector",
+    "description": "Label for primary CSS selector input in Advanced options"
+  },
+  "pickerAssistantSelectorLabel": {
+    "message": "AI reply container selector (optional)",
+    "description": "Label for optional AI reply CSS selector input in Advanced options"
+  },
+  "pickerAssistantSelectorPlaceholder": {
+    "message": "Leave empty to auto-scope headings",
+    "description": "Placeholder for optional AI reply container selector input"
+  },
+  "pickerAppendInsteadOfReplace": {
+    "message": "Append to existing rules instead of replacing",
+    "description": "Checkbox in Advanced options to append rather than replace existing selectors"
+  },
+  "pickerAssistantBound": {
+    "message": "AI reply area set ($COUNT$)",
+    "description": "Status text when an AI reply container selector is configured",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "5"
+      }
+    }
+  },
+  "pickerRepickAssistant": {
+    "message": "Re-pick",
+    "description": "Button to re-pick the AI reply area"
+  },
+  "pickerAssistantAutoHint": {
+    "message": "Headings auto-scoped to conversation area",
+    "description": "Hint explaining default LCA heading scoping when no AI reply area is picked"
+  },
+  "pickerPickAssistant": {
+    "message": "Pick AI reply area",
+    "description": "Button to optionally pick an AI reply block"
+  },
+  "pickerHintPrimary": {
+    "message": "Click a prompt or heading to build TOC · ↑↓ adjust level · Esc cancel",
+    "description": "Top banner guidance during primary element picking"
+  },
+  "pickerHintExclude": {
+    "message": "Click an unwanted element to exclude it · Esc to go back",
+    "description": "Top banner guidance during negative-sample exclusion picking"
+  },
+  "pickerHintAssistant": {
+    "message": "Click an AI reply block to scope sub-headings · Esc to go back",
+    "description": "Top banner guidance during AI reply area picking"
+  },
+  "pickerNoDifferentiator": {
+    "message": "Could not separate that element automatically. Try Advanced options.",
+    "description": "Toast shown when negative-sample synthesis finds no separating CSS selector"
+  },
+  "buttonCancel": {
+    "message": "Cancel",
+    "description": "Cancel button label"
+  },
+  "emptyPickAction": {
+    "message": "Pick elements for TOC",
+    "description": "Primary CTA button shown in empty TOC panel"
+  },
+  "configSummaryCustom": {
+    "message": "Custom rules ($COUNT$)",
+    "description": "Summary text in site config dialog when custom selectors are configured",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "1"
+      }
+    }
+  },
+  "configSummaryAuto": {
+    "message": "Automatic heading detection (H1–H6)",
+    "description": "Summary text in site config dialog when using automatic detection"
+  },
+  "configPickToSetup": {
+    "message": "Pick elements on page",
+    "description": "Quick action button in site config dialog to launch the element picker"
+  },
+  "optionsAssistantBadge": {
+    "message": "AI reply area set",
+    "description": "Metadata badge when a site config includes an AI reply container selector"
+  },
+  "optionsAdvancedManualAdd": {
+    "message": "Advanced: manually add CSS / XPath rule",
+    "description": "Collapsible summary label for the manual selector form on the options page"
   }
 }

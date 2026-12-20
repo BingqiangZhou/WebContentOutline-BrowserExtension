@@ -12,7 +12,7 @@ function getMeaningfulClasses(el: Element): string[] {
   });
 }
 
-function escapeCssIdentifier(ident: string): string {
+export function escapeCssIdentifier(ident: string): string {
   var s = String(ident == null ? '' : ident);
   // The platform function covers every identifier edge case (a leading digit,
   // "-" + digit, a lone "-", non-ASCII…). The hand-rolled path below is only
@@ -38,7 +38,7 @@ export function buildClassSelector(el: Element): string {
 
 var DYNAMIC_CLASS_RE = /^(?:hover:|focus:|focus-visible:|active:|group-hover:|peer-|dark:|motion-|aria-|data-|css-[a-z0-9]{4,}$|sc-[a-zA-Z0-9]{5,}$|_[a-zA-Z0-9]{6,}$)/;
 
-function getStableClasses(el: Element): string[] {
+export function getStableClasses(el: Element): string[] {
   var meaningful = getMeaningfulClasses(el);
   var stable = meaningful.filter(function(cls) {
     if (!cls || cls.indexOf('[') >= 0 || cls.indexOf(']') >= 0) return false;

@@ -14,12 +14,6 @@
         <ol id="howto-steps" class="howto"></ol>
       </section>
 
-      <section aria-labelledby="quick-heading">
-        <h2 id="quick-heading"></h2>
-        <p id="quick-description" class="section-note"></p>
-        <ul id="quick-list" class="card-list"></ul>
-      </section>
-
       <section aria-labelledby="prefs-heading">
         <h2 id="prefs-heading"></h2>
         <div id="prefs-card" class="prefs-card">
@@ -70,15 +64,18 @@
 
       <section aria-labelledby="configs-heading">
         <h2 id="configs-heading"></h2>
-        <div id="config-add-bar" class="config-add-bar">
-          <input type="text" id="new-config-pattern" class="inline-input" />
-          <select id="new-config-type" class="pref-select">
-            <option value="css">CSS</option>
-            <option value="xpath">XPath</option>
-          </select>
-          <input type="text" id="new-config-expr" class="inline-input" />
-          <button type="button" id="btn-add-config" class="enable"></button>
-        </div>
+        <details class="advanced-details">
+          <summary id="configs-advanced-summary" class="advanced-summary"></summary>
+          <div id="config-add-bar" class="config-add-bar">
+            <input type="text" id="new-config-pattern" class="inline-input" />
+            <select id="new-config-type" class="pref-select">
+              <option value="css">CSS</option>
+              <option value="xpath">XPath</option>
+            </select>
+            <input type="text" id="new-config-expr" class="inline-input" />
+            <button type="button" id="btn-add-config" class="enable"></button>
+          </div>
+        </details>
         <ul id="configs-list" class="card-list"></ul>
         <p id="configs-empty" class="empty" hidden></p>
       </section>

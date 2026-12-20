@@ -17,7 +17,6 @@ import {
 } from '../src/shared/primitives.js';
 import { MAP_MAX_KEYS } from '../src/utils/constants.js';
 import { TOC_MESSAGE, type TocRequest } from '../src/shared/messages.js';
-import { findChatbotAdapter } from '../src/utils/chatbot-adapters.js';
 
 // Storage keys needed by background.js
 const BG_STORAGE_KEYS = {
@@ -146,7 +145,7 @@ async function removeEnabledByOrigin(origin: string): Promise<{ ok: boolean; rem
   }) as Promise<{ ok: boolean; removed: boolean; error: Error | null }>;
 }
 
-async function mutateTocConfigs(mutation: { operation: string; urlPattern: string; selector?: any; replace?: boolean; disableChatbot?: boolean; includeHeadings?: boolean }): Promise<any> {
+async function mutateTocConfigs(mutation: { operation: string; urlPattern: string; selector?: any; replace?: boolean; includeHeadings?: boolean; assistantSelector?: string | null }): Promise<any> {
   const KEY = BG_STORAGE_KEYS.TOC_CONFIGS;
   return serializedWrite('tocConfigs', async () => {
     try {
@@ -285,37 +284,9 @@ async function setTabIcon(tabId: number, enabled: boolean, url?: string): Promis
       : (browser.i18n.getMessage('titleDisabled') || 'Web TOC: Disabled (click to enable)');
     await browser.action.setTitle({ tabId, title });
   } catch (_) {}
-  // The "enable me" hint follows the state: shown on a known AI chat site that
-  // is still off, cleared once it is on. Without a url (non-http pages, whose
-  // badge belongs to the unsupported-page flash) a disabled icon leaves the
-  // badge alone.
   if (enabled || url !== undefined) {
-    await setSuggestBadge(tabId, !enabled && shouldSuggestEnable(url || ''));
+    try { await browser.action.setBadgeText({ tabId, text: '' }); } catch (_) {}
   }
-}
-
-// A known AI chat site where the TOC is still off: a "+" on the toolbar icon
-// and a title that says what a click does. Long conversations are where a
-// first-time user gains the most, and the opt-in model otherwise shows nothing.
-function shouldSuggestEnable(url: string): boolean {
-  try {
-    const adapter = findChatbotAdapter(new URL(url).hostname);
-    return !!(adapter && adapter.origins && adapter.origins.length);
-  } catch (_) {
-    return false;
-  }
-}
-
-async function setSuggestBadge(tabId: number, suggest: boolean): Promise<void> {
-  try {
-    if (suggest) {
-      await browser.action.setBadgeBackgroundColor({ tabId, color: '#2f6feb' });
-      await browser.action.setBadgeText({ tabId, text: '+' });
-      await browser.action.setTitle({ tabId, title: browser.i18n.getMessage('titleSuggest') || 'Web TOC: this looks like an AI chat site \u2014 click to enable' });
-    } else {
-      await browser.action.setBadgeText({ tabId, text: '' });
-    }
-  } catch (_) {}
 }
 
 /**
@@ -488,9 +459,10 @@ async function handleActionClick(tab: any): Promise<void> {
   const saved = await setEnabledByOrigin(origin, true);
   if (!saved || !saved.ok) return;
   await setTabIcon(tab.id, true);
-  // Inject content script if needed, then tell it to start
+  // Inject content script if needed, then tell it to start (mark userAction so
+  // empty pages keep the dock reachable and auto-peek a pick-element CTA).
   await ensureContentScript(tab.id, tab.url);
-  await sendTabMessage(tab.id, { type: TOC_MESSAGE.UPDATE_ENABLED, enabled: true } satisfies TocRequest);
+  await sendTabMessage(tab.id, { type: TOC_MESSAGE.UPDATE_ENABLED, enabled: true, userAction: true } satisfies TocRequest);
   // Broadcast to other tabs of same origin
   await broadcastEnabledToOrigin(origin, true, tab.id);
 }
@@ -652,8 +624,8 @@ browser.runtime.onMessage.addListener((msg: TocRequest, sender: any, sendRespons
             urlPattern: msg.urlPattern,
             selector: msg.selector,
             replace: msg.replace,
-            disableChatbot: msg.disableChatbot,
-            includeHeadings: msg.includeHeadings
+            includeHeadings: msg.includeHeadings,
+            assistantSelector: msg.assistantSelector
           });
           sendResponse?.(result);
         } catch (_) { sendResponse?.({ ok: false, reason: 'storage-write-failed' }); }

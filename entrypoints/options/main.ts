@@ -10,13 +10,12 @@
 
 import './style.css';
 import { TOC_MESSAGE, type TocRequest } from '../../src/shared/messages.js';
-import { CHATBOT_ADAPTERS } from '../../src/utils/chatbot-adapters.js';
 
 interface StoredConfig {
   urlPattern?: string;
   selectors?: Array<{ type: string; expr: string }>;
-  disableChatbot?: boolean;
   includeHeadings?: boolean;
+  assistantSelector?: string;
 }
 
 interface StoredPrefs {
@@ -49,8 +48,6 @@ const dismissTimers = new WeakMap<Element, number>();
 
 applyLocalizedText('app-title', 'optionsTitle');
 applyLocalizedText('howto-heading', 'optionsHowToHeading');
-applyLocalizedText('quick-heading', 'optionsQuickHeading');
-applyLocalizedText('quick-description', 'optionsQuickDescription');
 applyLocalizedText('prefs-heading', 'optionsPrefsHeading');
 applyLocalizedText('pref-theme-label', 'optionsPrefTheme');
 applyLocalizedText('pref-theme-system', 'optionsThemeSystem');
@@ -67,6 +64,7 @@ applyLocalizedText('sites-heading', 'optionsSitesHeading');
 applyLocalizedText('sites-description', 'optionsSitesDescription');
 applyLocalizedText('sites-empty', 'optionsNoSites');
 applyLocalizedText('configs-heading', 'optionsConfigsHeading');
+applyLocalizedText('configs-advanced-summary', 'optionsAdvancedManualAdd');
 applyLocalizedText('configs-empty', 'optionsNoConfigs');
 applyLocalizedText('btn-add-config', 'buttonAddSelector');
 applyLocalizedText('backup-heading', 'optionsBackupHeading');
@@ -275,7 +273,7 @@ async function removeSiteEntry(origin: string): Promise<void> {
   }
   if (ok) return;
   showMessage(elementById('sites-list')?.closest('section') ?? null, msg('optionsSaveFailed'));
-  await Promise.all([renderSites(), renderQuickList()]);
+  await renderSites();
 }
 
 async function sendSiteEnabled(origin: string, enabled: boolean): Promise<boolean> {
@@ -294,7 +292,7 @@ async function sendSiteEnabled(origin: string, enabled: boolean): Promise<boolea
 async function persistSiteEnabled(origin: string, enabled: boolean): Promise<void> {
   if (await sendSiteEnabled(origin, enabled)) return;
   showMessage(elementById('sites-list')?.closest('section') ?? null, msg('optionsSaveFailed'));
-  await Promise.all([renderSites(), renderQuickList()]);
+  await renderSites();
 }
 
 // --- Getting started ---
@@ -306,63 +304,6 @@ function renderHowTo(): void {
     const li = document.createElement('li');
     li.textContent = msg(key);
     listEl.appendChild(li);
-  }
-}
-
-// --- One-click AI chat sites ---
-
-const quickListState: ListRenderState = { generation: 0, focusKey: null };
-
-function renderQuickList(): Promise<void> {
-  const listEl = elementById<HTMLUListElement>('quick-list');
-  if (!listEl) return Promise.resolve();
-
-  return renderList(
-    quickListState,
-    listEl,
-    () => readStorage<Record<string, boolean>>('tocSiteEnabledMap', {}),
-    (map) => {
-      for (const adapter of CHATBOT_ADAPTERS) {
-        const origins = adapter.origins || [];
-        if (!origins.length) continue;
-        const pending = origins.filter((origin) => (map || {})[origin] !== true);
-
-        const li = document.createElement('li');
-        const label = document.createElement('span');
-        label.className = 'quick-name';
-        label.textContent = adapter.name;
-        li.appendChild(label);
-
-        if (pending.length === 0) {
-          const done = document.createElement('span');
-          done.className = 'state-label';
-          done.textContent = msg('optionsEnabled');
-          li.appendChild(done);
-        } else {
-          const button = document.createElement('button');
-          button.type = 'button';
-          button.className = 'enable';
-          button.textContent = msg('optionsQuickEnable');
-          button.setAttribute('aria-label', msg('optionsQuickEnable') + ' ' + adapter.name);
-          button.dataset.focusKey = adapter.id;
-          button.addEventListener('click', () => {
-            void enableOrigins(pending);
-          });
-          li.appendChild(button);
-        }
-        listEl.appendChild(li);
-      }
-    }
-  );
-}
-
-async function enableOrigins(origins: string[]): Promise<void> {
-  for (const origin of origins) {
-    if (!(await sendSiteEnabled(origin, true))) {
-      showMessage(elementById('quick-list')?.closest('section') ?? null, msg('optionsSaveFailed'));
-      await Promise.all([renderSites(), renderQuickList()]);
-      return;
-    }
   }
 }
 
@@ -409,7 +350,7 @@ function renderConfigs(): Promise<void> {
         const metaParts: string[] = [];
         metaParts.push(selectorCount ? msg('optionsSelectorsCount', String(selectorCount)) : '—');
         if (cfg.includeHeadings) metaParts.push(msg('optionsIncludeHeadingsBadge'));
-        if (cfg.disableChatbot) metaParts.push(msg('optionsChatbotDisabledBadge'));
+        if (cfg.assistantSelector) metaParts.push(msg('optionsAssistantBadge'));
         meta.textContent = metaParts.join(' · ');
         mainCol.append(pattern, meta);
 
@@ -427,7 +368,7 @@ function renderConfigs(): Promise<void> {
         li.appendChild(topRow);
 
         // Individual selectors list (inspect & remove directly from options page)
-        if (selectors.length > 0) {
+        if (selectors.length > 0 || cfg.assistantSelector) {
           const selList = document.createElement('div');
           selList.className = 'config-selector-list';
           for (const sel of selectors) {
@@ -459,6 +400,36 @@ function renderConfigs(): Promise<void> {
 
             chip.append(code, rmBtn);
             selList.appendChild(chip);
+          }
+          if (cfg.assistantSelector) {
+            const asstChip = document.createElement('div');
+            asstChip.className = 'config-selector-row';
+
+            const asstCode = document.createElement('code');
+            asstCode.className = 'config-selector-code';
+            asstCode.textContent = 'ai:' + cfg.assistantSelector;
+
+            const rmAsstBtn = document.createElement('button');
+            rmAsstBtn.type = 'button';
+            rmAsstBtn.className = 'remove-site';
+            rmAsstBtn.textContent = msg('symbolClose');
+            rmAsstBtn.title = msg('pickerClearAssistant');
+            rmAsstBtn.setAttribute('aria-label', msg('pickerClearAssistant'));
+            rmAsstBtn.addEventListener('click', async () => {
+              const ok = await mutateConfigFromOptions({
+                type: TOC_MESSAGE.MUTATE_CONFIG,
+                operation: 'set-site-options',
+                urlPattern,
+                assistantSelector: null
+              });
+              if (!ok) {
+                showMessage(elementById('configs-list')?.closest('section') ?? null, msg('optionsSaveFailed'));
+                await renderConfigs();
+              }
+            });
+
+            asstChip.append(asstCode, rmAsstBtn);
+            selList.appendChild(asstChip);
           }
           li.appendChild(selList);
         }
@@ -576,7 +547,7 @@ function wireBackupRestore(): void {
         return;
       }
       showMessage(section, msg('optionsImportSuccess'), 'info');
-      await Promise.all([renderSites(), renderConfigs(), renderQuickList(), renderPrefs()]);
+      await Promise.all([renderSites(), renderConfigs(), renderPrefs()]);
     } catch {
       showMessage(section, msg('optionsImportInvalid'));
     }
@@ -587,7 +558,7 @@ function wireBackupRestore(): void {
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName !== 'local') return;
-  if (changes.tocSiteEnabledMap) { void renderSites(); void renderQuickList(); }
+  if (changes.tocSiteEnabledMap) void renderSites();
   if (changes.tocConfigs) void renderConfigs();
   if (changes.tocPrefs) void renderPrefs();
 });
@@ -596,4 +567,4 @@ renderHowTo();
 wirePrefs();
 wireAddConfigForm();
 wireBackupRestore();
-void Promise.all([renderSites(), renderConfigs(), renderQuickList(), renderPrefs()]);
+void Promise.all([renderSites(), renderConfigs(), renderPrefs()]);

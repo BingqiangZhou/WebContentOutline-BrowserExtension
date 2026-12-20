@@ -4,7 +4,8 @@
 import { collectBySelector, uniqueInDocumentOrder } from './dom-utils.js';
 import { getBoundedText } from './bounded-text.js';
 import { detectContentRegion } from './content-region.js';
-import { tryBuildChatbotTocItems, getChatbotSentinelSelector, getChatbotConfidence } from './chatbot-detector.js';
+import { GENERIC_HEADING_CONTAINER } from './chat-signals.js';
+import { buildChatbotTocItems } from './chatbot-toc-builder.js';
 import { TOC_TEXT_MAX_LEN, TOC_MAX_ITEMS, TOC_MAX_CANDIDATES } from './constants.js';
 import { dedupeMirrorItems } from './core-utils.js';
 
@@ -347,20 +348,79 @@ function dedupeNestedItems<T extends { id: string; el: Element }>(items: T[]): T
       return filtered;
     }
 
-export async function buildTocItems(cfg: { selectors?: Array<{ type: string; expr: string; _root?: Element | Document }>; keepEmptyText?: boolean; disableChatbot?: boolean; includeHeadings?: boolean; maxTurns?: number; maxHeadingLevel?: number }, signal?: { aborted?: boolean }) {
+var VISUALLY_HIDDEN_HEADING_SEL = '.cdk-visually-hidden, .sr-only, .visually-hidden, [aria-hidden="true"]';
+
+/**
+ * Find the tightest container that holds all user-picked items so hybrid
+ * `includeHeadings` mode searches only inside the conversation/content flow
+ * instead of pulling in sidebar/header/nav headings.
+ */
+function resolveConversationHeadingRoot(
+  customItems: Array<{ el: Element }>,
+  regionRoot: Element | null
+): Element | Document | undefined {
+  if (!customItems || customItems.length === 0) return regionRoot || undefined;
+
+  if (customItems.length >= 2) {
+    try {
+      var first = customItems[0].el;
+      var last = customItems[customItems.length - 1].el;
+      if (first && last) {
+        var ancestors = new Set<Element>();
+        var walk: Element | null = first.parentElement;
+        while (walk && walk !== document.body && walk !== document.documentElement) {
+          ancestors.add(walk);
+          walk = walk.parentElement;
+        }
+        var lca: Element | null = null;
+        var walk2: Element | null = last.parentElement;
+        while (walk2 && walk2 !== document.body && walk2 !== document.documentElement) {
+          if (ancestors.has(walk2)) {
+            lca = walk2;
+            break;
+          }
+          walk2 = walk2.parentElement;
+        }
+        if (lca) return lca;
+      }
+    } catch (_) {}
+  } else {
+    // Single picked item: prefer an enclosing main/log/feed or scrollable container
+    try {
+      var cur = customItems[0].el ? customItems[0].el.parentElement : null;
+      for (var d = 0; d < 8 && cur && cur !== document.body && cur !== document.documentElement; d++) {
+        var tag = String(cur.tagName || '').toLowerCase();
+        var role = (cur.getAttribute && cur.getAttribute('role')) || '';
+        if (tag === 'main' || tag === 'article' || role === 'log' || role === 'feed') {
+          return cur;
+        }
+        if (cur.scrollHeight > cur.clientHeight + 20) {
+          return cur;
+        }
+        cur = cur.parentElement;
+      }
+    } catch (_) {}
+  }
+
+  if (regionRoot && typeof regionRoot.contains === 'function') {
+    for (var hc = 0; hc < customItems.length; hc++) {
+      if (customItems[hc].el && !regionRoot.contains(customItems[hc].el)) {
+        return undefined;
+      }
+    }
+    return regionRoot;
+  }
+  return undefined;
+}
+
+export async function buildTocItems(cfg: { selectors?: Array<{ type: string; expr: string; _root?: Element | Document }>; keepEmptyText?: boolean; includeHeadings?: boolean; assistantSelector?: string; maxTurns?: number; maxHeadingLevel?: number }, signal?: { aborted?: boolean }) {
       if (signal && signal.aborted) return { aborted: true };
       var base = Array.isArray(cfg.selectors) ? cfg.selectors : [];
-      // "Custom" = the USER configured selectors. The chatbot sentinel we inject
-      // ourselves (see below) is marked _tocSentinel and excluded, otherwise it
-      // would persist across rebuilds and permanently disable the chatbot path.
       var isCustom = false;
       for (var bi = 0; bi < base.length; bi++) {
-        if (base[bi] && !(base[bi] as any)._tocSentinel) { isCustom = true; break; }
+        if (base[bi] && base[bi].expr) { isCustom = true; break; }
       }
-      // Copy the array: the region-scoping loop below REPLACES entries, and
-      // with an aliased array it would rewrite cfg.selectors itself — pinning
-      // a stale detached _root into the (persisted-shape) config and stripping
-      // the injected _tocSentinel marker on non-chatbot rebuilds.
+      // Copy the array so region-scoping replacements below never mutate cfg.selectors.
       var combined: Array<{ type: string; expr: string; _root?: Element | Document }> = base.slice();
 
       // Detect the content region once. A non-fallback root scopes selectors so
@@ -369,41 +429,53 @@ export async function buildTocItems(cfg: { selectors?: Array<{ type: string; exp
       try { region = detectContentRegion(); } catch (_) {}
       var regionRoot = (region && region.root && region.source !== 'fallback') ? region.root : null;
 
-      // User-defined selectors take priority: when the user has explicitly
-      // configured selectors (or explicitly disabled chatbot mode for this site),
-      // do NOT let high-confidence chatbot detection override them.
-      if (!isCustom && !cfg.disableChatbot) {
-        var chatbotResult = null;
-        try {
-          var chatConfidence = getChatbotConfidence();
-          // Only use chatbot TOC for high-confidence detections (>= 0.7).
-          // Lower scores may be embedded chat widgets (Intercom, Crisp, Drift)
-          // on otherwise regular pages.
-          if (chatConfidence >= 0.7) {
-            chatbotResult = tryBuildChatbotTocItems(cfg.maxTurns ? { maxTurns: cfg.maxTurns } : undefined);
-          }
-        } catch (_) {}
-        if (chatbotResult !== null) {
-          // Inject the chatbot sentinel selector (marked) so the DOM watcher
-          // monitors message mutations on subsequent rebuilds. Idempotent: only
-          // push when not already present.
-          if (cfg && Array.isArray(cfg.selectors)) {
-            try {
-              var hasSentinel = false;
-              for (var hs = 0; hs < cfg.selectors.length; hs++) {
-                if (cfg.selectors[hs] && (cfg.selectors[hs] as any)._tocSentinel) { hasSentinel = true; break; }
+      var maxLvl = Number.isFinite(cfg.maxHeadingLevel) ? Math.max(1, Math.min(6, Math.floor(cfg.maxHeadingLevel as number))) : 6;
+
+      // Explicit user-picked AI chat pairing: when the user configured CSS prompt
+      // selectors AND picked an AI reply container (`assistantSelector`) with
+      // sub-headings enabled, reuse the paired turn builder so headings are
+      // strictly extracted from each following AI reply and never leak from sidebars.
+      var assistantSel = typeof cfg.assistantSelector === 'string' ? cfg.assistantSelector.trim() : '';
+      if (isCustom && assistantSel && cfg.includeHeadings !== false) {
+        var userCssExprs: string[] = [];
+        var allCss = true;
+        for (var ui = 0; ui < base.length; ui++) {
+          var sEntry = base[ui];
+          if (!sEntry || !sEntry.expr) continue;
+          if (sEntry.type === 'css') userCssExprs.push(sEntry.expr);
+          else { allCss = false; break; }
+        }
+        if (allCss && userCssExprs.length > 0 && typeof buildChatbotTocItems === 'function') {
+          try {
+            var userCombinedSel = userCssExprs.join(', ');
+            var customChatResult = buildChatbotTocItems({
+              userSelector: userCombinedSel,
+              assistantSelector: assistantSel,
+              headingContainer: GENERIC_HEADING_CONTAINER,
+              source: 'custom-chat'
+            }, cfg.maxTurns ? { maxTurns: cfg.maxTurns } : undefined);
+            if (customChatResult && Array.isArray(customChatResult.items) && customChatResult.items.length > 0) {
+              var filteredChatItems = maxLvl < 6
+                ? customChatResult.items.filter(function (it) { return it.source === 'user' || (it.level || 2) <= maxLvl + 1; })
+                : customChatResult.items;
+              var uCount = 0;
+              var aCount = 0;
+              for (var fi = 0; fi < filteredChatItems.length; fi++) {
+                if (filteredChatItems[fi].source === 'user') uCount++;
+                else aCount++;
               }
-              if (!hasSentinel) {
-                var sentinel = getChatbotSentinelSelector();
-                if (sentinel) cfg.selectors.push({ type: 'css', expr: sentinel, _tocSentinel: true } as any);
-              }
-            } catch (_) {}
-          }
-          return chatbotResult;
+              return {
+                items: filteredChatItems,
+                meta: Object.assign({}, customChatResult.meta, {
+                  customCount: uCount,
+                  headingCount: aCount
+                }) as any
+              };
+            }
+          } catch (_) {}
         }
       }
 
-      var maxLvl = Number.isFinite(cfg.maxHeadingLevel) ? Math.max(1, Math.min(6, Math.floor(cfg.maxHeadingLevel as number))) : 6;
       var scopedToRegion = false;
       if (combined.length === 0) {
         // Auto path: default heading selector up to maxHeadingLevel, including ARIA headings.
@@ -430,7 +502,7 @@ export async function buildTocItems(cfg: { selectors?: Array<{ type: string; exp
       var isGenericHeadingOnly = function(sels: Array<{ type: string; expr: string }>): boolean {
         for (var gi = 0; gi < sels.length; gi++) {
           var s = sels[gi];
-          if (!s || (s as any)._tocSentinel) continue;
+          if (!s) continue;
           if (s.type !== 'css') return false;
           var parts = String(s.expr || '').split(',');
           for (var pi = 0; pi < parts.length; pi++) {
@@ -484,15 +556,7 @@ export async function buildTocItems(cfg: { selectors?: Array<{ type: string; exp
               customItems[ci2].level = 1;
             }
           }
-          var headingRoot: Element | Document | undefined = regionRoot || undefined;
-          if (headingRoot && customItems.length > 0 && typeof headingRoot.contains === 'function') {
-            for (var hc = 0; hc < customItems.length; hc++) {
-              if (customItems[hc].el && !headingRoot.contains(customItems[hc].el)) {
-                headingRoot = undefined;
-                break;
-              }
-            }
-          }
+          var headingRoot = resolveConversationHeadingRoot(customItems, regionRoot);
           var headingRes = await buildTocItemsFromSelectors(
             [{ type: 'css', expr: buildDefaultHeadingExpr(maxLvl), _root: headingRoot }],
             cfg,
@@ -510,6 +574,9 @@ export async function buildTocItems(cfg: { selectors?: Array<{ type: string; exp
             if (!hItem || !hItem.el) continue;
             if (maxLvl < 6 && (hItem.level || 2) > maxLvl) continue;
             if (customElSet.has(hItem.el)) continue;
+            try {
+              if (hItem.el.closest && hItem.el.closest(VISUALLY_HIDDEN_HEADING_SEL)) continue;
+            } catch (_) {}
             // Avoid duplicating a heading wrapped inside a picked element with identical text,
             // or a heading that wraps a picked inner element (e.g. <h2><span>Title</span></h2>).
             var dupWithCustom = false;

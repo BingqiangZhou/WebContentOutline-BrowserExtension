@@ -421,10 +421,9 @@ test('dock hides on empty TOCs without custom selectors and reshows when items a
   assert.match(dock, /setEmptyHidden: function/);
   assert.match(dock, /root\.classList\.toggle\('toc-dock-empty', emptyHidden && dockItems\.length === 0\)/);
   assert.match(dock, /applyEmptyState\(\);\s*\},\s*\n\s*setEmptyHidden/);
-  // toc-app drives it from the custom-selector check (sentinel selectors the
-  // chatbot path injects must NOT count as custom).
+  // toc-app drives empty-state visibility via hasCustomSelectors + user/chat signals.
   assert.match(app, /hasCustomSelectors = function/);
-  assert.match(app, /_tocSentinel/);
+  assert.match(app, /hasChatUiSignals/);
   assert.match(app, /syncEmptyDockState/);
   // The hiding rule must beat the base .toc-edge-dock display:block.
   assert.match(css, /\.toc-edge-dock\.toc-dock-empty\s*\{\s*display: none !important;\s*\}/);

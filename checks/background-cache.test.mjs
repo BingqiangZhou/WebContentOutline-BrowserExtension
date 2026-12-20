@@ -12,7 +12,6 @@ import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { test } from 'vitest';
 import { stripTsSyntax, stripImportsAndExports, loadTocMessage } from './test-helpers.mjs';
-import { findChatbotAdapter } from '../src/utils/chatbot-adapters.ts';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -112,7 +111,7 @@ function loadBackground(initialMap, overrides, stored) {
         if (arguments.length > 2) {
           throw new TypeError('tabs.sendMessage must use the 2-arg Promise form (Firefox compatibility)');
         }
-        sentMessages.push({ tabId: tabId, type: msg && msg.type, enabled: msg && msg.enabled });
+        sentMessages.push({ tabId: tabId, type: msg && msg.type, enabled: msg && msg.enabled, userAction: msg && msg.userAction });
         if (overrides.pingOk === false && msg && msg.type === 'toc:ping') {
           throw new Error('Could not establish connection. Receiving end does not exist.');
         }
@@ -180,7 +179,6 @@ function loadBackground(initialMap, overrides, stored) {
     },
     MAP_MAX_KEYS: 400,
     TOC_MESSAGE: loadTocMessage(),
-    findChatbotAdapter: findChatbotAdapter,
     __exports: {}
   };
   sandbox.globalThis = sandbox;
@@ -435,35 +433,18 @@ test('a fresh install opens the page that explains how to start; an update does 
   assert.equal(update.createdTabs().length, 0);
 });
 
-test('a known AI chat site that is still off gets a "+" hint; an ordinary site does not', async () => {
+test('toolbar click on an http tab sends userAction:true when enabling so empty pages stay reachable', async () => {
   const env = loadBackground({});
-  env.setTabs([
-    { id: 1, url: 'https://chatgpt.com/c/abc' },
-    { id: 2, url: 'https://example.com/post' },
-    { id: 3, url: 'https://github.com/org/repo' }
-  ]);
-  await env.fireTabCompleted({ id: 1, url: 'https://chatgpt.com/c/abc' });
-  await env.fireTabCompleted({ id: 2, url: 'https://example.com/post' });
-  await env.fireTabCompleted({ id: 3, url: 'https://github.com/org/repo' });
-
-  const texts = (tabId) => env.badgeTexts().filter((b) => b.tabId === tabId).map((b) => b.text);
-  assert.deepEqual(texts(1), ['+']);
-  assert.ok(!texts(2).includes('+'), 'no hint on an ordinary site');
-  assert.ok(!texts(3).includes('+'), 'no hint on a site that is not chat-only');
-});
-
-test('enabling the chat site takes the hint away, disabling brings it back', async () => {
-  const env = loadBackground({});
-  const tab = { id: 1, url: 'https://chatgpt.com/c/abc' };
+  const tab = { id: 1, url: 'https://chat.example/session/1' };
   env.setTabs([tab]);
   await env.fireTabCompleted(tab);
-  assert.equal(env.badgeTexts().filter((b) => b.tabId === 1).pop().text, '+');
+  assert.equal(env.badgeTexts().filter((b) => b.tabId === 1).pop().text, '', 'no site-specific + badge on disabled sites');
 
-  await env.clickToolbarIcon(tab);              // enable
-  assert.equal(env.badgeTexts().filter((b) => b.tabId === 1).pop().text, '', 'hint gone once enabled');
-
-  await env.clickToolbarIcon(tab);              // disable
-  assert.equal(env.badgeTexts().filter((b) => b.tabId === 1).pop().text, '+', 'hint returns');
+  await env.clickToolbarIcon(tab); // enable
+  const enableMsg = env.sentMessages().find((m) => m.tabId === 1 && m.type === loadTocMessage().UPDATE_ENABLED);
+  assert.ok(enableMsg, 'UPDATE_ENABLED sent to clicked tab');
+  assert.equal(enableMsg.enabled, true);
+  assert.equal(enableMsg.userAction, true, 'toolbar click marks userAction so empty pages auto-peek pick CTA');
 });
 
 test('global keyboard shortcuts are removed (no commands.onCommand listener registered)', async () => {

@@ -366,12 +366,15 @@ test('dom-watcher detects ARIA role="heading" mutations in default heading mode'
   watcher.stop();
 });
 
-// 6. New chatbot adapters present
-test('chatbot adapters include new AI chat platforms and international Qwen origin', () => {
-  const adaptersSrc = read('src/utils/chatbot-adapters.ts');
-  for (const host of ['chat.qwen.ai', 'doubao.com', 'yuanbao.tencent.com', 'chatglm.cn', 'poe.com', 'aistudio.google.com']) {
-    assert.ok(adaptersSrc.includes(host), `adapter table should include ${host}`);
-  }
+// 6. Site-agnostic selection architecture (Scheme B) & progressive picker disclosure
+test('hardcoded site adapters are removed and picker uses progressive disclosure with smart selection', () => {
+  assert.equal(fs.existsSync(path.join(repoRoot, 'src/utils/chatbot-adapters.ts')), false, 'no hardcoded adapter table');
+  assert.equal(fs.existsSync(path.join(repoRoot, 'src/utils/chatbot-detector.ts')), false, 'no heuristic auto-chatbot detector');
+  assert.equal(fs.existsSync(path.join(repoRoot, 'src/utils/chat-signals.ts')), true, 'lightweight chat-signals helper exists');
+  const pickerSrc = read('src/ui/element-picker.ts');
+  assert.ok(pickerSrc.includes('toc-advanced-details'), 'picker wraps CSS/URL controls in collapsible Advanced options');
+  assert.ok(pickerSrc.includes('exclude-negative'), 'picker supports one-click negative-sample exclusion');
+  assert.ok(pickerSrc.includes('pick-assistant'), 'picker supports optional AI reply area picking');
 });
 
 // 7. Edge dock keyboard Enter/Space works on desktop (not blocked by touch-only check)
@@ -380,8 +383,8 @@ test('edge-dock keyboard Enter/Space activates directly without requiring touch 
   assert.match(dockSrc, /e\.key === 'Enter' \|\| e\.key === ' '[\s\S]*?controller\.activate\(\)/);
 });
 
-// 8. Primitives: normalizePrefs, isSameOriginPattern, set-site-options
-test('primitives normalize prefs, validate same-origin URL patterns, and persist disableChatbot option', () => {
+// 8. Primitives: normalizePrefs, isSameOriginPattern, set-site-options (includeHeadings + assistantSelector)
+test('primitives normalize prefs, validate same-origin URL patterns, strip legacy disableChatbot, and persist includeHeadings/assistantSelector', () => {
   const file = path.join(repoRoot, 'src/shared/primitives.ts');
   const sandbox = {
     SELECTOR_EXPR_MAX_LENGTH: 2000,
@@ -394,7 +397,7 @@ test('primitives normalize prefs, validate same-origin URL patterns, and persist
   sandbox.globalThis = sandbox;
   vm.runInNewContext(
     moduleScript(read('src/shared/primitives.ts')) +
-    '\n__exports.normalizePrefs = normalizePrefs;\n__exports.isSameOriginPattern = isSameOriginPattern;\n__exports.applyTocConfigMutation = applyTocConfigMutation;',
+    '\n__exports.normalizePrefs = normalizePrefs;\n__exports.normalizeConfigs = normalizeConfigs;\n__exports.isSameOriginPattern = isSameOriginPattern;\n__exports.applyTocConfigMutation = applyTocConfigMutation;',
     sandbox,
     { filename: file }
   );
@@ -408,16 +411,24 @@ test('primitives normalize prefs, validate same-origin URL patterns, and persist
   assert.equal(sandbox.__exports.isSameOriginPattern('https://docs.example/v2/*', 'https://docs.example/v2/intro'), true);
   assert.equal(sandbox.__exports.isSameOriginPattern('https://other.example/*', 'https://docs.example/v2/intro'), false);
 
-  const res = sandbox.__exports.applyTocConfigMutation([], { operation: 'set-site-options', urlPattern: 'https://a.example/*', disableChatbot: true }, 1000, null);
-  assert.equal(res.ok, true);
-  assert.equal(res.config.disableChatbot, true);
-  assert.equal(res.config.includeHeadings, undefined);
+  // Legacy backups containing disableChatbot normalize cleanly without keeping the dead field
+  const legacyNorm = sandbox.__exports.normalizeConfigs([
+    { urlPattern: 'https://legacy.example/*', selectors: [{ type: 'css', expr: '.q' }], disableChatbot: true, includeHeadings: true }
+  ], null);
+  assert.equal(legacyNorm.length, 1);
+  assert.equal(legacyNorm[0].disableChatbot, undefined);
+  assert.equal(legacyNorm[0].includeHeadings, true);
 
-  // Toggling includeHeadings preserves disableChatbot independently
-  const res2 = sandbox.__exports.applyTocConfigMutation(res.configs, { operation: 'set-site-options', urlPattern: 'https://a.example/*', includeHeadings: true }, 2000, null);
+  // set-site-options persists includeHeadings and assistantSelector
+  const res2 = sandbox.__exports.applyTocConfigMutation([], {
+    operation: 'set-site-options',
+    urlPattern: 'https://a.example/*',
+    includeHeadings: true,
+    assistantSelector: '.reply-body'
+  }, 2000, null);
   assert.equal(res2.ok, true);
-  assert.equal(res2.config.disableChatbot, true);
   assert.equal(res2.config.includeHeadings, true);
+  assert.equal(res2.config.assistantSelector, '.reply-body');
 
   // add-selector can set includeHeadings atomically and later calls without it preserve the flag
   const res3 = sandbox.__exports.applyTocConfigMutation([], {
@@ -442,11 +453,31 @@ test('primitives normalize prefs, validate same-origin URL patterns, and persist
     operation: 'add-selector',
     urlPattern: 'https://b.example/*',
     selector: { type: 'css', expr: '.final-msg' },
-    replace: true
+    replace: true,
+    assistantSelector: '.ai-reply'
   }, 5000, null);
   assert.equal(res5.ok, true);
   assert.deepEqual(Array.from(res5.config.selectors, (s) => s.expr), ['.final-msg']);
   assert.equal(res5.config.includeHeadings, true, 'replace preserves existing includeHeadings when omitted');
+  assert.equal(res5.config.assistantSelector, '.ai-reply', 'persists optional assistantSelector');
+
+  // Broad assistantSelector is refused
+  const resBadAsst = sandbox.__exports.applyTocConfigMutation(res5.configs, {
+    operation: 'set-site-options',
+    urlPattern: 'https://b.example/*',
+    assistantSelector: 'body *'
+  }, 6000, null);
+  assert.equal(resBadAsst.ok, false);
+  assert.equal(resBadAsst.reason, 'invalid-selector');
+
+  // Clearing assistantSelector with null removes the field cleanly
+  const resClearAsst = sandbox.__exports.applyTocConfigMutation(res5.configs, {
+    operation: 'set-site-options',
+    urlPattern: 'https://b.example/*',
+    assistantSelector: null
+  }, 7000, null);
+  assert.equal(resClearAsst.ok, true);
+  assert.equal(resClearAsst.config.assistantSelector, undefined);
 });
 
 // 9. Floating panel supports custom + merged H1-H6 toggle (hide/show custom-heading)

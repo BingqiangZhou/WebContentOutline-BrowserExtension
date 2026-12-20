@@ -297,6 +297,22 @@ button.remove-site:hover {
   word-break: break-all;
 }
 
+.advanced-details {
+  margin-bottom: 10px;
+}
+
+.advanced-summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: 13px;
+  user-select: none;
+  margin-bottom: 8px;
+}
+
+.advanced-summary:hover {
+  color: var(--text);
+}
+
 .config-add-bar {
   display: flex;
   flex-wrap: wrap;
