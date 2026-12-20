@@ -42,4 +42,4 @@ Pre-1.0 (`0.x`) and earlier `1.x` promotional PNGs were removed from the working
 
 ## Extension Runtime Icons
 
-The extension runtime icon paths in `wxt.config.ts` remain unchanged. Regenerated icon sources are written under `icons/`, then mirrored into `public/icons/` for WXT packaging.
+The extension runtime icon paths in `wxt.config.ts` remain unchanged. Regenerated icon sources (SVG and PNG) are written directly to `public/icons/` for WXT packaging.

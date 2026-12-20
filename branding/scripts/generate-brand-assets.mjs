@@ -22,9 +22,9 @@ const COPY = {
     name: 'Web TOC Assistant',
     tagline: 'Live outlines for webpages & AI chats',
     bullets: [
-      '16+ AI chat platforms & any long webpage',
+      'Any webpage & any AI chat — 1-click picking',
       'Hover preview, pin open, collapsible tree',
-      'Opt-in per site, adaptive themes, JSON backup',
+      'Area scoping, adaptive themes, JSON backup',
       '100% local — zero tracking or uploads',
     ],
     screenshotTitle: 'Turn long pages & AI chats into a live outline',
@@ -35,9 +35,9 @@ const COPY = {
     name: '网页目录助手',
     tagline: '长网页与 AI 对话的实时浮动目录',
     bullets: [
-      '支持 16+ AI 对话平台与任意长网页',
+      '任意长网页与 AI 对话，一键可视化拾取',
       '悬停预览、一键固定、层级折叠',
-      '按站点开启、自适应主题、JSON 备份',
+      '区域框选、自适应主题、本地 JSON 备份',
       '纯本地运行，零追踪零上传',
     ],
     screenshotTitle: '把长网页与 AI 对话变成实时目录',

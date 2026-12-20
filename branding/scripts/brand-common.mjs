@@ -183,7 +183,7 @@ export const MOCK = {
   },
 };
 
-// ── Dock toolbar (single row: pin · hide list · filter · side · pick · refresh) ──
+// ── Dock toolbar (single row: pin · hide list · filter · side · pick · site config) ──
 export function dockToolbar(x, y, w, h, { radius = 12 } = {}) {
   const bs = 20;
   const pad = 12;
@@ -203,7 +203,7 @@ export function dockToolbar(x, y, w, h, { radius = 12 } = {}) {
   b = bx(1);
   out.push(`<rect x="${b + 4.5}" y="${cy - 5.5}" width="11" height="11" rx="2.2" fill="none" stroke="${g}" stroke-width="1.4"/>`);
   out.push(`<line x1="${b + 11}" y1="${cy - 5.5}" x2="${b + 11}" y2="${cy + 5.5}" stroke="${g}" stroke-width="1.4"/>`);
-  // filter
+  // filter (selected items only)
   b = bx(2);
   out.push(`<path d="M${b + 4.5} ${cy - 5}H${b + 15.5}L${b + 11.5} ${cy + 0.2}V${cy + 5.2}L${b + 8.5} ${cy + 3.8}V${cy + 0.2}Z" fill="none" stroke="${g}" stroke-width="1.4" stroke-linejoin="round"/>`);
   // switch side
@@ -214,10 +214,14 @@ export function dockToolbar(x, y, w, h, { radius = 12 } = {}) {
   b = bx(4);
   out.push(`<circle cx="${b + 10}" cy="${cy}" r="4.6" fill="none" stroke="${g}" stroke-width="1.4"/>`);
   out.push(`<circle cx="${b + 10}" cy="${cy}" r="1.5" fill="${g}"/>`);
-  // refresh
+  // site config (sliders)
   b = bx(5);
-  out.push(`<path d="M${b + 14.6} ${cy - 0.8}A4.6 4.6 0 1 1 ${b + 12.6} ${cy - 3.9}" fill="none" stroke="${g}" stroke-width="1.4" stroke-linecap="round"/>`);
-  out.push(`<path d="M${b + 12.8} ${cy - 5.8}V${cy - 2.8}H${b + 9.8}" fill="none" stroke="${g}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>`);
+  out.push(`<line x1="${b + 4.2}" y1="${cy - 3.6}" x2="${b + 15.8}" y2="${cy - 3.6}" stroke="${g}" stroke-width="1.35" stroke-linecap="round"/>`);
+  out.push(`<circle cx="${b + 8.2}" cy="${cy - 3.6}" r="1.7" fill="${C.gray50}" stroke="${g}" stroke-width="1.35"/>`);
+  out.push(`<line x1="${b + 4.2}" y1="${cy + 0.2}" x2="${b + 15.8}" y2="${cy + 0.2}" stroke="${g}" stroke-width="1.35" stroke-linecap="round"/>`);
+  out.push(`<circle cx="${b + 12.6}" cy="${cy + 0.2}" r="1.7" fill="${C.gray50}" stroke="${g}" stroke-width="1.35"/>`);
+  out.push(`<line x1="${b + 4.2}" y1="${cy + 4.0}" x2="${b + 15.8}" y2="${cy + 4.0}" stroke="${g}" stroke-width="1.35" stroke-linecap="round"/>`);
+  out.push(`<circle cx="${b + 9.4}" cy="${cy + 4.0}" r="1.7" fill="${C.gray50}" stroke="${g}" stroke-width="1.35"/>`);
   return out.join('\n  ');
 }
 

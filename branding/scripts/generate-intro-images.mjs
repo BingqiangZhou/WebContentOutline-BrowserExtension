@@ -18,29 +18,29 @@ const BRAND_DIR = path.join(ROOT, 'branding', 'assets');
 const COPY = {
   en: {
     title: 'Web TOC Assistant',
-    version: '2.x',
-    subtitle: 'A live, floating outline for long webpages and AI chats',
+    version: '2.0',
+    subtitle: 'A live, floating outline for long webpages and any AI chat',
     badges: [
       { text: 'Live Preview', color: C.indigo600 },
       { text: 'Pin & Collapse', color: C.violet600 },
-      { text: '16+ AI Chats', color: C.indigo500 },
+      { text: 'Any AI Chat', color: C.indigo500 },
       { text: '100% Local', color: C.emerald600 },
     ],
     features: [
-      { title: 'Collapsible TOC', desc: 'Auto-detects H1–H6 or your own selectors, in a tree you can fold.', color: C.indigo600, icon: 'doc' },
-      { title: '16+ AI Chat Sites', desc: 'ChatGPT, Claude, Gemini and more — with a prompts-only view.', color: C.violet600, icon: 'chat' },
-      { title: 'Edge Dock & Toolbar', desc: 'Hover to preview, pin open, hide the list, resize the width.', color: C.indigo500, icon: 'layers' },
+      { title: 'Auto H1–H6 Outline', desc: 'Collapsible heading tree with smart main-content detection.', color: C.indigo600, icon: 'doc' },
+      { title: 'Works on Any AI Chat', desc: 'Pick one prompt in ChatGPT, Claude, Gemini or any chat.', color: C.violet600, icon: 'chat' },
+      { title: 'Edge Dock & Toolbar', desc: 'Hover to preview, pin open, hide the list, resize width.', color: C.indigo500, icon: 'layers' },
       { title: 'Opt-In Per Site', desc: 'Off by default. One click turns it on for the current site.', color: C.emerald600, icon: 'check' },
     ],
     rightFeatures: [
-      { title: 'Smart Element Picker', desc: 'Step through parent/child with ↑↓, match similar elements, preview live and merge H1–H6.', color: C.rose600, icon: 'pick' },
-      { title: 'Adaptive Themes', desc: 'Follow system, Light, Dark — or match the page’s own brightness automatically.', color: C.amber500, icon: 'theme' },
-      { title: 'Options & JSON Backup', desc: 'One-click enable for AI sites, default side and pin, plus local export / import.', color: C.emerald600, icon: 'config' },
+      { title: '1-Click Visual Picker', desc: 'Click any prompt or heading, step hierarchy with ↑↓, preview live, and merge H1–H6 sub-headings.', color: C.rose600, icon: 'pick' },
+      { title: 'Area Scoping & Themes', desc: 'Scope out sidebars with 1-click area picking; pick System, Light, Dark, or Match page theme.', color: C.amber500, icon: 'theme' },
+      { title: 'Options & JSON Backup', desc: 'Manage enabled sites, saved rules, default side & pin state, plus local JSON export / import.', color: C.emerald600, icon: 'config' },
     ],
     useCases: {
       title: 'Great For',
       items: [
-        { label: 'AI Conversations', desc: 'ChatGPT, Claude, Gemini' },
+        { label: 'AI Conversations', desc: 'ChatGPT, Claude, any chat' },
         { label: 'Technical Docs', desc: 'API references, guides' },
         { label: 'Long-form Reading', desc: 'Articles, blogs, news' },
         { label: 'Study & Research', desc: 'Papers, wikis, tutorials' },
@@ -51,7 +51,7 @@ const COPY = {
       steps: [
         'Open any webpage or AI chat',
         'Click the toolbar icon to enable it',
-        'Hover the edge bars to preview',
+        'Hover the edge rail — or pick prompts',
         'Click to jump, or pin it open',
       ],
     },
@@ -71,29 +71,29 @@ const COPY = {
   },
   zh: {
     title: '网页目录助手',
-    version: '2.x',
-    subtitle: '为长网页与 AI 对话生成实时浮动目录',
+    version: '2.0',
+    subtitle: '为长网页与任意 AI 对话生成实时浮动目录',
     badges: [
       { text: '实时预览', color: C.indigo600 },
       { text: '固定与折叠', color: C.violet600 },
-      { text: '16+ AI 对话', color: C.indigo500 },
+      { text: '任意 AI 对话', color: C.indigo500 },
       { text: '完全本地', color: C.emerald600 },
     ],
     features: [
-      { title: '可折叠智能目录', desc: '自动识别 H1–H6 或自定义选择器，层级可折叠展开。', color: C.indigo600, icon: 'doc' },
-      { title: '16+ AI 对话平台', desc: 'ChatGPT、Claude、Gemini 等，支持仅看我的提问。', color: C.violet600, icon: 'chat' },
+      { title: '自动 H1–H6 目录', desc: '默认识别正文标题，过滤侧栏噪音，层级可折叠。', color: C.indigo600, icon: 'doc' },
+      { title: '适配任意 AI 对话', desc: '点选一条提问即可自动匹配同类，支持仅看自选。', color: C.violet600, icon: 'chat' },
       { title: '贴边预览与快捷栏', desc: '悬停预览、一键固定、隐藏列表、自由调宽。', color: C.indigo500, icon: 'layers' },
-      { title: '按站点手动开启', desc: '默认不打扰任何页面，点击图标即可为当前站点开启。', color: C.emerald600, icon: 'check' },
+      { title: '按站点手动开启', desc: '默认不打扰任何页面，点击图标即可按站开启。', color: C.emerald600, icon: 'check' },
     ],
     rightFeatures: [
-      { title: '增强元素拾取器', desc: '上下键微调父子层级，匹配同类元素，实时预览并可合并 H1–H6。', color: C.rose600, icon: 'pick' },
-      { title: '自适应主题', desc: '跟随系统、浅色、深色，或自动匹配网页自身的明暗。', color: C.amber500, icon: 'theme' },
-      { title: '全局选项与备份', desc: '一键开启 AI 站点，默认停靠与固定偏好，支持本地导出导入。', color: C.emerald600, icon: 'config' },
+      { title: '一键可视化拾取', desc: '无需站点适配表，点击元素合成 CSS 规则，↑↓ 微调层级并自动融合 H1–H6 子标题。', color: C.rose600, icon: 'pick' },
+      { title: '区域框选与自适应主题', desc: '可选框选对话/正文容器彻底隔离侧边栏；支持跟随系统、浅色、深色与自适应网页明暗。', color: C.amber500, icon: 'theme' },
+      { title: '全局选项与本地备份', desc: '集中管理启用站点、规则与默认偏好，支持本地 JSON 导出与导入恢复。', color: C.emerald600, icon: 'config' },
     ],
     useCases: {
       title: '适用场景',
       items: [
-        { label: 'AI 长对话', desc: 'ChatGPT、Claude 等' },
+        { label: 'AI 长对话', desc: '任意对话窗口一键拾取' },
         { label: '技术文档', desc: 'API 文档、开发指南' },
         { label: '长文阅读', desc: '文章、博客、专题' },
         { label: '学习研究', desc: '论文、百科、教程' },
@@ -104,8 +104,8 @@ const COPY = {
       steps: [
         '打开任意网页或 AI 对话',
         '点击工具栏图标为该站点开启',
-        '悬停页面边缘横线预览目录',
-        '点击跳转，或固定常驻展开',
+        '悬停边栏预览，或一键拾取提问',
+        '点击跳转章节，或固定常驻展开',
       ],
     },
     privacy: {

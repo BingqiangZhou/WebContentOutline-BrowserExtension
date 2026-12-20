@@ -119,12 +119,13 @@ No. The extension makes zero outbound network requests. It does not use fetch(),
 
 ## Store Visual Assets
 
-Generated with `npm run assets:brand`.
+Generated with `npm run assets:brand` and `npm run assets:intro`.
 
 | Asset | Path |
 |---|---|
 | Extension icons | `public/icons/png/toc-{enabled,disabled}-{16,32,48,128}.png` |
 | Brand mark SVGs | `branding/assets/web-toc-assistant-mark-{enabled,disabled}.svg` |
-| Small promotional tiles | `branding/assets/chrome-web-store-small-promo-{en,zh-CN}.png` |
-| Marquee promotional tiles | `branding/assets/chrome-web-store-marquee-{en,zh-CN}.png` |
-| Screenshot cover images | `branding/assets/store-screenshot-cover-{en,zh-CN}.png` |
+| Small promotional tiles (440×280) | `branding/assets/chrome-web-store-small-promo-{en,zh-CN}.png` |
+| Marquee promotional tiles (1400×560) | `branding/assets/chrome-web-store-marquee-{en,zh-CN}.png` |
+| Screenshot cover images (1280×800) | `branding/assets/store-screenshot-cover-{en,zh-CN}.png` |
+| Extension intro images (1280×800) | `branding/assets/store-extension-intro-{en,zh-CN}.png` |

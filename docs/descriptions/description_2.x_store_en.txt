@@ -1,47 +1,44 @@
-Web TOC Assistant — Generate an Interactive Outline for Long Webpages & AI Chats
+Web TOC Assistant — Generate an Interactive Outline for Long Webpages & Any AI Chat
 
-Quickly navigate long articles, documentation, AI chat conversations, and complex webpages. Click the toolbar icon once on a site you care about, and Web TOC Assistant analyzes its heading or conversation structure to build an interactive outline that tracks your reading position, letting you jump to any section instantly. The outline only appears on sites you enable — other pages are never touched.
+Quickly navigate long articles, technical documentation, AI chat conversations, and complex webpages. Click the toolbar icon once on a site you care about: Web TOC Assistant automatically builds a collapsible outline from page headings and lets you pick user prompts or custom items on any AI chat window in one click. The outline runs 100% locally and only appears on sites you enable — other pages are never touched.
 
 
 ★ Edge Dock Navigation
 
-A slim toolbar at the page edge provides live navigation as you read:
-  • Live outline preview — Collapsed bars show nearby headings; deeper levels use shorter, indented bars.
-  • Active section tracking — Both the preview and expanded TOC highlight your current reading position as you scroll and keep the active item in view.
-  • Hover-to-expand, pin, or minimize — On desktop, hover over the outline bars to open the TOC card and move away to collapse; click Pin in the top toolbar to keep it open while reading, or hide the list down to a single slim edge line.
-  • Direct top toolbar & resizable width — The expanded panel puts pin, hide/show list, filter, side switch, vertical drag, element picker, site config, and refresh in one compact bar, and lets you drag the panel edge to resize its width.
-  • Direct collapsed navigation — Click any outline bar to jump directly to that section.
-  • Touch support — On touch devices, tap the dock area to toggle the expanded card.
-  • Per-site position memory — Dock snaps to either page edge and remembers your side, vertical position, and pinned state per site.
+A slim Frosted Indigo outline rail at the page edge keeps navigation one glance away:
+  • Live outline preview — Collapsed bars reflect nearby headings; deeper levels use shorter, indented bars.
+  • Reliable active-section tracking — Both the preview rail and expanded card highlight your current reading position as you scroll, across both window-scrolled documents and nested SPA or AI chat scroll containers.
+  • Hover peek, pin, or minimize — On desktop, hover the outline bars to expand the TOC card and move away to collapse; click Pin to keep it open while reading, or hide the list down to a single slim edge line.
+  • Single-row toolbar & resizable width — The panel header puts side switch, selected-only filter, hide/show list, vertical drag, Pick Element, Site Config, and Pin in one compact row, and lets you drag the inner edge to resize width.
+  • Direct click & touch support — Click any collapsed bar to jump straight to that section; on touch devices, tap the dock area to toggle the card.
+  • Per-site position memory — Docks to either page edge and remembers your side, vertical position, pinned state, and minimized state per site.
 
 
 ★ Key Features
 
-  • Automatic collapsible TOC — Detects standard h1-h6 headings with collapsible hierarchy and configurable maximum heading depth.
-  • Content region detection — Intelligently identifies the main content area, filtering out navigation, sidebar, and footer noise.
-  • AI chatbot conversation TOC — Automatically detects ChatGPT, Claude, Gemini, DeepSeek, Kimi, Perplexity, Grok, Mistral, NotebookLM, Qwen, Doubao, Yuanbao, ChatGLM / Z.ai, Poe, Google AI Studio, Agnes, and more, generating turn-based outlines with a one-click prompts-only filter.
-  • Source indicators — Distinct markers separate user prompts and custom selector items at a glance.
-  • Enhanced visual element picker — Click any page element to create custom rules, adjust parent/child target with ArrowUp/ArrowDown, toggle exact vs. similar matching, preview matches live, and optionally merge page h1-h6 sub-headings.
-  • CSS and XPath selectors — Pick elements visually on the page or add CSS/XPath rules manually on the Options page for non-standard layouts.
-  • Opt-in per site — Off by default; one click on the toolbar icon turns it on for the current site, and known AI chat sites show a subtle + badge when not yet enabled.
-  • Options page & JSON backup — Manage per-site activation, one-click enable AI chat sites, customize global preferences (theme, default side, max heading level, default pinned, prompts-only), and export/import local JSON backups.
-  • Dynamic content updates — Refreshes automatically on SPAs, streaming AI replies, and dynamically loaded pages; isolated in a closed Shadow DOM so it coexists cleanly with translation and reader extensions.
+  • Automatic H1–H6 & ARIA headings — On by default with collapsible hierarchy, configurable max heading depth, and 4-layer content-region detection that filters out navbars, sidebars, and footers.
+  • 1-click visual picking for any AI chat — Works on ChatGPT, Claude, Gemini, DeepSeek, Kimi, Qwen, and any other AI chat or custom webpage with zero hardcoded site lists — click one prompt or heading to synthesize a smart CSS selector automatically (with ArrowUp/ArrowDown hierarchy stepping, candidate switching, and live preview).
+  • Merged custom items & H1–H6 sub-headings — Picked prompts or custom elements appear as top-level items with clear source markers, with page H1–H6 headings nested cleanly underneath and a 1-click "Selected items only" toggle in the top bar.
+  • Optional conversation / content area scoping — Pick a conversation or article container in Site Config (or inside the picker preview) to strictly exclude unrelated sidebar or header headings.
+  • Opt-in per site — Off by default everywhere; one click on the toolbar icon toggles the current site, syncing across same-origin tabs and cleanly removing all UI when disabled.
+  • Options page & local JSON backup — Manage global preferences (theme, default dock side, max heading level, default pinned, prompts-only default), per-site activation, saved site rules, and local JSON export/import.
+  • Live updates & isolated UI — Refreshes automatically on SPAs, streaming AI replies, and dynamically loaded pages, with open Shadow DOM and same-origin iframe awareness; rendered inside a closed Shadow DOM so host-page CSS and other extensions never clash.
   • Flexible themes — Choose Follow system, Light, Dark, or Match page (automatically adapts to the host page's background luminance).
 
 
 ★ Great For
 
-  • Navigating long AI chatbot conversations
-  • API references and developer guides
-  • Long-form articles, blogs, and news features
-  • Online courses and step-by-step tutorials
-  • Research articles and complex webpages
-  • Websites that need custom outline rules
+  • Navigating long AI chat conversations on any platform
+  • Reading API references and developer guides
+  • Browsing long-form articles, blogs, and deep dives
+  • Following online courses and step-by-step tutorials
+  • Reviewing research papers and complex webpages
+  • Building custom outlines for non-standard site layouts
 
 
 ★ Privacy First
 
-All analysis happens locally in your browser. The extension never sends webpage content, browsing history, or personal information to any server.
+All DOM analysis runs locally in your browser with zero outbound network requests. The extension never collects, transmits, or shares webpage content, browsing history, or personal data.
 
 
 Open Source: https://github.com/BingqiangZhou/WebContentOutline-BrowserExtension
