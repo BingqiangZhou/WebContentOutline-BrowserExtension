@@ -1,242 +1,135 @@
 # AGENTS.md
 
-This file provides guidance to AI coding agents (Claude Code, etc.) when working with code in this repository.
+This file provides guidance to AI coding agents when working with code in this repository.
 
 ## Project Overview
 
-Web TOC Assistant (网页目录助手) is a Manifest V3 browser extension that automatically generates interactive floating table of contents for any webpage using DOM element detection.
+Web TOC Assistant (网页目录助手) is a Chromium Manifest V3 browser extension (Chrome & Edge, 102+) that generates an interactive floating table of contents for any webpage or AI chat window using a clean 3-pillar model:
+1. Automatic H1–H6 + ARIA heading detection (on by default, scoped to the detected content region)
+2. 1-click visual picking for custom items (e.g., AI chat user prompts), merged cleanly with H1–H6 sub-headings
+3. Optional visual area scoping (`scopeSelector`) to isolate conversation/content regions from sidebars
 
 **Key characteristics:**
-- WXT-managed Manifest V3 architecture with runtime-registered content scripts
-- Vanilla TypeScript and CSS built by WXT/Vite
-- All-in-one CSS with `!important` to resist host page interference
-- Per-site enable/disable state stored in `chrome.storage.local`
+- WXT-managed Chromium Manifest V3 architecture with runtime-registered content scripts
+- Pure TypeScript and CSS built by WXT/Vite (native `chrome.*` Promise APIs across all contexts)
+- Closed Shadow DOM UI with Frosted Indigo design tokens and `!important` host-page defenses
+- Per-site opt-in enable/disable state stored in `chrome.storage.local`
 
 ## Installation and Development
 
-**Do not develop directly on `main`.** Use the `dev` branch for ongoing development, or create feature branches (e.g. `feature/foo`) from `dev` for isolated work. The `main` branch is reserved for releases only.
+**Do not develop directly on `main`.** Use the `dev` branch for ongoing development, or create feature branches from `dev`. The `main` branch is reserved for releases only.
 
-**Build & packaging**: Run `npm run build` to typecheck, run Vitest, and build with WXT. For release packaging, use `npm run release:build` which also zips the extension into `.output/` (filename includes branch suffix for non-main branches). Load `.output/chrome-mv3` in Developer Mode; the project root contains source files and is not a runnable unpacked extension directory.
-
-### Loading the extension
-1. Open Edge/Chrome: `edge://extensions/` or `chrome://extensions/`
-2. Enable Developer Mode
-3. Run `npm run build`
-4. Click "Load unpacked" and select the `.output/chrome-mv3` folder
-
-### Making changes
-- Edit TypeScript/CSS files directly — WXT/Vite resolves ESM imports at build time
-- For testing: run `npm run test` and `npm run build`, then load `.output/chrome-mv3/`
-- Changes to `wxt.config.ts`: rebuild and reload the extension
-- Changes to content scripts: rebuild and refresh the page
-- Changes to `entrypoints/background.ts`: rebuild and reload the extension
+**Build & packaging**:
+- `npm run build` — runs `tsc --noEmit`, Vitest unit tests, and WXT Chromium MV3 build (`.output/chrome-mv3`).
+- `npm run release:build` — runs `npm run build` and zips `.output/webtoc-assistant-v<version>[-branch].zip`.
+- Load `.output/chrome-mv3` in Developer Mode (`chrome://extensions/` or `edge://extensions/`).
 
 ### Testing
-Automated checks use Vitest: run `npm run test`. Suites live in `checks/**/*.test.mjs` (see `vitest.config.ts`) as plain `.mjs` files — static source assertions plus `node:vm` sandbox evaluation of production modules; shared helpers in `checks/test-helpers.mjs`. Manual browser smoke testing is still required for extension behavior.
+- **Unit tests**: `npm run test` runs native Vitest TypeScript suites in `checks/*.test.ts` (direct ESM imports with lightweight DOM/Chrome mocks in `checks/test-env.ts`).
+- **Real-browser smoke tests**: `npm run test:browser` (`tests/browser-smoke/run.mjs`) loads the built `.output/chrome-mv3` extension into Playwright Chromium, inspects the closed Shadow DOM over CDP, and verifies onboarding, article content-region filtering, 3-pillar visual picking across 5 AI chat DOM snapshots (+ streaming append & area scoping), the single-row direct toolbar, and full teardown.
+- **CI**: `.github/workflows/ci.yml` runs `npm run build` on every push to `dev`/`main` and on pull requests.
 
 ## Architecture
 
-### Module System
+### Entrypoints & Dependency Graph
 
-Content script modules use **ES Modules** (`import`/`export`). WXT builds `entrypoints/toc.content/index.ts` into `content-scripts/toc.js` and keeps it runtime-registered so it is injected only for enabled origins.
-
-The background service worker is `entrypoints/background.ts` and imports shared primitives as ESM through WXT.
-
-### Dependency Graph
+All three WXT entrypoints are thin wrappers delegating to directly testable ESM modules in `src/`:
 
 ```
-entrypoints/toc.content/index.ts
-  └── src/content.ts
-      ├── utils/toc-utils.ts (barrel re-export)
-      └── core/toc-app.ts (orchestrator)
-            ├── utils/toc-builder.ts → dom-utils.ts, content-region.ts
-            ├── ui/shadow-root.ts (single shared open Shadow DOM root + CSS injection)
-            ├── ui/edge-dock.ts, ui/element-picker.ts, ui/floating-panel.ts
-            ├── ui/overlay-dialog.ts (shared .toc-overlay dialog) → focus-trap.ts
-            ├── core/config-manager.ts → ui/overlay-dialog.ts
-            ├── core/rebuild-scheduler.ts → dom-watcher.ts, url-monitor.ts
-            └── core/nav-lock.ts (createNavLock + onUnlock)
-```
+entrypoints/background.ts          → src/background.ts
+                                      └── src/shared/primitives.ts, src/shared/messages.ts, src/utils/constants.ts
 
-Background script and options page:
-```
-entrypoints/background.ts
-  └── src/shared/primitives.ts, src/shared/messages.ts
+entrypoints/options/main.ts        → src/options.ts
+                                      └── src/shared/messages.ts
 
-entrypoints/options/main.ts
-  └── src/shared/primitives.ts, src/shared/messages.ts
+entrypoints/toc.content/index.ts   → src/content.ts
+                                      └── src/core/toc-app.ts
+                                            ├── src/utils/toc-builder.ts → dom-utils.ts, content-region.ts
+                                            ├── src/utils/smart-selector.ts → css-selector.ts, core-utils.ts
+                                            ├── src/utils/chat-signals.ts, storage.ts, toast.ts
+                                            ├── src/ui/shadow-root.ts (closed Shadow DOM + CSS + theme resolution)
+                                            ├── src/ui/edge-dock.ts, floating-panel.ts, element-picker.ts, overlay-dialog.ts
+                                            ├── src/core/config-manager.ts → overlay-dialog.ts
+                                            ├── src/core/rebuild-scheduler.ts → dom-watcher.ts, url-monitor.ts, chat-signals.ts
+                                            ├── src/core/active-item-tracker.ts (scroll/resize rAF geometry tracker)
+                                            └── src/core/nav-lock.ts
 ```
 
 ### Window Globals
-
-Only a few window globals remain for compatibility/debugging:
 
 | Global | Purpose |
 |--------|---------|
 | `window.__TOC_ASSISTANT_LOADED__` | Reinjection guard (prevents double-initialization) |
 | `window.__TOC_ASSISTANT_CLEANUP__` | Disposal hook for dev reload/reinjection |
 
-### Entry Points
-
-**`entrypoints/background.ts`** - Service worker
-- Uses WXT's `browser` wrapper and ESM imports for shared storage, config, and UI state mutation utilities
-- Manages per-site opt-in enable state in `chrome.storage.local` → `tocSiteEnabledMap` (only an explicit `true` entry enables a site; absent means disabled)
-- Updates extension icon (enabled=blue, disabled=gray)
-- Injects `content-scripts/toc.js` and `content-scripts/toc.css` via `browser.scripting`
-- Cross-tab synchronization for same origin
-- Message handling goes through the centralized `TOC_MESSAGE` protocol in `src/shared/messages.ts` (discriminated union with typed payloads — add new message types there, never as raw literals)
-
-**`entrypoints/options/`** - Options page (extension page)
-- Lists the per-site opt-in state from `tocSiteEnabledMap` and the selector configs from `tocConfigs`; site-level actions stay available via the toolbar icon on the page itself
-- Mutates storage through the same shared primitives/messages as the background
-
-**`src/content.ts`** - Content script bootstrap
-- Checks site enable state on load
-- Imports `initForConfig` from `core/toc-app.ts` via ESM (using WXT-compatible `.js` import specifiers in source)
-- Sets up reinjection guard and cleanup hooks
-- Message listeners via `TOC_MESSAGE` from the same shared protocol module
-
 ### Core Subsystems
 
-**1. Site Enable/Disable System (`entrypoints/background.ts`)**
-- Storage: `chrome.storage.local` → key: `tocSiteEnabledMap`
-- Maps origin → boolean; opt-in semantics — a site runs only with an explicit `true` entry (absent/`false` = disabled, the toolbar icon writes the entry)
-- Dynamic icon switching based on state
-- Message broadcast to all tabs of same origin
+1. **Background Service Worker (`src/background.ts`)**
+   - Manages per-site opt-in enable state in `chrome.storage.local` → `tocSiteEnabledMap` (explicit `true` enables a site; absent/`false` = disabled) with a generation-guarded read cache.
+   - Injects `content-scripts/toc.js` dynamically via `chrome.scripting.executeScript` (content script fetches `content-scripts/toc.css` itself into its closed shadow root).
+   - Opens `options.html` on fresh install (`reason === 'install'`).
+   - Serializes all storage writes via `TOC_MESSAGE` (`src/shared/messages.ts`) and `serializedWrite` (`src/shared/primitives.ts`).
+   - Enforces sender binding: content scripts may only mutate their own site's state/config; extension pages (`isFromExtensionPage`) may target any site.
 
-**2. Configuration Management (`core/config-manager.ts`)**
-- Storage: `chrome.storage.local` → key: `tocConfigs`
-- Per-site URL pattern matching (wildcards supported)
-- Selector management (CSS/XPath)
-- Config change notification via callback pattern (`setOnConfigChanged` / `_onConfigChanged`)
+2. **Site Configuration (`src/core/config-manager.ts`, `src/shared/primitives.ts`)**
+   - CSS-only 3-pillar schema per site: up to 1 picked CSS selector (`selectors: [{ type: 'css', expr }]`) + optional `scopeSelector` (legacy fields & non-CSS selectors in older backups are cleanly ignored on normalize).
+   - Broad CSS wildcards (`*`, `html *`, `body *`, `:root *`) are rejected consistently by `isHighRiskBroadCssSelector()` (`primitives.ts`) and `isValidCssSelector()` (`core-utils.ts`).
 
-**3. TOC Building Pipeline (`utils/toc-builder.ts`)**
-```
-Selectors (CSS/XPath)
-  → collectBySelector() → DOM Elements
-  → uniqueInDocumentOrder() → Deduplicate via compareDocumentPosition
-  → Filter hidden/empty elements
-  → Map to TOC items {id, el, text}
-```
+3. **TOC Building (`src/utils/toc-builder.ts`, `src/utils/content-region.ts`, `src/utils/dom-utils.ts`)**
+   - Chunked async build with `AbortSignal` cancellation, visibility/clipping filtering, bounded text extraction, nested/mirror deduplication, and bounded open Shadow DOM + rendered same-origin iframe traversal.
+   - Explicit `scopeSelector` strictly scopes collection; otherwise falls back to 4-layer `detectContentRegion()`.
 
-**4. UI State Management (`core/toc-app.ts`)**
-- Uses nav-lock from `core/nav-lock.ts` (createNavLock with onUnlock hook)
-- Active item restoration after rebuild
-- Pending rebuild queue (processes after navigation unlock)
-- Component lifecycle coordination with `destroy()` cleanup
+4. **Dynamic Updates & Reading Position**
+   - `dom-watcher.ts` — MutationObserver with 500-record scan cap; default heading mode ignores non-heading mutations, while live `getSelectors()` switches immediately when custom selectors are configured.
+   - `url-monitor.ts` — Chromium 102+ Navigation API (`navigatesuccess`) + visibility-aware 3s poll fallback.
+   - `rebuild-scheduler.ts` — 400ms debounce (1200ms while streaming), 3s pinned max-wait, nav-lock deferral, in-flight queueing, and a 5-failure circuit breaker with 30s half-open recovery probe.
+   - `active-item-tracker.ts` — Single scroll/resize rAF geometry tracker (`selectActiveByPosition`, top 35% viewport threshold) supporting both window scroll and nested SPA scroll containers.
 
-**5. Dynamic Content Updates**
-Split into three focused modules:
-- `core/dom-watcher.ts` — MutationObserver-based DOM change detection
-- `core/url-monitor.ts` — URL change detection via History API interception, popstate, and polling fallback
-- `core/rebuild-scheduler.ts` — Coordinates both with debouncing, nav-lock (received via opts), retry logic, and circuit breaker (pauses after 5 consecutive failures)
-
-**6. Config Change Notification**
-- Callback pattern via `setOnConfigChanged()` in `core/config-manager.ts`
-- `toc-app.ts` registers a callback that triggers a TOC rebuild when configs change in storage
+5. **Closed Shadow DOM & Theming (`src/ui/shadow-root.ts`, `entrypoints/toc.content/style.css`)**
+   - All in-page UI mounts inside a single closed Shadow DOM root (`getTocShadowRootSync()`).
+   - Disabling a site tears down the shadow host completely; late toasts/dialogs arriving after teardown (`isTocShadowRootTornDown()`) are dropped.
+   - `shadow-root.ts` and `src/options.ts` resolve `'system' | 'light' | 'dark' | 'auto'` onto explicit `data-toc-theme` / `data-theme` attributes (`light` / `dark`), keeping a single authoritative dark-theme token block in CSS.
+   - `@media (prefers-reduced-motion: reduce)` MUST stay the last block in `entrypoints/toc.content/style.css`.
 
 ### Storage Schema
 
-```javascript
-// chrome.storage.local
+```json
 {
   "tocConfigs": [
     {
-      urlPattern: "https://example.com/*",
-      side: "right",
-      selectors: [
-        { type: "css", expr: "h1, h2, h3" },
-        { type: "xpath", expr: "//article//h2" }
-      ],
-      collapsedDefault: false
+      "urlPattern": "https://example.com/*",
+      "selectors": [{ "type": "css", "expr": "[data-message-author-role=\"user\"]" }],
+      "scopeSelector": "main",
+      "updatedAt": 1700000000000
     }
   ],
-  "tocSiteEnabledMap": {
-    "https://example.com": true,
-    "https://another.com": false
+  "tocSiteEnabledMap": { "https://example.com": true },
+  "tocBadgePosMap": {
+    "example.com": { "x": 1920, "y": 300, "anchorX": "right", "pinned": false, "listHidden": false }
+  },
+  "tocPrefs": {
+    "theme": "system",
+    "defaultSide": "right",
+    "maxHeadingLevel": 6,
+    "panelWidth": 320,
+    "promptsOnly": false,
+    "defaultPinned": false
   }
 }
 ```
 
-`tocSiteEnabledMap` is opt-in: only an explicit `true` entry enables a site; an absent entry (or explicit `false`) means disabled.
+## Manifest V3 & Locales
 
-## Defensive Programming Patterns
+- `permissions`: `["storage", "scripting"]` (no `tabs` permission).
+- `host_permissions`: `["http://*/*", "https://*/*"]`.
+- `minimum_chrome_version`: `"102"`.
+- `default_locale`: `"en"` — user-facing strings must be maintained in parity across `public/_locales/en/messages.json` and `public/_locales/zh_CN/messages.json` (enforced by `checks/repo-assets.test.ts`).
 
-1. **Error boundaries**: try/catch around all chrome API calls
+## Branding & Store Assets
 
-2. **Cleanup hooks**: `destroy()` methods on toc-app, rebuild-scheduler for full teardown
+`public/icons/` is the single source of truth for extension icons. Run `npm run assets:brand` to regenerate icons (written directly to `public/icons/`) and Chrome/Edge store promotional assets in `branding/assets/`.
 
-3. **CSS isolation**: All UI mounts in one Shadow DOM root; `:host { all: initial }` plus a per-element `all: unset` reset; styles also use `!important`
+## Working Documents & Project Skills
 
-## CSS Architecture (`entrypoints/toc.content/style.css`)
-
-- All UI mounts inside a single open Shadow DOM root (`ui/shadow-root.ts`); the CSS is fetched at runtime and loaded via a constructable stylesheet (`adoptedStyleSheets`, with a `<style>` fallback) — host-page CSS cannot reach the extension's UI
-- `:host { all: initial }` defends inherited properties at the shadow boundary; a per-element `all: unset` reset neutralizes browser UA defaults on buttons/textareas
-- CSS custom properties for light/dark theming (driven by `prefers-color-scheme`)
-- Per-element reset: `.toc-floating, .toc-floating *, .toc-edge-dock, .toc-edge-dock * { all: unset !important; }`
-- Styles also use `!important` as a secondary defense
-- Components: edge dock, floating panel, overlay dialogs, buttons
-
-## Key Algorithms
-
-**Element deduplication**: Uses `compareDocumentPosition` to maintain DOM order
-
-**Hidden element filtering**: Checks `display:none`, `visibility:hidden`, `opacity:0`, zero dimensions, overflow clipping
-
-**Selector generation** (`utils/css-selector.ts`):
-- Priority: class-based selector
-- Fallback: path selector with nth-of-type
-
-**Navigation lock**: Prevents IntersectionObserver from interfering during user clicks on TOC items. Auto-unlocks after 3 seconds (default) as a safety fallback.
-
-**Rebuild scheduling** (`core/rebuild-scheduler.ts`):
-- Fixed debounce: 400ms (normal), 1200ms (during streaming), with circuit breaker after 5 consecutive failures
-- Circuit breaker: pauses after 5 consecutive failures; self-recovers via a half-open probe every 30s and an immediate reset on URL change (so a transient failure burst never permanently freezes the TOC)
-
-## Manifest V3 Specifics
-
-- `permissions`: ["storage", "tabs", "scripting"]
-- `host_permissions`: ["http://*/*", "https://*/*"]
-- `default_locale`: "en" - i18n support; user-facing strings must be added to BOTH `public/_locales/en/messages.json` and `public/_locales/zh_CN/messages.json`
-- Content script is bundled by WXT and injected dynamically via `browser.scripting.executeScript`
-- Background script is a WXT MV3 service worker entrypoint
-- `src/shared/primitives.ts` is shared ESM source imported by WXT entrypoints
-
-## Common Modification Patterns
-
-### Adding a new content script module
-1. Create file in appropriate directory (`utils/`, `ui/`, `core/`)
-2. Use `export` for the module's public API
-3. `import` from the module wherever needed (WXT/Vite resolves at build time)
-4. If it's a utility, consider adding to `utils/toc-utils.ts` barrel re-export
-
-### Modifying TOC building logic
-Edit `utils/toc-builder.ts` - handles selector execution, filtering, and item mapping
-
-### Modifying UI components
-- Floating panel: `ui/floating-panel.ts` (title-free TOC card rendering, inline helpers)
-- Edge dock: `ui/edge-dock.ts` (edge toolbar, live outline preview, hover preview, pinned state, vertical dragging)
-- Active item tracker: `core/active-item-tracker.ts` (shared reading-position observer for collapsed and expanded states)
-- Element picker: `ui/element-picker.ts` (hover highlighting, click selection)
-
-### Adding new storage keys
-Use `chrome.storage.local` - follow existing patterns in `utils/storage.ts` for storage wrappers. Add the key name to `STORAGE_KEYS` in `utils/constants.ts`.
-
-### Per-site state changes
-Use `tocSiteEnabledMap` for enable/disable, `tocConfigs` for selectors, `tocPanelExpandedMap` for UI state
-
-### Building and packaging
-Run `npm run build` to:
-1. Run TypeScript typecheck
-2. Run Vitest
-3. Build the WXT chrome-mv3 extension
-
-For release packaging, run `npm run release:build` which also zips the extension into `.output/`.
-
-## Working Documents
-
-The `docs/superpowers/` directory (design specs) and its `docs/superpowers/plans/` subdirectory (implementation plans) hold local-only working documents generated by agent skills. These files are excluded from git via `.gitignore` — do NOT commit them. These directories are created on demand and may not exist when no active working documents are present.
-
-## Project Skills
-
-Two project skills live in `.claude/skills/`: `release` (full release pipeline — pre-flight, version bump, changelog, build, tag, push) and `description` (bilingual Chrome/Edge store listing generation). Prefer invoking them for those tasks instead of improvising the steps manually.
+- Local-only working docs live in `docs/superpowers/` (gitignored — do NOT commit).
+- Project skills in `.claude/skills/`: `release` and `description`.

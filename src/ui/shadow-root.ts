@@ -1,103 +1,151 @@
-
-'use strict';
-
-// src/ui/shadow-root.ts — single shared Shadow DOM root for all injected UI.
-//
-// All of the extension's UI (edge dock, floating panel, toast, dialogs) mounts
-// inside ONE shadow root so host-page CSS cannot reach it (true isolation,
-// replacing the old `data-toc-owner` + `all: unset !important` light-DOM
-// defense). The shadow HOST element itself stays in the host document and
-// carries `data-toc-owner` so that:
-//   - the element picker classifies it as own-UI (closest('[data-toc-owner="..."]')),
-//   - cleanupOwnedElements can discover it,
-//   - computeOverlayOffset can skip it in the elementsFromPoint stack.
-//
-// Imported DIRECTLY (not via the toc-utils barrel) so the vm-eval test surface
-// does not grow.
+// Single shared closed Shadow DOM root for all injected UI + runtime CSS loading + theme resolution.
 
 import { EXTENSION_OWNER, MAX_Z_INDEX } from '../utils/constants.js';
 
-var TOC_CSS_PATH = 'content-scripts/toc.css';
+const TOC_CSS_PATH = 'content-scripts/toc.css';
 
-var _shadowHost: HTMLElement | null = null;
-var _shadowRoot: ShadowRoot | null = null;
-var _initPromise: Promise<ShadowRoot | null> | null = null;
+export type TocThemePref = 'system' | 'light' | 'dark' | 'auto';
 
-/** Sync accessor for the shadow host (null until getTocShadowRoot() resolves). */
-export function getTocShadowHost(): HTMLElement | null {
-  return _shadowHost;
+let _shadowHost: HTMLElement | null = null;
+let _shadowRoot: ShadowRoot | null = null;
+let _initPromise: Promise<ShadowRoot | null> | null = null;
+let _currentTheme: TocThemePref = 'system';
+let _lifecycleGeneration = 0;
+let _tornDown = false;
+let _systemThemeMql: MediaQueryList | null = null;
+let _systemThemeListener: (() => void) | null = null;
+
+function parseCssRgb(color: string): [number, number, number, number] | null {
+  const m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/.exec(
+    String(color || '').trim()
+  );
+  if (!m) return null;
+  const a = m[4] === undefined ? 1 : parseFloat(m[4]);
+  return [parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3]), Number.isFinite(a) ? a : 1];
 }
 
-/**
- * The truly-focused element, descending into shadow roots. `document.
- * activeElement` returns the shadow HOST when focus is inside a shadow tree;
- * this walks down to the real focused element so focus can be restored to it.
- */
+function detectHostPageTheme(): 'light' | 'dark' | null {
+  try {
+    for (const el of [document.body, document.documentElement]) {
+      if (!el) continue;
+      const rgba = parseCssRgb(window.getComputedStyle(el).backgroundColor);
+      if (!rgba || rgba[3] < 0.1) continue;
+      const lum = (0.2126 * rgba[0] + 0.7152 * rgba[1] + 0.0722 * rgba[2]) / 255;
+      return lum < 0.45 ? 'dark' : 'light';
+    }
+  } catch {}
+  return null;
+}
+
+function resolveSystemTheme(): 'light' | 'dark' {
+  try {
+    return window?.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
+
+function detachSystemThemeListener(): void {
+  if (_systemThemeMql && _systemThemeListener) {
+    try { _systemThemeMql.removeEventListener('change', _systemThemeListener); } catch {}
+  }
+  _systemThemeMql = null;
+  _systemThemeListener = null;
+}
+
+function applyThemeToHost(host: HTMLElement | null, theme: TocThemePref): void {
+  if (!host) return;
+  detachSystemThemeListener();
+  if (theme === 'light' || theme === 'dark') {
+    host.setAttribute('data-toc-theme', theme);
+    return;
+  }
+  if (theme === 'auto') {
+    const detected = detectHostPageTheme();
+    if (detected) {
+      host.setAttribute('data-toc-theme', detected);
+      return;
+    }
+  }
+  // 'system' (or 'auto' fallback): resolve via matchMedia and watch for OS theme changes.
+  host.setAttribute('data-toc-theme', resolveSystemTheme());
+  try {
+    const mql = window?.matchMedia?.('(prefers-color-scheme: dark)');
+    if (mql && typeof mql.addEventListener === 'function') {
+      _systemThemeMql = mql;
+      _systemThemeListener = () => {
+        if (_shadowHost && (_currentTheme === 'system' || _currentTheme === 'auto')) {
+          _shadowHost.setAttribute('data-toc-theme', mql.matches ? 'dark' : 'light');
+        }
+      };
+      mql.addEventListener('change', _systemThemeListener);
+    }
+  } catch {}
+}
+
+/** Apply theme preference to the shadow host (safe before or after getTocShadowRoot). */
+export function setTocTheme(theme: TocThemePref): void {
+  _currentTheme = theme === 'light' || theme === 'dark' || theme === 'auto' ? theme : 'system';
+  applyThemeToHost(_shadowHost, _currentTheme);
+}
+
+export function getTocShadowRootSync(): ShadowRoot | null {
+  return _shadowRoot;
+}
+
+export function isTocShadowRootTornDown(): boolean {
+  return _tornDown && !_shadowRoot;
+}
+
 export function getDeepActiveElement(): Element | null {
-  var el: Element | null = null;
+  let el: Element | null = null;
   try {
     el = document.activeElement;
-    while (el && (el as any).shadowRoot && (el as any).shadowRoot.activeElement) {
-      el = (el as any).shadowRoot.activeElement;
+    for (let guard = 0; el && guard < 10; guard++) {
+      const root: any = el === _shadowHost && _shadowRoot ? _shadowRoot : (el as any).shadowRoot;
+      if (!root?.activeElement) break;
+      el = root.activeElement;
     }
-  } catch (_) {}
+  } catch {}
   return el;
 }
 
-/**
- * Tear down the shared shadow host entirely (full disable / reinjection).
- * Removes the host (and thus its whole shadow tree) and resets module state so
- * the next getTocShadowRoot() recreates it. Inner elements' __TOC_CLEANUP__
- * hooks should be run first via cleanupOwnedElements() for listener/timer
- * teardown — this is the host-level disposal.
- */
-export function disposeTocShadowRoot() {
-  if (_shadowHost && _shadowHost.isConnected) {
-    try { _shadowHost.remove(); } catch (_) {}
+export function disposeTocShadowRoot(): void {
+  _lifecycleGeneration++;
+  _tornDown = true;
+  detachSystemThemeListener();
+  if (_shadowHost?.isConnected) {
+    try { _shadowHost.remove(); } catch {}
   }
   _shadowHost = null;
   _shadowRoot = null;
   _initPromise = null;
 }
 
-/**
- * Lazily create and memoize the single shared shadow root. Loads the CSS once
- * (fetched from the WAR-exposed toc.css) into the shadow BEFORE the host is
- * attached to the document, so there is no unstyled flash. Returns null on
- * failure (callers fall back gracefully).
- */
 export function getTocShadowRoot(): Promise<ShadowRoot | null> {
   if (_shadowRoot) return Promise.resolve(_shadowRoot);
   if (_initPromise) return _initPromise;
-  _initPromise = (async function (): Promise<ShadowRoot | null> {
+  const generation = _lifecycleGeneration;
+  _initPromise = (async (): Promise<ShadowRoot | null> => {
     try {
-      var host = document.createElement('div');
+      const host = document.createElement('div');
       host.className = 'toc-shadow-host';
       host.setAttribute('data-toc-owner', EXTENSION_OWNER);
-      // Keep the host itself inert and out of the host page's layout flow: it
-      // holds no light-DOM children (all UI is in the shadow), and the shadow
-      // content is position:fixed so it is positioned relative to the viewport
-      // regardless of this host's box.
       host.style.position = 'fixed';
       host.style.top = '0';
       host.style.left = '0';
       host.style.width = '0';
       host.style.height = '0';
-      // Top-level z-index on the HOST itself (not just the shadow-internal UI).
-      // The dock/panel set z-index: var(--toc-z-index), but that only orders them
-      // WITHIN this host's stacking context. The host is position:fixed with no
-      // z-index otherwise, so it stacks at z-index:auto in the page root — meaning
-      // a high-z-index page overlay (translate/reader extensions at ~2.1e9, modal
-      // libraries) paints OVER the whole extension UI and swallows pointer events,
-      // making the dock appear frozen (hover does nothing). Inline !important beats
-      // page CSS that might target .toc-shadow-host.
       host.style.setProperty('z-index', String(MAX_Z_INDEX), 'important');
 
-      var root = host.attachShadow({ mode: 'open' });
+      const root = host.attachShadow({ mode: 'closed' });
       await injectStylesheet(root);
+      if (generation !== _lifecycleGeneration) return null;
+      applyThemeToHost(host, _currentTheme);
       document.documentElement.appendChild(host);
       _shadowHost = host;
       _shadowRoot = root;
+      _tornDown = false;
       return root;
     } catch (e) {
       console.warn('[toc] shadow root init failed:', e);
@@ -109,36 +157,27 @@ export function getTocShadowRoot(): Promise<ShadowRoot | null> {
 }
 
 async function injectStylesheet(root: ShadowRoot): Promise<void> {
-  var cssText = '';
+  let cssText = '';
   try {
-    cssText = await fetchCss();
+    const url =
+      typeof chrome !== 'undefined' && chrome.runtime?.getURL
+        ? chrome.runtime.getURL(TOC_CSS_PATH)
+        : TOC_CSS_PATH;
+    const res = await fetch(url);
+    cssText = await res.text();
   } catch (e) {
     console.warn('[toc] shadow CSS fetch failed:', e);
   }
   if (!cssText) return;
-  // Preferred: constructable stylesheet (Chrome 101+; minimum_chrome_version is 102).
   try {
-    var sheet = new CSSStyleSheet();
+    const sheet = new CSSStyleSheet();
     sheet.replaceSync(cssText);
     (root as any).adoptedStyleSheets = [sheet];
     return;
-  } catch (e) {
-    // Fall through to <style> fallback.
-  }
+  } catch {}
   try {
-    var style = document.createElement('style');
+    const style = document.createElement('style');
     style.textContent = cssText;
     root.appendChild(style);
-  } catch (e) {}
-}
-
-async function fetchCss(): Promise<string> {
-  var url = TOC_CSS_PATH;
-  try {
-    if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getURL) {
-      url = chrome.runtime.getURL(TOC_CSS_PATH);
-    }
-  } catch (_) {}
-  var res = await fetch(url);
-  return await res.text();
+  } catch {}
 }

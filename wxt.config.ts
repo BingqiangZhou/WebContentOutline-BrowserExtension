@@ -24,16 +24,10 @@ export default defineConfig({
     name: '__MSG_extensionName__',
     description: '__MSG_extensionDescription__',
     default_locale: 'en',
-    // MV3 service worker + chrome.scripting (executeScript/insertCSS/removeCSS)
-    // baseline. The CSS/JS uses nothing newer than :where()/:is() (Chrome 88);
-    // 102 sits safely above all requirements and covers Edge (Chromium) 102+.
+    // Chromium 102+ baseline (Chrome & Edge): guarantees MV3 service worker,
+    // scripting API, Navigation API, Constructable Stylesheets, and Promise chrome.*.
     minimum_chrome_version: '102',
-    permissions: ['storage', 'tabs', 'scripting'],
-    // Host access is REQUIRED: granted at install time so the TOC can read and
-    // inject into any page the user enables it on, with no per-site permission
-    // prompt and no per-origin grant to lose. (Previously optional per-origin;
-    // reverted for reliability — the per-origin grant was a root cause of the
-    // extension silently not appearing on enabled sites.)
+    permissions: ['storage', 'scripting'],
     host_permissions: ['http://*/*', 'https://*/*'],
     icons: disabledIcon,
     action: {
@@ -45,10 +39,9 @@ export default defineConfig({
     artifactTemplate: `webtoc-assistant-v{{version}}${zipBranchSuffix}.zip`,
   },
   hooks: {
-    'build:manifestGenerated': (_, manifest) => {
+    'build:manifestGenerated': (_wxt, manifest) => {
       // The content script uses registration: 'runtime' (injected dynamically
-      // via scripting.executeScript), so WXT must not emit a static
-      // content_scripts block. It may still emit an empty array, so strip it.
+      // via scripting.executeScript), so strip any empty static content_scripts array.
       if (Array.isArray(manifest.content_scripts) && manifest.content_scripts.length === 0) {
         delete manifest.content_scripts;
       }

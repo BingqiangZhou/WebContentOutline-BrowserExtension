@@ -15,10 +15,6 @@
     "message": "TOC",
     "description": "Short text for Table of Contents"
   },
-  "buttonRefresh": {
-    "message": "Refresh",
-    "description": "Button text to refresh the TOC"
-  },
   "buttonPickElement": {
     "message": "Pick Element",
     "description": "Button text to activate element picker"
@@ -35,9 +31,9 @@
     "message": "TOC tools",
     "description": "Accessible label for the docked TOC toolbar"
   },
-  "dockSettingsTitle": {
-    "message": "TOC quick settings",
-    "description": "Tooltip text for the dock settings button"
+  "dockDragTitle": {
+    "message": "Drag to reposition",
+    "description": "Tooltip text for the vertical drag grip in the expanded TOC panel"
   },
   "dockMoveToLeft": {
     "message": "Move to left side",
@@ -46,10 +42,6 @@
   "dockMoveToRight": {
     "message": "Move to right side",
     "description": "Quick settings action for moving the dock to the right"
-  },
-  "pickerResultTitle": {
-    "message": "Selector Generated",
-    "description": "Title of the picker result dialog"
   },
   "buttonSaveAsConfig": {
     "message": "Save as Site Config",
@@ -63,45 +55,9 @@
     "message": "Site Configuration",
     "description": "Title of the configuration management dialog"
   },
-  "configSavedSelectors": {
-    "message": "Saved Selectors",
-    "description": "Label for saved selectors list"
-  },
-  "configNoSelectors": {
-    "message": "(None)",
-    "description": "Text displayed when no selectors are saved"
-  },
   "buttonClearConfig": {
     "message": "Clear Site Config",
     "description": "Button text to clear site configuration"
-  },
-  "buttonDeleteSelector": {
-    "message": "Delete this selector",
-    "description": "Tooltip for delete selector button"
-  },
-  "configAddSelectorTitle": {
-    "message": "Add selector",
-    "description": "Heading of the manual selector add form"
-  },
-  "configSelectorTypeCss": {
-    "message": "CSS",
-    "description": "Option label for a CSS selector"
-  },
-  "configSelectorTypeXpath": {
-    "message": "XPath",
-    "description": "Option label for an XPath expression"
-  },
-  "configSelectorExprLabel": {
-    "message": "Selector expression",
-    "description": "Accessible label for the selector expression input"
-  },
-  "configSelectorPlaceholder": {
-    "message": "e.g. h2, .section-title",
-    "description": "Placeholder for the selector expression input"
-  },
-  "buttonAddSelector": {
-    "message": "Add",
-    "description": "Button text to add the entered selector"
   },
   "optionsTitle": {
     "message": "Web TOC Assistant Settings",
@@ -124,8 +80,8 @@
     "description": "Heading of the per-site selector config section"
   },
   "optionsNoConfigs": {
-    "message": "No custom selectors configured. Use \"Pick element\" in a page's TOC menu, or add one under Site Configuration.",
-    "description": "Empty state for the selector config list"
+    "message": "No site rules configured yet. Use \"Pick Element\" or \"Site Config\" on a page to pick user prompts or scope the conversation area.",
+    "description": "Empty state for the site config list"
   },
   "optionsEnabled": {
     "message": "Enabled",
@@ -138,16 +94,6 @@
   "optionsDeleteConfig": {
     "message": "Delete this site's selectors",
     "description": "Accessible label for the delete-config button"
-  },
-  "optionsSelectorsCount": {
-    "message": "$COUNT$ selectors",
-    "description": "Selector count cell text; $COUNT$ is the number",
-    "placeholders": {
-      "count": {
-        "content": "$1",
-        "example": "3"
-      }
-    }
   },
   "optionsSaveFailed": {
     "message": "Save failed. Please retry.",
@@ -219,16 +165,6 @@
       }
     }
   },
-  "truncatedRecentTurns": {
-    "message": "For performance, only the most recent $max$ conversation turns are listed.",
-    "description": "Notice when a chatbot conversation is truncated to recent turns",
-    "placeholders": {
-      "max": {
-        "content": "$1",
-        "example": "50"
-      }
-    }
-  },
   "symbolClose": {
     "message": "×",
     "description": "Close symbol used in small UI buttons"
@@ -249,8 +185,286 @@
     "message": "Refresh Page",
     "description": "Clickable refresh button text shown in the extension context invalidated notice"
   },
-  "dockDeactivate": {
-    "message": "Close TOC",
-    "description": "Quick settings action for disabling TOC for this site"
+  "optionsHowToHeading": {
+    "message": "Getting started",
+    "description": "Heading of the quick-start section of the options page"
+  },
+  "optionsHowToStep1": {
+    "message": "Open a page you want a table of contents for.",
+    "description": "Quick-start step 1"
+  },
+  "optionsHowToStep2": {
+    "message": "Click the Web TOC toolbar icon to turn it on for that site. Click again to turn it off.",
+    "description": "Quick-start step 2"
+  },
+  "optionsHowToStep3": {
+    "message": "H1–H6 headings are on by default. On any AI chat window, click Pick Element once on a prompt; if unrelated sidebar headings appear, pick the conversation area in Site Config.",
+    "description": "Quick-start step 3"
+  },
+  "pinPanel": {
+    "message": "Pin outline open",
+    "description": "Tooltip and accessible label to pin the expanded TOC panel open"
+  },
+  "unpinPanel": {
+    "message": "Unpin outline",
+    "description": "Tooltip and accessible label to unpin the expanded TOC panel"
+  },
+  "hideList": {
+    "message": "Hide outline list",
+    "description": "Tooltip and accessible label to minimize the TOC to a single edge line and hide the list body"
+  },
+  "showList": {
+    "message": "Show outline list",
+    "description": "Tooltip and accessible label to restore the outline list body and edge preview lines"
+  },
+  "customOnlyMode": {
+    "message": "Show selected items only",
+    "description": "Tooltip to hide merged H1-H6 sub-headings and show only picked custom items"
+  },
+  "showCustomHeadings": {
+    "message": "Show H1–H6 sub-headings",
+    "description": "Tooltip to restore merged H1-H6 sub-headings beneath picked custom items"
+  },
+  "pickerMatchCount": {
+    "message": "Matched $COUNT$ elements",
+    "description": "Live match count in the picker and site-config dialogs",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "12"
+      }
+    }
+  },
+  "pickerMatchCountWithHeadings": {
+    "message": "Matched $CUSTOM$ selected + $HEADINGS$ headings",
+    "description": "Live match breakdown when custom selector also merges page H1-H6 headings",
+    "placeholders": {
+      "custom": {
+        "content": "$1",
+        "example": "3"
+      },
+      "headings": {
+        "content": "$2",
+        "example": "12"
+      }
+    }
+  },
+  "buttonConfirmClear": {
+    "message": "Confirm clear?",
+    "description": "Second-click confirmation label on Clear Site Config"
+  },
+  "optionsPrefsHeading": {
+    "message": "Preferences",
+    "description": "Heading of the global preferences section on the options page"
+  },
+  "optionsPrefTheme": {
+    "message": "Theme",
+    "description": "Label for theme selector"
+  },
+  "optionsThemeSystem": {
+    "message": "Follow system",
+    "description": "System theme option"
+  },
+  "optionsThemeLight": {
+    "message": "Light",
+    "description": "Light theme option"
+  },
+  "optionsThemeDark": {
+    "message": "Dark",
+    "description": "Dark theme option"
+  },
+  "optionsThemeAuto": {
+    "message": "Match page",
+    "description": "Auto page-luminance theme option"
+  },
+  "optionsPrefDefaultSide": {
+    "message": "Default dock side",
+    "description": "Label for default dock side preference"
+  },
+  "optionsSideRight": {
+    "message": "Right",
+    "description": "Right side option"
+  },
+  "optionsSideLeft": {
+    "message": "Left",
+    "description": "Left side option"
+  },
+  "optionsPrefMaxLevel": {
+    "message": "Maximum heading level",
+    "description": "Label for max heading level preference"
+  },
+  "optionsPrefDefaultPinned": {
+    "message": "Keep outline pinned open by default",
+    "description": "Label for default pinned state preference"
+  },
+  "optionsPrefPromptsOnly": {
+    "message": "Show only user prompts in AI chats",
+    "description": "Label for chatbot prompts-only preference"
+  },
+  "optionsRemoveSite": {
+    "message": "Remove site entry",
+    "description": "Tooltip and aria-label to remove a site from the activation list"
+  },
+  "optionsBackupHeading": {
+    "message": "Backup & restore",
+    "description": "Heading for JSON import/export section"
+  },
+  "optionsBackupDescription": {
+    "message": "Export your enabled sites, selector rules, and preferences to JSON, or restore from a backup file.",
+    "description": "Description for backup and restore section"
+  },
+  "optionsExportBtn": {
+    "message": "Export JSON",
+    "description": "Button to export settings backup"
+  },
+  "optionsImportBtn": {
+    "message": "Import JSON",
+    "description": "Button to import settings backup"
+  },
+  "optionsImportSuccess": {
+    "message": "Backup imported.",
+    "description": "Status message when JSON import succeeds"
+  },
+  "optionsImportInvalid": {
+    "message": "Invalid backup file.",
+    "description": "Error message when imported file is not valid JSON"
+  },
+  "pickerConfirmTitle": {
+    "message": "Confirm TOC elements",
+    "description": "Title of the picker preview dialog"
+  },
+  "pickerRepick": {
+    "message": "Re-pick",
+    "description": "Button to restart primary element picking"
+  },
+  "pickerSwitchScope": {
+    "message": "Adjust scope ($CUR$/$TOTAL$)",
+    "description": "Button cycling through deduplicated candidate selector scopes",
+    "placeholders": {
+      "cur": {
+        "content": "$1",
+        "example": "1"
+      },
+      "total": {
+        "content": "$2",
+        "example": "3"
+      }
+    }
+  },
+  "pickerHintPrimary": {
+    "message": "Click a prompt or heading to build TOC · ↑↓ adjust level · Esc cancel",
+    "description": "Top banner guidance during primary element picking"
+  },
+  "buttonCancel": {
+    "message": "Cancel",
+    "description": "Cancel button label"
+  },
+  "emptyPickAction": {
+    "message": "Pick elements for TOC",
+    "description": "Primary CTA button shown in empty TOC panel"
+  },
+  "configPickToSetup": {
+    "message": "Pick element",
+    "description": "Quick action button in site config dialog to launch the element picker"
+  },
+  "pickerClearScope": {
+    "message": "Clear",
+    "description": "Button to clear the picked conversation/content area or custom selection"
+  },
+  "pickerScopeBound": {
+    "message": "Conversation area set",
+    "description": "Status text when a conversation/content area scope is configured"
+  },
+  "pickerRepickScope": {
+    "message": "Re-pick area",
+    "description": "Button to re-pick the conversation/content area"
+  },
+  "pickerScopeAutoHint": {
+    "message": "Headings auto-scoped; pick area if extra headings appear",
+    "description": "Hint explaining default auto scoping when no explicit area is picked"
+  },
+  "pickerPickScope": {
+    "message": "Pick area",
+    "description": "Button to pick the conversation/content area"
+  },
+  "pickerConfirmScopeTitle": {
+    "message": "Confirm conversation area",
+    "description": "Title of the standalone conversation/content area confirmation dialog"
+  },
+  "pickerSwitchArea": {
+    "message": "Switch area ($CUR$/$TOTAL$)",
+    "description": "Button cycling through candidate container scopes",
+    "placeholders": {
+      "cur": {
+        "content": "$1",
+        "example": "1"
+      },
+      "total": {
+        "content": "$2",
+        "example": "3"
+      }
+    }
+  },
+  "pickerScopeMatchCount": {
+    "message": "Found $COUNT$ headings in this area",
+    "description": "Match count in standalone scope picker dialog",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "8"
+      }
+    }
+  },
+  "buttonSaveArea": {
+    "message": "Save area",
+    "description": "Primary button in scope confirmation dialog"
+  },
+  "pickerHintScope": {
+    "message": "Click the conversation or content area · ↑ expand / ↓ shrink · Esc cancel",
+    "description": "Top banner guidance during conversation/content area picking"
+  },
+  "configHeadingsTitle": {
+    "message": "Page headings (H1–H6)",
+    "description": "Pillar 1 title in Site Config"
+  },
+  "configHeadingsHint": {
+    "message": "Always on by default; toggle \"Selected only\" in the top bar anytime",
+    "description": "Pillar 1 description in Site Config"
+  },
+  "configHeadingsDefaultOn": {
+    "message": "On by default",
+    "description": "Badge showing H1-H6 headings are enabled by default"
+  },
+  "configCustomItemsTitle": {
+    "message": "User prompts / custom items",
+    "description": "Pillar 2 title in Site Config"
+  },
+  "configCustomItemsSet": {
+    "message": "Configured for this site",
+    "description": "Pillar 2 status when custom elements are configured"
+  },
+  "configCustomItemsUnset": {
+    "message": "Not set — pick a prompt in AI chat to add as top-level items",
+    "description": "Pillar 2 status when no custom elements are configured"
+  },
+  "configScopeTitle": {
+    "message": "Conversation / content area",
+    "description": "Pillar 3 title in Site Config"
+  },
+  "configScopeSet": {
+    "message": "Scoped to picked area (excludes sidebar/header headings)",
+    "description": "Pillar 3 status when a conversation/content area is set"
+  },
+  "configScopeAuto": {
+    "message": "Auto-detected — pick area if unrelated headings appear",
+    "description": "Pillar 3 status when using automatic region detection"
+  },
+  "optionsCustomItemsBadge": {
+    "message": "Custom items set",
+    "description": "Metadata badge on options page when custom prompt items are configured"
+  },
+  "optionsScopeBadge": {
+    "message": "Area scoped",
+    "description": "Metadata badge on options page when a conversation/content area is set"
   }
 }

@@ -1,0 +1,174 @@
+import { describe, test, expect, beforeEach } from 'vitest';
+import { buildTocItems, getBoundedText } from '../src/utils/toc-builder.js';
+import { invalidateContentRegionCache } from '../src/utils/content-region.js';
+import {
+  collectBySelector,
+  uniqueInDocumentOrder,
+  findMatchingConfig,
+  gatherOpenShadowRoots,
+  scrollToElement,
+  invalidateScrollCaches,
+} from '../src/utils/dom-utils.js';
+import { isValidCssSelector, isTocContentIdentical, dedupeMirrorItems } from '../src/utils/core-utils.js';
+import { installDomEnv, FakeElement, FakeDocument } from './test-env.js';
+
+describe('toc-builder & dom-utils', () => {
+  let env: ReturnType<typeof installDomEnv>;
+
+  beforeEach(() => {
+    env = installDomEnv('https://example.com/guide');
+    invalidateContentRegionCache();
+    invalidateScrollCaches();
+    // Make documentElement scrollHeight large enough so elements aren't offscreen
+    env.doc.documentElement.scrollWidth = 1280;
+    env.doc.documentElement.scrollHeight = 5000;
+  });
+
+  function addHeading(parent: FakeElement, tag: string, text: string, top: number) {
+    const h = new FakeElement(tag, env.doc);
+    h.textContent = text;
+    h.setRect({ left: 40, top, width: 300, height: 32 });
+    parent.appendChild(h);
+    return h;
+  }
+
+  test('builds H1–H6 outline respecting maxHeadingLevel and ARIA role="heading"', async () => {
+    const main = new FakeElement('main', env.doc);
+    main.setRect({ left: 0, top: 0, width: 900, height: 1200 });
+    env.doc.body.appendChild(main);
+
+    addHeading(main, 'h1', 'Title', 10);
+    addHeading(main, 'h2', 'Section A', 100);
+    addHeading(main, 'h3', 'Sub A1', 200);
+    const ariaH4 = addHeading(main, 'div', 'Deep ARIA', 300);
+    ariaH4.setAttribute('role', 'heading');
+    ariaH4.setAttribute('aria-level', '4');
+
+    const res: any = await buildTocItems({ selectors: [], maxHeadingLevel: 2 });
+    expect(res.items.map((i: any) => [i.text, i.level])).toEqual([
+      ['Title', 1],
+      ['Section A', 2],
+    ]);
+  });
+
+  test('merges custom picked items with H1–H6 sub-headings and strictly respects explicit scopeSelector', async () => {
+    const sidebar = new FakeElement('aside', env.doc);
+    addHeading(sidebar, 'h2', 'Sidebar Noise', 10);
+    const chat = new FakeElement('div', env.doc);
+    chat.id = 'chat-root';
+    chat.setRect({ left: 240, top: 0, width: 800, height: 1200 });
+
+    const p1 = addHeading(chat, 'div', 'First user question', 50);
+    p1.className = 'user-prompt';
+    addHeading(chat, 'h2', 'Answer Heading', 140);
+    env.doc.body.append(sidebar, chat);
+
+    const res: any = await buildTocItems({
+      selectors: [{ type: 'css', expr: '.user-prompt' }],
+      scopeSelector: '#chat-root',
+    });
+    expect(res.items.map((i: any) => [i.text, i.source, i.level])).toEqual([
+      ['First user question', 'custom', 1],
+      ['Answer Heading', 'custom-heading', 3],
+    ]);
+  });
+
+  test('supports AbortSignal mid-build cancellation', async () => {
+    const ac = new AbortController();
+    ac.abort();
+    const res: any = await buildTocItems({ selectors: [] }, ac.signal);
+    expect(res).toEqual({ aborted: true });
+  });
+
+  test('getBoundedText skips .sr-only and aria-hidden nodes and enforces maxChars', () => {
+    const h = new FakeElement('h2', env.doc);
+    const visible = new FakeElement('span', env.doc);
+    visible.textContent = 'Real Heading';
+    const sr = new FakeElement('span', env.doc);
+    sr.className = 'sr-only';
+    sr.textContent = 'Hidden Link Text';
+    const icon = new FakeElement('span', env.doc);
+    icon.setAttribute('aria-hidden', 'true');
+    icon.textContent = '#';
+    h.append(visible, sr, icon);
+
+    expect(getBoundedText(h as unknown as Node)).toBe('Real Heading');
+    expect(getBoundedText(h as unknown as Node, { maxChars: 4 })).toBe('Real');
+  });
+
+  test('gatherOpenShadowRoots traverses open shadow roots and rendered same-origin iframes only', () => {
+    const host = new FakeElement('my-card', env.doc);
+    const openShadow = new FakeElement('#shadow-root', env.doc);
+    host.shadowRoot = openShadow;
+
+    const visibleIframe = new FakeElement('iframe', env.doc);
+    visibleIframe.setRect({ width: 400, height: 300 });
+    const iframeDoc = new FakeDocument();
+    visibleIframe.contentDocument = iframeDoc;
+
+    const hiddenIframe = new FakeElement('iframe', env.doc);
+    hiddenIframe.setRect({ width: 0, height: 0 });
+    hiddenIframe.contentDocument = new FakeDocument();
+
+    env.doc.body.append(host, visibleIframe, hiddenIframe);
+    const roots = gatherOpenShadowRoots(env.doc as unknown as Document, {
+      maxDepth: 3,
+      maxRoots: 50,
+      includeIframes: true,
+    });
+    expect(roots).toContain(openShadow);
+    expect(roots).toContain(iframeDoc);
+    expect(roots).not.toContain(hiddenIframe.contentDocument);
+  });
+
+  test('collectBySelector rejects broad CSS and non-CSS types; uniqueInDocumentOrder handles disconnected nodes', () => {
+    expect(collectBySelector({ type: 'xpath', expr: '//h2' })).toEqual([]);
+    expect(collectBySelector({ type: 'css', expr: 'body *' })).toEqual([]);
+    expect(isValidCssSelector('article h2')).toBe(true);
+    expect(isValidCssSelector('*')).toBe(false);
+    expect(isValidCssSelector('')).toBe(false);
+
+    const a = new FakeElement('h2', env.doc);
+    const b = new FakeElement('h2', env.doc);
+    env.doc.body.append(a, b);
+    expect(uniqueInDocumentOrder([b as any, a as any, b as any])).toEqual([a, b]);
+  });
+
+  test('findMatchingConfig wildcard matching, isTocContentIdentical, and dedupeMirrorItems', () => {
+    const cfg = findMatchingConfig(
+      [{ urlPattern: 'https://example.com/docs/*' }],
+      'https://example.com/docs/getting-started'
+    );
+    expect(cfg?.urlPattern).toBe('https://example.com/docs/*');
+
+    const el = new FakeElement('h2', env.doc) as unknown as Element;
+    expect(isTocContentIdentical([{ text: 'A', el, level: 2 }], [{ text: 'A', el, level: 2 }])).toBe(true);
+    expect(isTocContentIdentical([{ text: 'A', el, level: 2 }], [{ text: 'B', el, level: 2 }])).toBe(false);
+
+    const deduped = dedupeMirrorItems([
+      { text: 'Sticky', _pos: { left: 10, top: 10, right: 200, bottom: 40 } },
+      { text: 'Sticky', _pos: { left: 12, top: 14, right: 202, bottom: 44 } },
+      { text: 'Sticky', _pos: { left: 10, top: 600, right: 200, bottom: 630 } },
+    ]);
+    expect(deduped.length).toBe(2);
+    expect('_pos' in deduped[0]).toBe(false);
+  });
+
+  test('scrollToElement offsets below fixed header and supports nested scroll containers', () => {
+    const scroller = new FakeElement('div', env.doc);
+    scroller._computedStyle = { ...scroller._computedStyle, overflowY: 'auto' };
+    scroller.scrollHeight = 1500;
+    scroller.clientHeight = 400;
+    scroller.scrollTop = 100;
+    scroller.setRect({ left: 0, top: 50, width: 600, height: 400 });
+
+    const target = new FakeElement('h2', env.doc);
+    target.setRect({ left: 0, top: 350, width: 200, height: 24 });
+    scroller.appendChild(target);
+    env.doc.body.appendChild(scroller);
+
+    scrollToElement(target as unknown as Element);
+    // targetTop = 100 + (350 - 50) - 8 (SCROLL_TOP_PADDING) = 392
+    expect(scroller.scrollTop).toBe(392);
+  });
+});

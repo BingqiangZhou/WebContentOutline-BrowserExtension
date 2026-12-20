@@ -10,7 +10,7 @@
     ".wxt/types/**/*.d.ts",
     "entrypoints/**/*.ts",
     "src/**/*.ts",
-    "checks/**/*.mjs",
+    "checks/**/*.ts",
     "vitest.config.ts",
     "wxt.config.ts"
   ]

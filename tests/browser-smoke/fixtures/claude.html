@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Claude Conversation Snapshot</title>
+  <style>
+    body { margin: 0; font-family: system-ui, sans-serif; padding: 24px; max-width: 820px; }
+    .turn { margin: 20px 0; min-height: 180px; }
+  </style>
+</head>
+<body>
+  <main class="chat-thread">
+    <div class="turn">
+      <div data-testid="user-message">Compare Manifest V3 on Chrome and Firefox</div>
+    </div>
+    <div class="turn">
+      <div data-testid="assistant-message" class="font-claude-response">
+        <div class="standard-markdown">
+          <h2>Background Lifecycle</h2>
+          <p>Chrome runs a service worker while Firefox MV3 supports event pages via background.scripts.</p>
+          <h2>Messaging Signatures</h2>
+          <p>Prefer the two-argument Promise form of tabs.sendMessage so both browsers agree.</p>
+        </div>
+      </div>
+    </div>
+    <div class="turn">
+      <div data-testid="user-message">What about web_accessible_resources?</div>
+    </div>
+    <div class="turn">
+      <div data-testid="assistant-message" class="font-claude-response">
+        <div class="standard-markdown">
+          <h2>Dynamic URLs</h2>
+          <p>Strip Chrome-only use_dynamic_url in the Firefox build hook to avoid warnings.</p>
+        </div>
+      </div>
+    </div>
+    <div contenteditable="true" aria-label="Message Claude"></div>
+    <button type="button" aria-label="Send Message">Send</button>
+  </main>
+</body>
+</html>

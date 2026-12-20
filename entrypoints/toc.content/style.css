@@ -1,139 +1,235 @@
-/* Shadow root host — hard reset + inherited-property defenses. Inherited
-   properties (font, color, direction, ...) would otherwise penetrate the
-   shadow boundary from the host page; set them explicitly here. The host
-   element's inline position/size styles win (inline > stylesheet). */
+/* ============================================================================
+   Web TOC Assistant — Frosted Indigo Design System (Shadow DOM Stylesheet)
+   ============================================================================
+   Shadow root host: hard reset + inherited-property defenses + unified Light
+   design tokens. All in-page UI (floating panel, edge dock, overlays, toasts)
+   inherits these custom properties cleanly from :host.
+   ============================================================================ */
 :host {
   all: initial;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Helvetica Neue", Arial, sans-serif;
   font-size: 14px;
-  line-height: 1.4;
-  color: #222;
+  line-height: 1.45;
+  color: #111827;
+  color-scheme: light dark;
   direction: ltr;
   text-align: left;
   --toc-z-index: 2147483647;
+  --toc-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Helvetica Neue", Arial, sans-serif;
+
+  /* Brand Indigo & Semantic Accents (Light) */
+  --toc-accent: #4f46e5;
+  --toc-accent-hover: #4338ca;
+  --toc-accent-soft: rgba(79, 70, 229, 0.10);
+  --toc-accent-soft-strong: rgba(79, 70, 229, 0.16);
+  --toc-accent-border: rgba(79, 70, 229, 0.28);
+  --toc-focus-ring: rgba(79, 70, 229, 0.55);
+
+  --toc-link: #4f46e5;
+  --toc-link-hover: #4338ca;
+  --toc-source-custom: #10b981;
+  --toc-scope-accent: #0d9488;
+  --toc-scope-soft: rgba(13, 148, 136, 0.10);
+  --toc-scope-border: rgba(13, 148, 136, 0.28);
+
+  /* Frosted Glass Surfaces (Light) */
+  --toc-glass-blur: blur(18px) saturate(180%);
+  --toc-bg-panel: rgba(255, 255, 255, 0.86);
+  --toc-bg-overlay: rgba(255, 255, 255, 0.90);
+  --toc-bg-toast: rgba(255, 255, 255, 0.92);
+  --toc-bg-header: rgba(248, 250, 252, 0.72);
+  --toc-bg-surface: rgba(248, 250, 252, 0.82);
+  --toc-bg-surface-hover: rgba(241, 245, 249, 0.94);
+  --toc-bg-footer: rgba(248, 250, 252, 0.65);
+
+  /* Interactive States (Light) */
+  --toc-bg-hover: rgba(15, 23, 42, 0.055);
+  --toc-bg-hover-strong: rgba(15, 23, 42, 0.10);
+  --toc-bg-close-hover: rgba(15, 23, 42, 0.07);
+  --toc-bg-hover-item: rgba(15, 23, 42, 0.045);
+  --toc-bg-active-item: rgba(79, 70, 229, 0.10);
+  --toc-bg-hover-item-strong: rgba(79, 70, 229, 0.15);
+
+  /* Typography Colors (Light) */
+  --toc-text-primary: #111827;
+  --toc-text-secondary: #374151;
+  --toc-text-muted: #6b7280;
+  --toc-text-btn: #374151;
+  --toc-text-btn-hover: #111827;
+  --toc-text-on-accent: #ffffff;
+  --toc-text-item-active: #4338ca;
+  --toc-text-item-hover: #111827;
+
+  /* Status Pill (Light) */
+  --toc-status-bg: rgba(16, 185, 129, 0.12);
+  --toc-status-border: rgba(16, 185, 129, 0.28);
+  --toc-status-text: #047857;
+
+  /* Buttons (Light) */
+  --toc-bg-btn-primary: #4f46e5;
+  --toc-bg-btn-primary-hover: #4338ca;
+  --toc-shadow-btn-primary: 0 1px 2px rgba(79, 70, 229, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  --toc-bg-btn-danger: #e11d48;
+  --toc-bg-btn-danger-hover: #be123c;
+  --toc-shadow-btn-danger: 0 1px 2px rgba(225, 29, 72, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --toc-bg-btn-subtle: rgba(255, 255, 255, 0.92);
+  --toc-bg-btn-subtle-hover: #f3f4f6;
+  --toc-border-btn: rgba(15, 23, 42, 0.16);
+  --toc-border-btn-hover: rgba(15, 23, 42, 0.28);
+  --toc-border-btn-clear: rgba(225, 29, 72, 0.34);
+  --toc-text-btn-clear: #e11d48;
+  --toc-bg-btn-clear-hover: rgba(225, 29, 72, 0.08);
+  --toc-bg-btn-clear-active: rgba(225, 29, 72, 0.16);
+
+  /* Borders & Elevation (Light) */
+  --toc-border: rgba(15, 23, 42, 0.09);
+  --toc-border-subtle: rgba(15, 23, 42, 0.07);
+  --toc-border-toast: rgba(15, 23, 42, 0.10);
+  --toc-specular: inset 0 1px 0 rgba(255, 255, 255, 0.78);
+  --toc-shadow-panel: 0 12px 32px rgba(15, 23, 42, 0.11), 0 2px 8px rgba(15, 23, 42, 0.06), var(--toc-specular);
+  --toc-shadow-overlay: 0 18px 42px rgba(15, 23, 42, 0.15), 0 4px 12px rgba(15, 23, 42, 0.07), var(--toc-specular);
+  --toc-shadow-toast: 0 12px 30px rgba(15, 23, 42, 0.14), 0 2px 8px rgba(15, 23, 42, 0.06), var(--toc-specular);
+
+  /* Semantic Toast & Notice (Light) */
+  --toc-border-toast-info: #4f46e5;
+  --toc-border-toast-success: #10b981;
+  --toc-border-toast-warning: #d97706;
+  --toc-border-toast-error: #e11d48;
+  --toc-bg-notice: rgba(254, 243, 199, 0.90);
+  --toc-notice-text: #92400e;
+  --toc-notice-border: rgba(217, 119, 6, 0.35);
+
+  /* Scrollbar (Light) */
+  --toc-scrollbar-thumb: rgba(15, 23, 42, 0.18);
+  --toc-scrollbar-thumb-hover: rgba(15, 23, 42, 0.34);
+  --toc-scrollbar-track: transparent;
+
+  /* Edge Dock Preview Rail (calm neutral mid-gray — unobtrusive while reading,
+     yet dual-contrast safe on both light and dark host pages) */
+  --toc-dock-rail-hover-bg: rgba(255, 255, 255, 0.78);
+  --toc-dock-rail-hover-border: rgba(15, 23, 42, 0.09);
+  --toc-dock-rail-hover-shadow: 0 6px 20px rgba(15, 23, 42, 0.10);
+  --toc-preview-line: #737373;
+  --toc-preview-line-hover: #737373;
+  --toc-preview-line-active: #737373;
+  --toc-preview-ring-light: #f5f5f5;
+  --toc-preview-ring-dark: #525252;
+  --toc-preview-active-glow: rgba(79, 70, 229, 0.24);
+  --toc-preview-hover-glow: rgba(79, 70, 229, 0.18);
 }
 
 *, *::before, *::after {
   box-sizing: border-box;
 }
 
-/* Per-element UA reset — neutralize the browser's UA defaults on extension
-   elements so they render like 1.6.2. Shadow DOM blocks the host page's CSS,
-   but NOT the UA stylesheet: <button>/<textarea> don't inherit font/color and
-   carry their own padding/border/radius, which leaked through after the shadow
-   migration dropped the old `all: unset` reset. `all` excludes custom
-   properties, so theme variables declared below are unaffected. Component
-   rules below re-apply the intended styling — they appear later in source
-   order and use !important, so they win (equal specificity -> source order). */
-.toc-floating, .toc-floating *,
-.toc-edge-dock, .toc-edge-dock * {
+/* Per-element UA reset — neutralize browser UA defaults on extension elements.
+   Exclude SVG graphics elements because in Chromium `d` is a CSS property on
+   <path>. Wrap in :where() for zero specificity so every .toc-* rule wins. */
+:where(
+  .toc-floating, .toc-floating *:not(svg):not(svg *),
+  .toc-edge-dock, .toc-edge-dock *:not(svg):not(svg *)
+) {
   all: unset !important;
   box-sizing: border-box !important;
 }
-.toc-floating *, .toc-edge-dock * {
+:where(.toc-floating *, .toc-edge-dock *) {
   font-family: inherit !important;
   color: inherit !important;
 }
 
-/* Shared theme variables — all TOC components inherit from this block */
 .toc-floating,
 .toc-overlay,
 .toc-toast-container {
-  --toc-bg-panel: #fff;
-  --toc-bg-header: #f6f7f9;
-  --toc-bg-overlay: #fff;
-  --toc-bg-toast: #fff;
-  --toc-bg-input: #fff;
-  --toc-bg-list: #fff;
-  --toc-bg-hover: rgba(0,0,0,0.06);
-  --toc-bg-hover-strong: rgba(0,0,0,0.1);
-  --toc-bg-close-hover: rgba(0,0,0,0.06);
-  --toc-bg-btn-primary: #2f6feb;
-  --toc-bg-btn-primary-hover: #2a63d4;
-  --toc-bg-btn-danger: #b42318;
-  --toc-bg-btn-danger-hover: #9e1f15;
-  --toc-bg-delete: rgba(255, 255, 255, 0.9);
-  --toc-bg-delete-hover: rgba(180, 35, 24, 0.15);
-  --toc-bg-delete-active: rgba(180, 35, 24, 0.25);
-  --toc-bg-selector-hover: rgba(0,0,0,0.04);
-  --toc-bg-notice: #fff3cd;
-  --toc-text-primary: #222;
-  --toc-text-muted: #6b6b6b;
-  --toc-text-btn: #333;
-  --toc-text-btn-hover: #333;
-  --toc-text-badge: #fff;
-  --toc-text-count: #555;
-  --toc-text-selector: #333;
-  --toc-text-delete: #999;
-  --toc-text-delete-hover: #b42318;
-  --toc-border: rgba(0,0,0,0.1);
-  --toc-border-light: rgba(0,0,0,0.06);
-  --toc-border-input: rgba(0,0,0,0.15);
-  --toc-border-list: rgba(0,0,0,0.08);
-  --toc-border-toast: rgba(0,0,0,0.12);
-  --toc-shadow-panel: 0 8px 24px rgba(0,0,0,0.15);
-  --toc-shadow-toast: 0 10px 28px rgba(0,0,0,0.18);
-  --toc-shadow-delete: 0 1px 3px rgba(0,0,0,0.15);
-  --toc-focus-ring: rgba(47, 111, 235, 0.85);
-  --toc-notice-text: #856404;
-  --toc-notice-border: #ffc107;
-  --toc-link: #2f6feb;
-  --toc-link-hover: #1a5cc7;
+  color-scheme: light !important;
 }
 
+/* ============================================================================
+   Floating TOC Panel
+   ============================================================================ */
 .toc-floating {
-  /* Floating-panel-specific theme overrides */
-  --toc-bg-hover-item: rgba(64, 128, 255, 0.1);
-  --toc-bg-active-item: rgba(64, 128, 255, 0.12);
-  --toc-bg-hover-item-strong: rgba(64, 128, 255, 0.15);
-  --toc-bg-badge: #2f6feb;
-  --toc-text-item-active: #235;
-  --toc-text-item-hover: #222;
-  --toc-border-toast-info: #2f6feb;
-  --toc-border-toast-success: #1e8e3e;
-  --toc-border-toast-warning: #f29900;
-  --toc-border-toast-error: #d93025;
-  --toc-shadow-badge: 0 8px 24px rgba(0,0,0,0.2);
-  --toc-shadow-badge-hover: 0 10px 28px rgba(0,0,0,0.25);
-  --toc-source-user: #2f6feb;
-  --toc-source-custom: #1e8e3e;
-
   position: fixed !important;
   top: 100px !important;
   width: 280px !important;
   max-height: 70vh !important;
   z-index: var(--toc-z-index) !important;
   background: var(--toc-bg-panel) !important;
+  backdrop-filter: var(--toc-glass-blur) !important;
   color: var(--toc-text-primary) !important;
   border: 1px solid var(--toc-border) !important;
   box-shadow: var(--toc-shadow-panel) !important;
-  border-radius: 8px !important;
+  border-radius: 16px !important;
   overflow: hidden !important;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif !important;
+  font-family: var(--toc-font-sans) !important;
   font-size: 14px !important;
-  line-height: 1.4 !important;
+  line-height: 1.45 !important;
   text-align: left !important;
   direction: ltr !important;
   display: block !important;
 }
 
+.toc-floating.toc-floating-docked {
+  position: relative !important;
+  top: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  left: auto !important;
+  width: 320px !important;
+  max-height: 70vh !important;
+  border: 1px solid var(--toc-border) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--toc-shadow-panel) !important;
+}
+
+.toc-edge-dock-right .toc-floating.toc-floating-docked {
+  border-right: 0 !important;
+  border-radius: 18px 0 0 18px !important;
+  transform-origin: right top !important;
+}
+
+.toc-edge-dock-left .toc-floating.toc-floating-docked {
+  border-left: 0 !important;
+  border-radius: 0 18px 18px 0 !important;
+  transform-origin: left top !important;
+}
+
+.toc-floating-right {
+  right: 16px !important;
+  left: auto !important;
+}
+
+.toc-floating-left {
+  left: 16px !important;
+  right: auto !important;
+  transform-origin: left center !important;
+}
+
+/* Expand animation: spring-like unfold inward from the dock edge */
+.toc-floating-expand {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 0.18s ease-out !important;
+  will-change: transform, opacity !important;
+}
+
+.toc-floating-expand.toc-floating-left,
+.toc-floating-expand.toc-floating-right {
+  transform: scaleX(0.12) !important;
+  opacity: 0 !important;
+}
+
+.toc-floating-expand.toc-expanded {
+  transform: scaleX(1) !important;
+  opacity: 1 !important;
+}
+
+/* ============================================================================
+   Edge Dock & Mini Outline Preview Rail
+   ============================================================================ */
 .toc-edge-dock {
   --toc-dock-bg: #fff;
   --toc-dock-color: #202124;
   --toc-dock-border: rgba(15, 23, 42, 0.08);
   --toc-dock-hover: #f3f4f6;
   --toc-dock-shadow: 0 5px 20px rgba(15, 23, 42, 0.08), 0 2px 8px rgba(15, 23, 42, 0.05);
-  --toc-menu-bg: #fff;
-  --toc-menu-color: #3f3f46;
-  --toc-menu-hover: #f3f4f6;
-  --toc-focus-ring: rgba(32, 33, 36, 0.7);
-  --toc-preview-line: #737373;
-  --toc-preview-line-hover: #737373;
-  --toc-preview-line-active: #737373;
-  --toc-preview-ring-light: #f5f5f5;
-  --toc-preview-ring-dark: #525252;
-  --toc-source-user: #2f6feb;
-  --toc-source-custom: #1e8e3e;
 
   position: fixed !important;
   top: 120px !important;
@@ -141,7 +237,7 @@
   display: block !important;
   width: 40px !important;
   height: auto !important;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
+  font-family: var(--toc-font-sans) !important;
   color: var(--toc-dock-color) !important;
   touch-action: none !important;
 }
@@ -156,10 +252,7 @@
   right: auto !important;
 }
 
-/* Zero-item TOC on a site without user-configured selectors: hide the whole
-   dock (video players, admin consoles, image galleries). The dock re-shows
-   itself via setItems() the moment headings appear, so late-loading pages
-   still work. */
+/* Zero-item TOC on a site without user-configured selectors: hide the dock. */
 .toc-edge-dock.toc-dock-empty {
   display: none !important;
 }
@@ -173,7 +266,9 @@
   user-select: none !important;
 }
 
-.toc-edge-dock-dragging {
+.toc-edge-dock-dragging,
+.toc-edge-dock-dragging .toc-panel-top,
+.toc-edge-dock-dragging .toc-panel-spacer {
   cursor: grabbing !important;
 }
 
@@ -188,6 +283,7 @@
   color: var(--toc-dock-color) !important;
   box-shadow: var(--toc-dock-shadow) !important;
   cursor: pointer !important;
+  transition: background-color 0.16s ease, box-shadow 0.16s ease !important;
 }
 
 .toc-edge-dock-right .toc-edge-dock-button {
@@ -198,28 +294,6 @@
 .toc-edge-dock-left .toc-edge-dock-button {
   border-left: 0 !important;
   border-radius: 0 12px 12px 0 !important;
-}
-
-.toc-edge-dock-settings {
-  align-self: flex-end !important;
-  width: 28px !important;
-  height: 28px !important;
-  border: 1px solid var(--toc-dock-border) !important;
-  border-radius: 999px !important;
-  margin-right: 6px !important;
-}
-
-.toc-edge-dock-right .toc-edge-dock-settings {
-  border-right: 1px solid var(--toc-dock-border) !important;
-  border-radius: 999px !important;
-}
-
-.toc-edge-dock-left .toc-edge-dock-settings {
-  align-self: flex-start !important;
-  border-left: 1px solid var(--toc-dock-border) !important;
-  border-radius: 999px !important;
-  margin-left: 6px !important;
-  margin-right: 0 !important;
 }
 
 .toc-edge-dock-button:hover,
@@ -237,38 +311,6 @@
   stroke-width: 1.8 !important;
 }
 
-.toc-edge-dock-settings-icon {
-  display: flex !important;
-  flex-direction: column !important;
-  justify-content: space-between !important;
-  width: 14px !important;
-  height: 12px !important;
-}
-
-.toc-edge-dock-settings-row {
-  display: flex !important;
-  align-items: center !important;
-  gap: 2px !important;
-  width: 14px !important;
-  height: 3px !important;
-}
-
-.toc-edge-dock-settings-bullet {
-  display: block !important;
-  width: 3px !important;
-  height: 3px !important;
-  border-radius: 1px !important;
-  background: currentColor !important;
-}
-
-.toc-edge-dock-settings-line {
-  display: block !important;
-  width: 9px !important;
-  height: 2px !important;
-  border-radius: 999px !important;
-  background: currentColor !important;
-}
-
 .toc-edge-dock-toc {
   height: auto !important;
   min-height: 40px !important;
@@ -283,7 +325,8 @@
   background: transparent !important;
 }
 
-.toc-edge-dock[data-mode="peek"] .toc-edge-dock-toc {
+.toc-edge-dock[data-mode="peek"] .toc-edge-dock-toc,
+.toc-edge-dock[data-mode="pinned"] .toc-edge-dock-toc {
   visibility: hidden !important;
   pointer-events: none !important;
 }
@@ -295,6 +338,19 @@
   justify-content: center !important;
   gap: 8px !important;
   width: 36px !important;
+  padding: 8px 4px !important;
+  border-radius: 999px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease !important;
+}
+
+.toc-edge-dock-toc:hover .toc-edge-dock-preview,
+.toc-edge-dock-toc:focus-within .toc-edge-dock-preview {
+  background: var(--toc-dock-rail-hover-bg) !important;
+  border-color: var(--toc-dock-rail-hover-border) !important;
+  box-shadow: var(--toc-dock-rail-hover-shadow) !important;
+  backdrop-filter: blur(12px) saturate(160%) !important;
 }
 
 .toc-edge-dock-preview-line {
@@ -302,8 +358,22 @@
   height: 3px !important;
   border-radius: 999px !important;
   background: var(--toc-preview-line) !important;
-  transition: box-shadow 0.15s ease !important;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease !important;
   cursor: pointer !important;
+}
+
+.toc-edge-dock-preview-empty {
+  display: block !important;
+  width: 18px !important;
+  height: 3px !important;
+  border-radius: 999px !important;
+  background: var(--toc-preview-line) !important;
+  opacity: 0.45 !important;
+}
+
+.toc-edge-dock-preview-hidden {
+  width: 22px !important;
+  opacity: 0.75 !important;
 }
 
 .toc-edge-dock-preview-line-active {
@@ -319,61 +389,52 @@
 }
 
 .toc-edge-dock-preview-line[data-level="1"] {
-  width: 26px !important;
+  width: 24px !important;
   margin-left: 0 !important;
 }
 
 .toc-edge-dock-preview-line[data-level="2"] {
-  width: 23px !important;
+  width: 21px !important;
   margin-left: 2px !important;
 }
 
 .toc-edge-dock-preview-line[data-level="3"] {
-  width: 20px !important;
+  width: 18px !important;
   margin-left: 4px !important;
 }
 
 .toc-edge-dock-preview-line[data-level="4"] {
-  width: 17px !important;
+  width: 15px !important;
   margin-left: 6px !important;
 }
 
 .toc-edge-dock-preview-line[data-level="5"] {
-  width: 14px !important;
+  width: 13px !important;
   margin-left: 8px !important;
 }
 
 .toc-edge-dock-preview-line[data-level="6"] {
-  width: 11px !important;
+  width: 10px !important;
   margin-left: 10px !important;
 }
 
-/* Source-colored edge dock preview lines */
-.toc-edge-dock-preview-line[data-source="user"] {
-  background: var(--toc-source-user) !important;
-}
-
-.toc-edge-dock-preview-line[data-source="custom"] {
+/* Source-colored edge dock preview lines: stay calm neutral while resting so
+   reading is undisturbed, revealing subtle accent colors only on dock hover/focus. */
+.toc-edge-dock-toc:hover .toc-edge-dock-preview-line[data-source="custom"],
+.toc-edge-dock-toc:focus-within .toc-edge-dock-preview-line[data-source="custom"] {
   background: var(--toc-source-custom) !important;
-}
-
-.toc-edge-dock-preview-line[data-source="user"]:hover,
-.toc-edge-dock-preview-line[data-source="user"]:focus-visible {
-  background: var(--toc-source-user) !important;
 }
 
 .toc-edge-dock-preview-line[data-source="custom"]:hover,
 .toc-edge-dock-preview-line[data-source="custom"]:focus-visible {
   background: var(--toc-source-custom) !important;
-}
-
-.toc-edge-dock-panel-host,
-.toc-edge-dock-menu {
-  position: absolute !important;
+  box-shadow: 0 0 0 3px var(--toc-status-bg) !important;
 }
 
 .toc-edge-dock-panel-host {
-  top: 40px !important;
+  position: absolute !important;
+  top: 0 !important;
+  z-index: 1 !important;
   display: block !important;
 }
 
@@ -385,76 +446,22 @@
   left: 0 !important;
 }
 
-.toc-edge-dock-right .toc-edge-dock-menu {
-  top: 0 !important;
-  right: 60px !important;
-}
-
-.toc-edge-dock-left .toc-edge-dock-menu {
-  top: 0 !important;
-  left: 60px !important;
-}
-
-.toc-edge-dock-panel-host[hidden],
-.toc-edge-dock-menu[hidden] {
+.toc-edge-dock-panel-host[hidden] {
   display: none !important;
 }
 
-.toc-edge-dock-menu {
-  display: flex !important;
-  flex-direction: column !important;
-  width: 150px !important;
-  padding: 6px !important;
-  border: 1px solid var(--toc-border, rgba(0, 0, 0, 0.1)) !important;
-  border-radius: 10px !important;
-  background: var(--toc-menu-bg) !important;
-  color: var(--toc-menu-color) !important;
-  box-shadow: var(--toc-dock-shadow) !important;
-}
-
-.toc-edge-dock-menu-item {
-  display: block !important;
-  width: 100% !important;
-  padding: 8px 10px !important;
-  border-radius: 6px !important;
-  color: inherit !important;
-  cursor: pointer !important;
-  font-size: 13px !important;
-  line-height: 1.3 !important;
-  text-align: left !important;
-}
-
-.toc-edge-dock-menu-item:hover {
-  background: var(--toc-menu-hover) !important;
-}
-
-.toc-floating.toc-floating-docked {
-  --toc-bg-hover-item: rgba(0, 0, 0, 0.045);
-  --toc-bg-active-item: rgba(0, 0, 0, 0.075);
-  --toc-bg-hover-item-strong: rgba(0, 0, 0, 0.1);
-  --toc-text-item-active: #202124;
-  --toc-text-item-hover: #202124;
-
-  position: relative !important;
-  top: auto !important;
-  right: auto !important;
-  bottom: auto !important;
-  left: auto !important;
-  width: 320px !important;
-  max-height: 70vh !important;
-  border: 1px solid rgba(0, 0, 0, 0.1) !important;
-  border-radius: 18px !important;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12) !important;
-}
-
-.toc-edge-dock-right .toc-floating.toc-floating-docked {
-  border-radius: 18px 0 0 18px !important;
-  transform-origin: right top !important;
-}
-
-.toc-edge-dock-left .toc-floating.toc-floating-docked {
-  border-radius: 0 18px 18px 0 !important;
-  transform-origin: left top !important;
+/* ============================================================================
+   In-Page Dialogs / Overlays (Site Config, Confirm TOC, Confirm Area)
+   ============================================================================ */
+@keyframes toc-overlay-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .toc-overlay {
@@ -463,49 +470,289 @@
   bottom: 20px !important;
   right: 20px !important;
   z-index: var(--toc-z-index) !important;
-  background: var(--toc-bg-overlay, #fff) !important;
-  color: var(--toc-text-primary, #222) !important;
-  border: 1px solid var(--toc-border, rgba(0,0,0,0.1)) !important;
-  box-shadow: var(--toc-shadow-panel, 0 8px 24px rgba(0,0,0,0.15)) !important;
-  border-radius: 8px !important;
-  padding: 10px !important;
-  max-width: 60vw !important;
-  width: 280px !important;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif !important;
+  background: var(--toc-bg-overlay) !important;
+  backdrop-filter: var(--toc-glass-blur) !important;
+  color: var(--toc-text-primary) !important;
+  border: 1px solid var(--toc-border) !important;
+  box-shadow: var(--toc-shadow-overlay) !important;
+  border-radius: 16px !important;
+  padding: 0 !important;
+  max-width: calc(100vw - 32px) !important;
+  width: 360px !important;
+  overflow: hidden !important;
+  font-family: var(--toc-font-sans) !important;
   font-size: 14px !important;
+  line-height: 1.45 !important;
+  animation: toc-overlay-in 0.16s cubic-bezier(0.22, 1, 0.36, 1) both !important;
+}
+
+.toc-overlay-header {
+  display: block !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.01em !important;
+  padding: 13px 16px !important;
+  background: var(--toc-bg-header) !important;
+  border-bottom: 1px solid var(--toc-border-subtle) !important;
+  color: var(--toc-text-primary) !important;
+  margin: 0 !important;
+}
+
+.toc-overlay-body {
+  display: block !important;
+  padding: 14px 16px !important;
+}
+
+.toc-overlay-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  justify-content: flex-end !important;
+  padding: 11px 16px !important;
+  margin: 0 !important;
+  background: var(--toc-bg-footer) !important;
+  border-top: 1px solid var(--toc-border-subtle) !important;
+}
+
+/* Picker confirmation preview & refinement controls */
+.toc-picker-preview {
+  display: block !important;
+  margin-top: 0 !important;
+  font-size: 12.5px !important;
+}
+
+.toc-picker-match-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+}
+
+.toc-picker-match-count {
+  display: block !important;
+  margin-top: 0 !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: var(--toc-text-primary) !important;
+}
+
+.toc-picker-badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  padding: 2px 8px !important;
+  border-radius: 999px !important;
+  background: var(--toc-accent-soft) !important;
+  color: var(--toc-accent) !important;
+  border: 1px solid var(--toc-accent-border) !important;
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+}
+
+.toc-status-pill {
+  background: var(--toc-status-bg) !important;
+  color: var(--toc-status-text) !important;
+  border-color: var(--toc-status-border) !important;
+}
+
+.toc-picker-match-invalid {
+  color: var(--toc-text-btn-clear) !important;
+}
+
+.toc-picker-samples {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 5px !important;
+  margin-top: 9px !important;
+}
+
+.toc-picker-sample {
+  display: block !important;
+  position: relative !important;
+  font-size: 12px !important;
+  color: var(--toc-text-secondary) !important;
+  background: var(--toc-bg-surface) !important;
+  border: 1px solid var(--toc-border-subtle) !important;
+  border-radius: 7px !important;
+  padding: 5px 9px 5px 12px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.toc-picker-sample::before {
+  content: '' !important;
+  position: absolute !important;
+  left: 4px !important;
+  top: 6px !important;
+  bottom: 6px !important;
+  width: 2.5px !important;
+  border-radius: 999px !important;
+  background: var(--toc-accent) !important;
+  opacity: 0.65 !important;
+}
+
+.toc-picker-refine-row {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 6px !important;
+  margin-top: 12px !important;
+}
+
+.toc-picker-scope-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+  margin-top: 12px !important;
+  padding: 9px 11px !important;
+  border-radius: 10px !important;
+  background: var(--toc-bg-surface) !important;
+  border: 1px solid var(--toc-border-subtle) !important;
+  font-size: 12px !important;
+}
+
+.toc-picker-scope-status {
+  color: var(--toc-text-muted) !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
   line-height: 1.4 !important;
+}
+
+.toc-picker-scope-actions {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex: 0 0 auto !important;
+}
+
+.toc-picker-scope-actions button[hidden] {
+  display: none !important;
+}
+
+/* Site Configuration 3-pillar cards */
+.toc-config-pillars {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 9px !important;
+}
+
+.toc-config-pillar {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  padding: 11px 12px !important;
+  border-radius: 11px !important;
+  background: var(--toc-bg-surface) !important;
+  border: 1px solid var(--toc-border-subtle) !important;
+  transition: border-color 0.15s ease, background-color 0.15s ease !important;
+}
+
+.toc-config-pillar:hover {
+  border-color: var(--toc-border) !important;
+  background: var(--toc-bg-surface-hover) !important;
+}
+
+.toc-config-pillar-info {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 3px !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+}
+
+.toc-config-pillar-title {
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: var(--toc-text-primary) !important;
+  line-height: 1.35 !important;
+}
+
+.toc-config-pillar-desc {
+  font-size: 11.5px !important;
+  color: var(--toc-text-muted) !important;
+  line-height: 1.4 !important;
+}
+
+.toc-config-pillar-actions {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  flex: 0 0 auto !important;
+}
+
+.toc-config-pillar-actions button[hidden],
+.toc-overlay-actions button[hidden] {
+  display: none !important;
+}
+
+/* ============================================================================
+   Toast Notifications (Top-Right — never overlaps bottom-right dialogs)
+   ============================================================================ */
+@keyframes toc-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .toc-toast-container {
   position: fixed !important;
-  right: 20px !important;
-  bottom: 20px !important;
+  top: 18px !important;
+  right: 18px !important;
   z-index: var(--toc-z-index) !important;
   display: flex !important;
   flex-direction: column !important;
   gap: 8px !important;
-  max-width: 60vw !important;
-  width: 320px !important;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif !important;
+  max-width: calc(100vw - 36px) !important;
+  width: 330px !important;
+  font-family: var(--toc-font-sans) !important;
   font-size: 13px !important;
-  line-height: 1.4 !important;
+  line-height: 1.45 !important;
   pointer-events: none !important;
 }
 
 .toc-toast {
   pointer-events: auto !important;
+  position: relative !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
   gap: 10px !important;
-  padding: 10px 12px !important;
-  border-radius: 8px !important;
-  border: 1px solid var(--toc-border-toast, rgba(0,0,0,0.12)) !important;
-  background: var(--toc-bg-toast, #fff) !important;
-  color: var(--toc-text-primary, #222) !important;
-  box-shadow: var(--toc-shadow-toast, 0 10px 28px rgba(0,0,0,0.18)) !important;
+  padding: 11px 12px 11px 15px !important;
+  border-radius: 12px !important;
+  border: 1px solid var(--toc-border-toast) !important;
+  background: var(--toc-bg-toast) !important;
+  backdrop-filter: var(--toc-glass-blur) !important;
+  color: var(--toc-text-primary) !important;
+  box-shadow: var(--toc-shadow-toast) !important;
   cursor: pointer !important;
+  overflow: hidden !important;
+  transition: transform 0.15s ease, opacity 0.15s ease !important;
+  animation: toc-toast-in 0.18s cubic-bezier(0.22, 1, 0.36, 1) both !important;
 }
+
+.toc-toast::before {
+  content: '' !important;
+  position: absolute !important;
+  left: 0 !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  width: 3.5px !important;
+  background: var(--toc-border-toast-info) !important;
+}
+
+.toc-toast-info::before { background: var(--toc-border-toast-info) !important; }
+.toc-toast-success::before { background: var(--toc-border-toast-success) !important; }
+.toc-toast-warning::before { background: var(--toc-border-toast-warning) !important; }
+.toc-toast-error::before { background: var(--toc-border-toast-error) !important; }
 
 .toc-toast-message {
   flex: 1 1 auto !important;
@@ -515,283 +762,65 @@
 .toc-toast-close {
   all: unset !important;
   flex: 0 0 auto !important;
-  width: 22px !important;
-  height: 22px !important;
-  border-radius: 6px !important;
+  width: 24px !important;
+  height: 24px !important;
+  border-radius: 7px !important;
   text-align: center !important;
-  line-height: 22px !important;
+  line-height: 24px !important;
   cursor: pointer !important;
-  color: inherit !important;
-  opacity: 0.8 !important;
+  color: var(--toc-text-muted) !important;
+  transition: background-color 0.15s ease, color 0.15s ease !important;
 }
 
 .toc-toast-close:hover {
-  opacity: 1 !important;
-  background: var(--toc-bg-close-hover, rgba(0,0,0,0.06)) !important;
+  color: var(--toc-text-primary) !important;
+  background: var(--toc-bg-close-hover) !important;
 }
 
+/* ============================================================================
+   Focus Rings (Accessible Keyboard Navigation)
+   ============================================================================ */
 .toc-btn:focus-visible,
 .toc-item:focus-visible,
-.toc-selector-delete:focus-visible,
 .toc-edge-dock-button:focus-visible,
-.toc-edge-dock-menu-item:focus-visible,
 .toc-toast-close:focus-visible {
-  outline: 2px solid var(--toc-focus-ring, rgba(47, 111, 235, 0.85)) !important;
+  outline: 2px solid var(--toc-focus-ring) !important;
   outline-offset: 2px !important;
 }
 
 .toc-btn:focus-visible,
 .toc-item:focus-visible,
-.toc-selector-delete:focus-visible,
 .toc-toast-close:focus-visible {
-  border-radius: 6px !important;
+  border-radius: 8px !important;
 }
 
-.toc-toast-info { border-left: 4px solid var(--toc-border-toast-info, #2f6feb) !important; }
-.toc-toast-success { border-left: 4px solid var(--toc-border-toast-success, #1e8e3e) !important; }
-.toc-toast-warning { border-left: 4px solid var(--toc-border-toast-warning, #f29900) !important; }
-.toc-toast-error { border-left: 4px solid var(--toc-border-toast-error, #d93025) !important; }
-
-@media (prefers-reduced-motion: reduce) {
-  .toc-floating-expand {
-    transition: none !important;
-  }
-  .toc-edge-dock-button,
-  .toc-edge-dock-menu,
-  .toc-edge-dock-preview-line,
-  .toc-toast,
-  .toc-overlay,
-  .toc-selector-delete,
-  .toc-item,
-  .toc-btn,
-  .toc-selector-item {
-    transition: none !important;
-  }
-}
-
-.toc-overlay-header {
-  display: block !important;
-  font-weight: 600 !important;
-  padding: 8px 10px !important;
-  background: var(--toc-bg-header, #f6f7f9) !important;
-  border-bottom: 1px solid var(--toc-border-light, rgba(0,0,0,0.06)) !important;
-  color: var(--toc-text-primary, #222) !important;
-  border-top-left-radius: 8px !important;
-  border-top-right-radius: 8px !important;
-  margin: -10px -10px 8px -10px !important;
-}
-
-.toc-overlay-body {
-  display: block !important;
-  padding: 0 !important;
-}
-
-.toc-overlay-textarea {
-  display: block !important;
-  width: 100% !important;
-  max-width: 260px !important;
-  height: 68px !important;
-  font-size: 12px !important;
-  border-radius: 6px !important;
-  border: 1px solid var(--toc-border-input, rgba(0,0,0,0.15)) !important;
-  padding: 8px !important;
-  background: var(--toc-bg-input, #fff) !important;
-  color: var(--toc-text-primary, #222) !important;
-  resize: vertical !important;
-}
-
-.toc-overlay-list {
-  display: block !important;
-  max-height: 180px !important;
-  overflow: auto !important;
-  font-size: 12px !important;
-  background: var(--toc-bg-list, #fff) !important;
-  border: 1px solid var(--toc-border-list, rgba(0,0,0,0.08)) !important;
-  border-radius: 6px !important;
-  padding: 6px !important;
-}
-
-/* Manual selector add form (site config dialog) */
-.toc-config-add {
-  display: block !important;
-  margin-top: 8px !important;
-}
-
-.toc-config-add-title {
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  color: var(--toc-text-primary, #333) !important;
-  margin-bottom: 6px !important;
-}
-
-.toc-config-add-row {
-  display: flex !important;
-  align-items: center !important;
-  gap: 6px !important;
-}
-
-.toc-config-add-type {
-  flex: 0 0 auto !important;
-  font-size: 12px !important;
-  padding: 5px 6px !important;
-  border-radius: 6px !important;
-  border: 1px solid var(--toc-border-input, rgba(0,0,0,0.15)) !important;
-  background: var(--toc-bg-input, #fff) !important;
-  color: var(--toc-text-primary, #222) !important;
-}
-
-.toc-config-add-input {
-  flex: 1 1 auto !important;
-  min-width: 0 !important;
-  font-size: 12px !important;
-  padding: 5px 8px !important;
-  border-radius: 6px !important;
-  border: 1px solid var(--toc-border-input, rgba(0,0,0,0.15)) !important;
-  background: var(--toc-bg-input, #fff) !important;
-  color: var(--toc-text-primary, #222) !important;
-}
-
-.toc-config-add-row .toc-btn {
-  flex: 0 0 auto !important;
-}
-
-/* Selector list item */
-.toc-selector-item {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: space-between !important;
-  padding: 6px 8px !important;
-  border-radius: 4px !important;
-  margin: 2px 0 !important;
-  background: transparent !important;
-  transition: background-color 0.15s ease !important;
-  position: relative !important;
-}
-
-.toc-selector-item:hover {
-  background: var(--toc-bg-selector-hover, rgba(0,0,0,0.04)) !important;
-}
-
-/* Selector text */
-.toc-selector-text {
-  flex: 1 !important;
-  font-size: 12px !important;
-  color: var(--toc-text-selector, #333) !important;
-  word-break: break-all !important;
-  white-space: nowrap !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
-  padding-right: 20px !important;
-  min-width: 0 !important;
-}
-
-/* Delete button - absolute overlay, no layout shift */
-.toc-selector-delete {
-  position: absolute !important;
-  right: 8px !important;
-  top: 50% !important;
-  transform: translateY(-50%) !important;
-  cursor: pointer !important;
-  color: var(--toc-text-delete, #999) !important;
-  font-size: 14px !important;
-  padding: 2px 6px !important;
-  border-radius: 3px !important;
-  transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s ease, opacity 0.15s ease !important;
-  line-height: 1 !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-  background: var(--toc-bg-delete, rgba(255, 255, 255, 0.9)) !important;
-  box-shadow: var(--toc-shadow-delete, 0 1px 3px rgba(0,0,0,0.15)) !important;
-  will-change: transform !important;
-}
-
-.toc-selector-item:hover .toc-selector-delete {
-  opacity: 1 !important;
-  pointer-events: auto !important;
-}
-
-.toc-selector-item:focus-within .toc-selector-delete,
-.toc-selector-delete:focus,
-.toc-selector-delete:focus-visible {
-  opacity: 1 !important;
-  pointer-events: auto !important;
-}
-
-.toc-selector-delete:hover {
-  background: var(--toc-bg-delete-hover, rgba(180, 35, 24, 0.15)) !important;
-  color: var(--toc-text-delete-hover, #b42318) !important;
-  transform: translateY(-50%) scale(1.1) !important;
-}
-
-.toc-selector-delete:active {
-  background: var(--toc-bg-delete-active, rgba(180, 35, 24, 0.25)) !important;
-  transform: translateY(-50%) scale(0.95) !important;
-}
-
-/* Count label */
-.toc-config-count {
-  font-size: 13px !important;
-  margin-bottom: 6px !important;
-  color: var(--toc-text-count, #555) !important;
-}
-
-.toc-overlay-actions {
-  display: flex !important;
-  gap: 8px !important;
-  justify-content: flex-end !important;
-  margin-top: 8px !important;
-}
-
-.toc-floating-right {
-  right: 16px !important;
-  left: auto !important;
-}
-.toc-floating-left {
-  left: 16px !important;
-  right: auto !important;
-  transform-origin: left center !important;
-}
-
-/* Expand animation: grow inward from the dock edge */
-.toc-floating-expand {
-  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1),
-              opacity 0.2s ease-out !important;
-  will-change: transform, opacity !important;
-}
-
-/* Start position for expand animation */
-.toc-floating-expand.toc-floating-left,
-.toc-floating-expand.toc-floating-right {
-  transform: scaleX(0.12) !important;
-  opacity: 0 !important;
-}
-
-/* Final position after animation completes */
-.toc-floating-expand.toc-expanded {
-  transform: scaleX(1) !important;
-  opacity: 1 !important;
-}
-
+/* ============================================================================
+   Unified Button System
+   IMPORTANT: All button variant classes (.toc-btn-primary, .toc-btn-danger,
+   .toc-btn-subtle, .toc-btn-clear) MUST remain AFTER .toc-btn so the base
+   reset never overrides borders, backgrounds, or padding.
+   ============================================================================ */
 .toc-btn {
   appearance: none !important;
-  -webkit-appearance: none !important;
-  -moz-appearance: none !important;
   border: 0 !important;
   background: transparent !important;
   cursor: pointer !important;
-  padding: 4px 6px !important;
-  border-radius: 6px !important;
+  padding: 5px 9px !important;
+  border-radius: 8px !important;
   color: var(--toc-text-btn) !important;
   font-size: 12px !important;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
-  line-height: 1.2 !important;
+  font-weight: 500 !important;
+  font-family: var(--toc-font-sans) !important;
+  line-height: 1.25 !important;
   max-width: 100% !important;
-  display: inline-block !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
   position: relative !important;
   word-wrap: break-word !important;
   overflow-wrap: break-word !important;
   hyphens: auto !important;
-  transition: background-color 0.15s ease !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease !important;
 }
 
 .toc-btn:hover {
@@ -802,106 +831,223 @@
 .toc-btn:active {
   background: var(--toc-bg-hover-strong) !important;
   color: var(--toc-text-btn-hover) !important;
+  transform: translateY(0.5px) !important;
 }
 
-.toc-btn:focus {
-  background: var(--toc-bg-hover) !important;
-  color: var(--toc-text-btn-hover) !important;
-}
-
+/* Brand Indigo primary action button */
 .toc-btn-primary {
+  min-height: 30px !important;
+  border: 1px solid transparent !important;
+  padding: 6px 12px !important;
+  font-weight: 500 !important;
+  white-space: nowrap !important;
   background: var(--toc-bg-btn-primary) !important;
-  color: var(--toc-text-badge) !important;
+  color: var(--toc-text-on-accent) !important;
+  box-shadow: var(--toc-shadow-btn-primary) !important;
 }
+
 .toc-btn-primary:hover {
   background: var(--toc-bg-btn-primary-hover) !important;
-  color: var(--toc-text-badge) !important;
+  color: var(--toc-text-on-accent) !important;
 }
 
-/* Destructive action button */
-.toc-btn-danger {
-  background: var(--toc-bg-btn-danger) !important;
-  color: var(--toc-text-badge) !important;
+.toc-btn-primary:active {
+  background: var(--toc-bg-btn-primary-hover) !important;
+  color: var(--toc-text-on-accent) !important;
 }
+
+/* Solid destructive button (site-wide Clear config + armed confirm) */
+.toc-btn-danger {
+  min-height: 30px !important;
+  border: 1px solid transparent !important;
+  padding: 6px 12px !important;
+  font-weight: 500 !important;
+  white-space: nowrap !important;
+  background: var(--toc-bg-btn-danger) !important;
+  color: var(--toc-text-on-accent) !important;
+  box-shadow: var(--toc-shadow-btn-danger) !important;
+}
+
 .toc-btn-danger:hover {
   background: var(--toc-bg-btn-danger-hover) !important;
-  color: var(--toc-text-badge) !important;
+  color: var(--toc-text-on-accent) !important;
 }
 
+.toc-btn-danger:active {
+  background: var(--toc-bg-btn-danger-hover) !important;
+  color: var(--toc-text-on-accent) !important;
+}
+
+/* Secondary outlined button (picker refinement, area picker, dialog Close) */
+.toc-btn-subtle,
+.toc-overlay-actions .toc-btn:not(.toc-btn-primary):not(.toc-btn-danger):not(.toc-btn-clear) {
+  min-height: 30px !important;
+  border: 1px solid var(--toc-border-btn) !important;
+  background: var(--toc-bg-btn-subtle) !important;
+  color: var(--toc-text-primary) !important;
+  padding: 6px 12px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  white-space: nowrap !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+}
+
+.toc-btn-subtle:hover,
+.toc-overlay-actions .toc-btn:not(.toc-btn-primary):not(.toc-btn-danger):not(.toc-btn-clear):hover {
+  background: var(--toc-bg-btn-subtle-hover) !important;
+  border-color: var(--toc-border-btn-hover) !important;
+  color: var(--toc-text-primary) !important;
+}
+
+.toc-btn-subtle:active,
+.toc-overlay-actions .toc-btn:not(.toc-btn-primary):not(.toc-btn-danger):not(.toc-btn-clear):active {
+  background: var(--toc-bg-hover-strong) !important;
+}
+
+/* Outlined clear button — unmistakably a button with rose destructive cue */
+.toc-btn-clear {
+  min-height: 30px !important;
+  border: 1px solid var(--toc-border-btn-clear) !important;
+  background: var(--toc-bg-btn-subtle) !important;
+  color: var(--toc-text-btn-clear) !important;
+  padding: 6px 11px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  white-space: nowrap !important;
+  box-shadow: 0 1px 2px rgba(225, 29, 72, 0.06) !important;
+}
+
+.toc-btn-clear:hover {
+  background: var(--toc-bg-btn-clear-hover) !important;
+  border-color: var(--toc-text-btn-clear) !important;
+  color: var(--toc-text-btn-clear) !important;
+}
+
+.toc-btn-clear:active {
+  background: var(--toc-bg-btn-clear-active) !important;
+}
+
+/* ============================================================================
+   TOC Outline List & Heading Hierarchy
+   ============================================================================ */
 .toc-list {
-  padding: 8px 8px 10px 8px !important;
+  padding: 6px 8px 10px 8px !important;
   max-height: 60vh !important;
   overflow-y: auto !important;
   overflow-x: hidden !important;
-  line-height: 1.4 !important;
+  line-height: 1.45 !important;
   border: none !important;
   background: transparent !important;
   position: relative !important;
   display: block !important;
+  scrollbar-width: thin !important;
+  scrollbar-color: var(--toc-scrollbar-thumb) var(--toc-scrollbar-track) !important;
+}
+
+.toc-list::-webkit-scrollbar {
+  width: 5px !important;
+  height: 5px !important;
+}
+
+.toc-list::-webkit-scrollbar-track {
+  background: var(--toc-scrollbar-track) !important;
+}
+
+.toc-list::-webkit-scrollbar-thumb {
+  background: var(--toc-scrollbar-thumb) !important;
+  border-radius: 999px !important;
+}
+
+.toc-list::-webkit-scrollbar-thumb:hover {
+  background: var(--toc-scrollbar-thumb-hover) !important;
+}
+
+.toc-list::-webkit-scrollbar-corner {
+  background: transparent !important;
 }
 
 .toc-item {
   display: block !important;
-  padding: 6px 8px !important;
-  border-radius: 6px !important;
+  padding: 6px 10px !important;
+  margin: 1px 0 !important;
+  border-radius: 8px !important;
   cursor: pointer !important;
   font-size: 13px !important;
+  color: var(--toc-text-secondary) !important;
   white-space: nowrap !important;
   text-overflow: ellipsis !important;
   overflow: hidden !important;
   border: none !important;
   background: transparent !important;
-  line-height: 1.4 !important;
+  line-height: 1.42 !important;
   text-align: left !important;
   position: relative !important;
   width: 100% !important;
   max-width: 100% !important;
-  transition: background-color 0.15s ease !important;
+  transition: background-color 0.14s ease, color 0.14s ease !important;
   /* Skip rendering/layout for off-screen TOC items in long lists (up to 400).
      The browser still renders a focused item on demand, so keyboard nav works. */
   content-visibility: auto !important;
-  contain-intrinsic-size: auto 30px !important;
+  contain-intrinsic-size: auto 31px !important;
 }
 
+/* Clear typographic hierarchy across H1-H6 */
 .toc-item[data-level="1"] {
-  padding-left: 8px !important;
+  padding-left: 10px !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  color: var(--toc-text-primary) !important;
 }
 
 .toc-item[data-level="2"] {
-  padding-left: 18px !important;
+  padding-left: 20px !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: var(--toc-text-primary) !important;
 }
 
 .toc-item[data-level="3"] {
-  padding-left: 28px !important;
+  padding-left: 30px !important;
+  font-size: 12.5px !important;
+  font-weight: 400 !important;
+  color: var(--toc-text-secondary) !important;
 }
 
 .toc-item[data-level="4"] {
-  padding-left: 38px !important;
+  padding-left: 40px !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  color: var(--toc-text-muted) !important;
 }
 
 .toc-item[data-level="5"] {
-  padding-left: 48px !important;
+  padding-left: 50px !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  color: var(--toc-text-muted) !important;
 }
 
 .toc-item[data-level="6"] {
-  padding-left: 58px !important;
+  padding-left: 60px !important;
+  font-size: 11.5px !important;
+  font-weight: 400 !important;
+  color: var(--toc-text-muted) !important;
 }
 
-/* Source indicator: left-side color bar for user-sourced items */
-.toc-item[data-source="user"]::before,
+/* Source indicator: inset pill bar for custom-picked items */
 .toc-item[data-source="custom"]::before {
   content: '' !important;
   position: absolute !important;
-  left: 0 !important;
-  top: 4px !important;
-  bottom: 4px !important;
-  width: 3px !important;
-  border-radius: 2px !important;
-  background: var(--toc-source-user) !important;
+  left: 3px !important;
+  top: 6px !important;
+  bottom: 6px !important;
+  width: 2.5px !important;
+  border-radius: 999px !important;
+  background: var(--toc-source-custom) !important;
 }
 
-.toc-item[data-source="custom"]::before {
-  background: var(--toc-source-custom) !important;
+.toc-item[data-source="custom"][data-level="1"] {
+  padding-left: 13px !important;
 }
 
 .toc-item:hover,
@@ -912,23 +1058,34 @@
 }
 
 .toc-item.active {
-  font-weight: 700 !important;
+  font-weight: 600 !important;
   color: var(--toc-text-item-active) !important;
   background: var(--toc-bg-active-item) !important;
   text-decoration: none !important;
 }
 
+.toc-item.active:not([data-source="custom"])::before {
+  content: '' !important;
+  position: absolute !important;
+  left: 3px !important;
+  top: 6px !important;
+  bottom: 6px !important;
+  width: 2.5px !important;
+  border-radius: 999px !important;
+  background: var(--toc-accent) !important;
+}
+
 .toc-item:active {
   background: var(--toc-bg-hover-item-strong) !important;
-  color: var(--toc-text-item-hover) !important;
+  color: var(--toc-text-item-active) !important;
   text-decoration: none !important;
 }
 
 .toc-empty {
-  padding: 10px !important;
+  padding: 18px 14px !important;
   color: var(--toc-text-muted) !important;
-  font-size: 13px !important;
-  line-height: 1.4 !important;
+  font-size: 12.5px !important;
+  line-height: 1.5 !important;
   text-align: center !important;
   border: none !important;
   background: transparent !important;
@@ -938,126 +1095,407 @@
   overflow-wrap: break-word !important;
 }
 
+.toc-empty-text {
+  display: block !important;
+  margin-bottom: 10px !important;
+}
+
+.toc-empty-pick-btn {
+  display: inline-flex !important;
+  padding: 6px 14px !important;
+  font-size: 12px !important;
+  border-radius: 8px !important;
+}
+
+/* Filter/collapse hidden elements must beat display: block !important */
+.toc-item[hidden],
+.toc-empty[hidden],
+.toc-panel-top[hidden],
+.toc-list[hidden],
+.toc-item-fold[hidden] {
+  display: none !important;
+}
+
+/* ============================================================================
+   Panel Top Toolbar
+   ============================================================================ */
+.toc-panel-top {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 2px !important;
+  padding: 7px 8px 6px 8px !important;
+  border-bottom: 1px solid var(--toc-border-subtle) !important;
+  cursor: grab !important;
+}
+
+.toc-floating.toc-list-hidden .toc-panel-top {
+  padding: 7px 8px !important;
+  border-bottom-color: transparent !important;
+}
+
+.toc-panel-spacer {
+  display: block !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  height: 26px !important;
+  cursor: grab !important;
+}
+
+.toc-floating-left .toc-panel-top {
+  flex-direction: row-reverse !important;
+}
+
+.toc-pin-btn {
+  flex: 0 0 auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 26px !important;
+  height: 26px !important;
+  border-radius: 8px !important;
+  color: var(--toc-text-muted) !important;
+  background: transparent !important;
+  cursor: pointer !important;
+  transition: background-color 0.15s ease, color 0.15s ease !important;
+}
+
+.toc-tool-btn {
+  flex: 0 0 auto !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 26px !important;
+  height: 26px !important;
+  border-radius: 8px !important;
+  color: var(--toc-text-muted) !important;
+  background: transparent !important;
+  cursor: pointer !important;
+  transition: background-color 0.15s ease, color 0.15s ease !important;
+}
+
+.toc-tool-btn[hidden] {
+  display: none !important;
+}
+
+.toc-pin-btn svg {
+  display: block !important;
+  width: 15px !important;
+  height: 15px !important;
+  fill: none !important;
+  stroke: currentColor !important;
+  stroke-width: 1.8 !important;
+  stroke-linecap: round !important;
+  stroke-linejoin: round !important;
+  transform: rotate(45deg) !important;
+  transition: transform 0.16s ease !important;
+  pointer-events: none !important;
+}
+
+.toc-pin-btn svg path {
+  fill: none !important;
+  stroke: currentColor !important;
+}
+
+.toc-tool-btn svg {
+  display: block !important;
+  width: 15px !important;
+  height: 15px !important;
+  fill: none !important;
+  stroke: currentColor !important;
+  stroke-width: 1.8 !important;
+  stroke-linecap: round !important;
+  stroke-linejoin: round !important;
+  pointer-events: none !important;
+}
+
+.toc-pin-btn:hover,
+.toc-tool-btn:hover {
+  background: var(--toc-bg-hover-item) !important;
+  color: var(--toc-text-primary) !important;
+}
+
+.toc-pin-btn-active,
+.toc-tool-btn-active {
+  background: var(--toc-accent-soft) !important;
+  color: var(--toc-accent) !important;
+}
+
+.toc-pin-btn-active:hover,
+.toc-tool-btn-active:hover {
+  background: var(--toc-accent-soft-strong) !important;
+  color: var(--toc-accent) !important;
+}
+
+.toc-pin-btn-active svg {
+  transform: rotate(0deg) !important;
+}
+
+.toc-pin-btn-active svg path {
+  fill: currentColor !important;
+}
+
+.toc-pin-btn:focus-visible,
+.toc-tool-btn:focus-visible {
+  outline: 2px solid var(--toc-focus-ring) !important;
+  outline-offset: 1px !important;
+}
+
+/* ============================================================================
+   Fold Chevron, Resize Handle & Notices
+   ============================================================================ */
+.toc-item-fold {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 19px !important;
+  height: 19px !important;
+  margin: -2px 5px -2px -3px !important;
+  border-radius: 5px !important;
+  color: var(--toc-text-muted) !important;
+  cursor: pointer !important;
+  vertical-align: middle !important;
+  box-sizing: border-box !important;
+  transition: background-color 0.14s ease, color 0.14s ease !important;
+}
+
+.toc-item-fold:hover {
+  background: var(--toc-bg-hover-strong) !important;
+  color: var(--toc-text-primary) !important;
+}
+
+.toc-item-fold::before {
+  content: '' !important;
+  display: block !important;
+  width: 6px !important;
+  height: 6px !important;
+  box-sizing: border-box !important;
+  border-right: 1.8px solid currentColor !important;
+  border-bottom: 1.8px solid currentColor !important;
+  border-radius: 0.5px !important;
+  transform: translateY(-2px) rotate(45deg) !important;
+  transition: transform 0.15s ease !important;
+}
+
+.toc-item-collapsed .toc-item-fold::before {
+  transform: translateX(-1px) rotate(-45deg) !important;
+}
+
+/* Inner-edge panel width resize handle with centered Indigo pill cue */
+.toc-resize-handle {
+  position: absolute !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  width: 7px !important;
+  cursor: ew-resize !important;
+  z-index: 3 !important;
+  background: transparent !important;
+}
+
+.toc-resize-handle::after {
+  content: '' !important;
+  position: absolute !important;
+  top: 50% !important;
+  left: 2px !important;
+  width: 3px !important;
+  height: 36px !important;
+  border-radius: 999px !important;
+  background: var(--toc-accent) !important;
+  opacity: 0 !important;
+  transform: translateY(-50%) scaleY(0.7) !important;
+  transition: opacity 0.15s ease, transform 0.15s ease !important;
+}
+
+.toc-floating-right .toc-resize-handle {
+  left: 0 !important;
+}
+
+.toc-floating-left .toc-resize-handle {
+  right: 0 !important;
+}
+
+.toc-resize-handle:hover::after,
+.toc-resizing .toc-resize-handle::after {
+  opacity: 0.85 !important;
+  transform: translateY(-50%) scaleY(1) !important;
+}
+
 /* Extension context invalidated notice */
 .toc-ctx-invalidated-notice {
   all: unset !important;
   display: block !important;
-  padding: 8px 12px !important;
+  padding: 9px 12px !important;
   margin: 8px !important;
-  background: var(--toc-bg-notice, #fff3cd) !important;
-  border: 1px solid var(--toc-notice-border, #ffc107) !important;
-  border-radius: 4px !important;
-  color: var(--toc-notice-text, #856404) !important;
-  font-size: 13px !important;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif !important;
-  line-height: 1.4 !important;
+  background: var(--toc-bg-notice) !important;
+  border: 1px solid var(--toc-notice-border) !important;
+  border-radius: 10px !important;
+  color: var(--toc-notice-text) !important;
+  font-size: 12.5px !important;
+  font-family: var(--toc-font-sans) !important;
+  line-height: 1.45 !important;
   text-align: center !important;
 }
 
 .toc-ctx-refresh-link {
   all: unset !important;
   display: inline !important;
-  color: var(--toc-link, #2f6feb) !important;
+  color: var(--toc-link) !important;
   cursor: pointer !important;
   text-decoration: underline !important;
   margin-left: 6px !important;
-  font-size: 13px !important;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif !important;
-  line-height: 1.4 !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  font-family: var(--toc-font-sans) !important;
+  line-height: 1.45 !important;
 }
 
 .toc-ctx-refresh-link:hover {
-  color: var(--toc-link-hover, #1a5cc7) !important;
-  text-decoration: underline !important;
+  color: var(--toc-link-hover) !important;
 }
 
 .toc-ctx-refresh-link:focus-visible {
-  outline: 2px solid var(--toc-focus-ring, rgba(47, 111, 235, 0.85)) !important;
+  outline: 2px solid var(--toc-focus-ring) !important;
   outline-offset: 2px !important;
-  border-radius: 2px !important;
+  border-radius: 4px !important;
 }
 
-/* ============================================
-   Dark Theme Support (prefers-color-scheme: dark)
-   ============================================ */
-@media (prefers-color-scheme: dark) {
-  .toc-edge-dock {
-    --toc-dock-bg: #242424;
-    --toc-dock-color: #e5e7eb;
-    --toc-dock-border: rgba(255, 255, 255, 0.12);
-    --toc-dock-hover: #303030;
-    --toc-dock-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
-    --toc-menu-bg: #1e1e1e;
-    --toc-menu-color: #e2e8f0;
-    --toc-menu-hover: rgba(255, 255, 255, 0.1);
-    --toc-border: rgba(255,255,255,0.1);
-    --toc-source-user: #64b5f6;
-    --toc-source-custom: #81c995;
+/* ============================================================================
+   Dark Theme (Resolved onto [data-toc-theme="dark"] by shadow-root.ts)
+   ============================================================================ */
+:host([data-toc-theme="dark"]) {
+  color: #f3f4f6;
+  color-scheme: dark;
+
+  --toc-accent: #818cf8;
+  --toc-accent-hover: #6366f1;
+  --toc-accent-soft: rgba(129, 140, 248, 0.16);
+  --toc-accent-soft-strong: rgba(129, 140, 248, 0.24);
+  --toc-accent-border: rgba(129, 140, 248, 0.34);
+  --toc-focus-ring: rgba(129, 140, 248, 0.65);
+
+  --toc-link: #818cf8;
+  --toc-link-hover: #a5b4fc;
+  --toc-source-custom: #34d399;
+  --toc-scope-accent: #2dd4bf;
+  --toc-scope-soft: rgba(45, 212, 191, 0.14);
+  --toc-scope-border: rgba(45, 212, 191, 0.32);
+
+  --toc-bg-panel: rgba(24, 24, 29, 0.84);
+  --toc-bg-overlay: rgba(24, 24, 29, 0.90);
+  --toc-bg-toast: rgba(24, 24, 29, 0.92);
+  --toc-bg-header: rgba(255, 255, 255, 0.035);
+  --toc-bg-surface: rgba(255, 255, 255, 0.045);
+  --toc-bg-surface-hover: rgba(255, 255, 255, 0.07);
+  --toc-bg-footer: rgba(255, 255, 255, 0.025);
+
+  --toc-bg-hover: rgba(255, 255, 255, 0.08);
+  --toc-bg-hover-strong: rgba(255, 255, 255, 0.14);
+  --toc-bg-close-hover: rgba(255, 255, 255, 0.10);
+  --toc-bg-hover-item: rgba(255, 255, 255, 0.065);
+  --toc-bg-active-item: rgba(129, 140, 248, 0.18);
+  --toc-bg-hover-item-strong: rgba(129, 140, 248, 0.25);
+
+  --toc-text-primary: #f3f4f6;
+  --toc-text-secondary: #d1d5db;
+  --toc-text-muted: #9ca3af;
+  --toc-text-btn: #d1d5db;
+  --toc-text-btn-hover: #f9fafb;
+  --toc-text-on-accent: #ffffff;
+  --toc-text-item-active: #c7d2fe;
+  --toc-text-item-hover: #f9fafb;
+
+  --toc-status-bg: rgba(52, 211, 153, 0.14);
+  --toc-status-border: rgba(52, 211, 153, 0.30);
+  --toc-status-text: #6ee7b7;
+
+  --toc-bg-btn-primary: #6366f1;
+  --toc-bg-btn-primary-hover: #4f46e5;
+  --toc-shadow-btn-primary: 0 1px 3px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --toc-bg-btn-danger: #e11d48;
+  --toc-bg-btn-danger-hover: #f43f5e;
+  --toc-shadow-btn-danger: 0 1px 3px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  --toc-bg-btn-subtle: rgba(255, 255, 255, 0.07);
+  --toc-bg-btn-subtle-hover: rgba(255, 255, 255, 0.13);
+  --toc-border-btn: rgba(255, 255, 255, 0.18);
+  --toc-border-btn-hover: rgba(255, 255, 255, 0.30);
+  --toc-border-btn-clear: rgba(251, 113, 133, 0.42);
+  --toc-text-btn-clear: #fda4af;
+  --toc-bg-btn-clear-hover: rgba(244, 63, 94, 0.18);
+  --toc-bg-btn-clear-active: rgba(244, 63, 94, 0.28);
+
+  --toc-border: rgba(255, 255, 255, 0.11);
+  --toc-border-subtle: rgba(255, 255, 255, 0.08);
+  --toc-border-toast: rgba(255, 255, 255, 0.13);
+  --toc-specular: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  --toc-shadow-panel: 0 16px 40px rgba(0, 0, 0, 0.48), 0 2px 10px rgba(0, 0, 0, 0.28), var(--toc-specular);
+  --toc-shadow-overlay: 0 22px 48px rgba(0, 0, 0, 0.56), 0 4px 14px rgba(0, 0, 0, 0.32), var(--toc-specular);
+  --toc-shadow-toast: 0 14px 36px rgba(0, 0, 0, 0.50), 0 2px 10px rgba(0, 0, 0, 0.30), var(--toc-specular);
+
+  --toc-border-toast-info: #818cf8;
+  --toc-border-toast-success: #34d399;
+  --toc-border-toast-warning: #fbbf24;
+  --toc-border-toast-error: #fb7185;
+  --toc-bg-notice: rgba(120, 53, 15, 0.45);
+  --toc-notice-text: #fde68a;
+  --toc-notice-border: rgba(251, 191, 36, 0.35);
+
+  --toc-scrollbar-thumb: rgba(255, 255, 255, 0.20);
+  --toc-scrollbar-thumb-hover: rgba(255, 255, 255, 0.36);
+
+  --toc-dock-rail-hover-bg: rgba(24, 24, 29, 0.78);
+  --toc-dock-rail-hover-border: rgba(255, 255, 255, 0.12);
+  --toc-dock-rail-hover-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+  --toc-preview-active-glow: rgba(129, 140, 248, 0.32);
+  --toc-preview-hover-glow: rgba(129, 140, 248, 0.24);
+}
+
+:host([data-toc-theme="dark"]) .toc-edge-dock {
+  --toc-dock-bg: #242424;
+  --toc-dock-color: #e5e7eb;
+  --toc-dock-border: rgba(255, 255, 255, 0.12);
+  --toc-dock-hover: #303030;
+  --toc-dock-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+}
+
+:host([data-toc-theme="dark"]) .toc-floating,
+:host([data-toc-theme="dark"]) .toc-overlay,
+:host([data-toc-theme="dark"]) .toc-toast-container {
+  color-scheme: dark !important;
+}
+
+:host([data-toc-theme="light"]) {
+  color-scheme: light;
+}
+
+/* ============================================================================
+   Reduced Motion — MUST STAY THE LAST BLOCK
+   ============================================================================
+   These rules carry the same specificity as the component rules that set
+   transitions/animations, so they only win by coming last in the stylesheet. */
+@media (prefers-reduced-motion: reduce) {
+  .toc-floating-expand {
+    transition: none !important;
   }
-  /* Shared dark theme variables */
-  .toc-floating,
   .toc-overlay,
-  .toc-toast-container {
-    --toc-bg-panel: #1e1e1e;
-    --toc-bg-header: #2d2d2d;
-    --toc-bg-overlay: #1e1e1e;
-    --toc-bg-toast: #1e1e1e;
-    --toc-bg-input: #2d2d2d;
-    --toc-bg-list: #2d2d2d;
-    --toc-bg-hover: rgba(255,255,255,0.1);
-    --toc-bg-hover-strong: rgba(255,255,255,0.15);
-    --toc-bg-close-hover: rgba(255,255,255,0.08);
-    --toc-bg-btn-primary: #2f6feb;
-    --toc-bg-btn-primary-hover: #4a7fd4;
-    --toc-bg-btn-danger: #d32f2f;
-    --toc-bg-btn-danger-hover: #ef5350;
-    --toc-bg-delete: rgba(45, 45, 45, 0.9);
-    --toc-bg-delete-hover: rgba(255, 82, 82, 0.25);
-    --toc-bg-delete-active: rgba(255, 82, 82, 0.25);
-    --toc-bg-selector-hover: rgba(255,255,255,0.08);
-    --toc-bg-notice: #3d3a1d;
-    --toc-text-primary: #e0e0e0;
-    --toc-text-muted: #9e9e9e;
-    --toc-text-btn: #c0c0c0;
-    --toc-text-btn-hover: #e0e0e0;
-    --toc-text-badge: #fff;
-    --toc-text-count: #aaa;
-    --toc-text-selector: #e0e0e0;
-    --toc-text-delete: #888;
-    --toc-text-delete-hover: #ff5252;
-    --toc-border: rgba(255,255,255,0.1);
-    --toc-border-light: rgba(255,255,255,0.06);
-    --toc-border-input: rgba(255,255,255,0.15);
-    --toc-border-list: rgba(255,255,255,0.08);
-    --toc-border-toast: rgba(255,255,255,0.12);
-    --toc-shadow-panel: 0 8px 24px rgba(0,0,0,0.4);
-    --toc-shadow-toast: 0 10px 28px rgba(0,0,0,0.5);
-    --toc-shadow-delete: 0 1px 3px rgba(0,0,0,0.3);
-    --toc-focus-ring: rgba(47, 111, 235, 0.85);
-    --toc-notice-text: #f0d060;
-    --toc-notice-border: #856c00;
-    --toc-link: #64b5f6;
-    --toc-link-hover: #90caf9;
+  .toc-toast {
+    animation: none !important;
   }
-  /* Floating-panel-specific dark overrides */
-  .toc-floating {
-    --toc-bg-hover-item: rgba(64, 128, 255, 0.15);
-    --toc-bg-active-item: rgba(64, 128, 255, 0.2);
-    --toc-bg-hover-item-strong: rgba(64, 128, 255, 0.2);
-    --toc-bg-badge: #2f6feb;
-    --toc-text-item-active: #64b5f6;
-    --toc-text-item-hover: #e0e0e0;
-    --toc-shadow-badge: 0 8px 24px rgba(0,0,0,0.4);
-    --toc-shadow-badge-hover: 0 10px 28px rgba(0,0,0,0.5);
-    --toc-source-user: #64b5f6;
-    --toc-source-custom: #81c995;
-  }
-  .toc-floating.toc-floating-docked {
-    --toc-bg-hover-item: rgba(255, 255, 255, 0.07);
-    --toc-bg-active-item: rgba(255, 255, 255, 0.12);
-    --toc-bg-hover-item-strong: rgba(255, 255, 255, 0.16);
-    --toc-text-item-active: #f5f5f5;
-    --toc-text-item-hover: #f5f5f5;
-    border-color: rgba(255, 255, 255, 0.14) !important;
+  .toc-edge-dock-button,
+  .toc-edge-dock-preview,
+  .toc-edge-dock-preview-line,
+  .toc-toast,
+  .toc-toast-close,
+  .toc-overlay,
+  .toc-config-pillar,
+  .toc-item,
+  .toc-item-fold,
+  .toc-item-fold::before,
+  .toc-pin-btn,
+  .toc-pin-btn svg,
+  .toc-tool-btn,
+  .toc-btn,
+  .toc-resize-handle::after {
+    transition: none !important;
   }
 }

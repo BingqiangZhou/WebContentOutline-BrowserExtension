@@ -7,7 +7,73 @@
   </head>
   <body>
     <main id="app">
-      <h1 id="app-title"></h1>
+      <header class="page-header">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M33 14H78L105 41V108C105 113.523 100.523 118 95 118H33C27.477 118 23 113.523 23 108V24C23 18.477 27.477 14 33 14Z" fill="currentColor" fill-opacity="0.10" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>
+            <path d="M78 14V36C78 41.523 82.477 46 88 46H105" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>
+            <rect x="38" y="44" width="10" height="10" rx="2.5" fill="currentColor"/>
+            <rect x="38" y="65" width="10" height="10" rx="2.5" fill="currentColor"/>
+            <rect x="38" y="86" width="10" height="10" rx="2.5" fill="currentColor"/>
+            <path d="M58 49H88" stroke="currentColor" stroke-width="7.5" stroke-linecap="round"/>
+            <path d="M58 70H82" stroke="currentColor" stroke-width="7.5" stroke-linecap="round"/>
+            <path d="M58 91H88" stroke="currentColor" stroke-width="7.5" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <h1 id="app-title"></h1>
+      </header>
+
+      <section aria-labelledby="howto-heading">
+        <h2 id="howto-heading"></h2>
+        <ol id="howto-steps" class="howto"></ol>
+      </section>
+
+      <section aria-labelledby="prefs-heading">
+        <h2 id="prefs-heading"></h2>
+        <div id="prefs-card" class="prefs-card">
+          <label class="pref-row" for="pref-theme">
+            <span id="pref-theme-label"></span>
+            <select id="pref-theme" class="pref-select">
+              <option value="system" id="pref-theme-system"></option>
+              <option value="light" id="pref-theme-light"></option>
+              <option value="dark" id="pref-theme-dark"></option>
+              <option value="auto" id="pref-theme-auto"></option>
+            </select>
+          </label>
+          <label class="pref-row" for="pref-side">
+            <span id="pref-side-label"></span>
+            <select id="pref-side" class="pref-select">
+              <option value="right" id="pref-side-right"></option>
+              <option value="left" id="pref-side-left"></option>
+            </select>
+          </label>
+          <label class="pref-row" for="pref-max-level">
+            <span id="pref-max-level-label"></span>
+            <select id="pref-max-level" class="pref-select">
+              <option value="6">H1 – H6</option>
+              <option value="5">H1 – H5</option>
+              <option value="4">H1 – H4</option>
+              <option value="3">H1 – H3</option>
+              <option value="2">H1 – H2</option>
+              <option value="1">H1</option>
+            </select>
+          </label>
+          <label class="pref-row" for="pref-default-pinned">
+            <span id="pref-default-pinned-label"></span>
+            <span class="switch">
+              <input type="checkbox" id="pref-default-pinned" />
+              <span class="track" aria-hidden="true"></span>
+            </span>
+          </label>
+          <label class="pref-row" for="pref-prompts-only">
+            <span id="pref-prompts-only-label"></span>
+            <span class="switch">
+              <input type="checkbox" id="pref-prompts-only" />
+              <span class="track" aria-hidden="true"></span>
+            </span>
+          </label>
+        </div>
+      </section>
 
       <section aria-labelledby="sites-heading">
         <h2 id="sites-heading"></h2>
@@ -20,6 +86,16 @@
         <h2 id="configs-heading"></h2>
         <ul id="configs-list" class="card-list"></ul>
         <p id="configs-empty" class="empty" hidden></p>
+      </section>
+
+      <section aria-labelledby="backup-heading">
+        <h2 id="backup-heading"></h2>
+        <p id="backup-description" class="section-note"></p>
+        <div class="backup-actions">
+          <button type="button" id="btn-export" class="btn-primary"></button>
+          <button type="button" id="btn-import" class="enable"></button>
+          <input type="file" id="import-file" accept=".json,application/json" hidden />
+        </div>
       </section>
     </main>
     <script type="module" src="./main.ts"></script>

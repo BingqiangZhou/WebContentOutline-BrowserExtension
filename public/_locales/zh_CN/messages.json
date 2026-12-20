@@ -15,10 +15,6 @@
     "message": "目录",
     "description": "目录的简短文本"
   },
-  "buttonRefresh": {
-    "message": "刷新",
-    "description": "刷新目录的按钮文本"
-  },
   "buttonPickElement": {
     "message": "拾取元素",
     "description": "激活元素拾取器的按钮文本"
@@ -35,9 +31,9 @@
     "message": "目录工具",
     "description": "吸附式目录工具条的无障碍标签"
   },
-  "dockSettingsTitle": {
-    "message": "目录快捷设置",
-    "description": "工具条设置按钮的提示文本"
+  "dockDragTitle": {
+    "message": "拖动调整位置",
+    "description": "展开目录面板中用于上下拖拽位置的抓手提示文本"
   },
   "dockMoveToLeft": {
     "message": "移动到左侧",
@@ -46,10 +42,6 @@
   "dockMoveToRight": {
     "message": "移动到右侧",
     "description": "将工具条移动到右侧的快捷操作"
-  },
-  "pickerResultTitle": {
-    "message": "已生成选择器",
-    "description": "拾取结果对话框的标题"
   },
   "buttonSaveAsConfig": {
     "message": "保存为站点配置",
@@ -63,45 +55,9 @@
     "message": "站点配置",
     "description": "配置管理对话框的标题"
   },
-  "configSavedSelectors": {
-    "message": "已保存选择器",
-    "description": "已保存选择器列表的标签"
-  },
-  "configNoSelectors": {
-    "message": "（无）",
-    "description": "没有保存选择器时显示的文本"
-  },
   "buttonClearConfig": {
     "message": "清空站点配置",
     "description": "清空站点配置的按钮文本"
-  },
-  "buttonDeleteSelector": {
-    "message": "删除该选择器",
-    "description": "删除选择器按钮的提示文本"
-  },
-  "configAddSelectorTitle": {
-    "message": "添加选择器",
-    "description": "手动添加选择器表单的标题"
-  },
-  "configSelectorTypeCss": {
-    "message": "CSS",
-    "description": "CSS 选择器选项标签"
-  },
-  "configSelectorTypeXpath": {
-    "message": "XPath",
-    "description": "XPath 表达式选项标签"
-  },
-  "configSelectorExprLabel": {
-    "message": "选择器表达式",
-    "description": "选择器表达式输入框的无障碍标签"
-  },
-  "configSelectorPlaceholder": {
-    "message": "例如 h2, .section-title",
-    "description": "选择器表达式输入框的占位文本"
-  },
-  "buttonAddSelector": {
-    "message": "添加",
-    "description": "添加所输入选择器的按钮文本"
   },
   "optionsTitle": {
     "message": "Web TOC Assistant 设置",
@@ -124,8 +80,8 @@
     "description": "站点选择器配置分区的标题"
   },
   "optionsNoConfigs": {
-    "message": "尚未配置自定义选择器。可在页内目录菜单使用“选择元素”，或在“站点配置”中手动添加。",
-    "description": "选择器配置列表为空时的提示"
+    "message": "尚未保存站点规则。在目标网页使用「拾取元素」或「站点配置」点选对话条目、框选对话区域即可自动保存。",
+    "description": "站点配置列表为空时的提示"
   },
   "optionsEnabled": {
     "message": "已启用",
@@ -138,16 +94,6 @@
   "optionsDeleteConfig": {
     "message": "删除该站点的选择器",
     "description": "删除配置按钮的无障碍标签"
-  },
-  "optionsSelectorsCount": {
-    "message": "$COUNT$ 个选择器",
-    "description": "选择器数量单元格文本；$COUNT$ 为数量",
-    "placeholders": {
-      "count": {
-        "content": "$1",
-        "example": "3"
-      }
-    }
   },
   "optionsSaveFailed": {
     "message": "保存失败，请重试",
@@ -219,16 +165,6 @@
       }
     }
   },
-  "truncatedRecentTurns": {
-    "message": "为保证性能，仅列出最近 $max$ 轮对话。",
-    "description": "聊天对话被截断为最近几轮时的提示",
-    "placeholders": {
-      "max": {
-        "content": "$1",
-        "example": "50"
-      }
-    }
-  },
   "symbolClose": {
     "message": "×",
     "description": "关闭符号，用于小按钮"
@@ -249,8 +185,286 @@
     "message": "刷新页面",
     "description": "扩展上下文失效通知中的可点击刷新按钮文本"
   },
-  "dockDeactivate": {
-    "message": "关闭 TOC",
-    "description": "快捷设置中停用当前站点目录的操作"
+  "optionsHowToHeading": {
+    "message": "快速上手",
+    "description": "选项页快速上手分区的标题"
+  },
+  "optionsHowToStep1": {
+    "message": "打开一个想要生成目录的网页。",
+    "description": "快速上手第 1 步"
+  },
+  "optionsHowToStep2": {
+    "message": "点击浏览器工具栏中的 Web TOC 图标，为该站点开启目录；再次点击即可关闭。",
+    "description": "快速上手第 2 步"
+  },
+  "optionsHowToStep3": {
+    "message": "页面 H1–H6 标题默认开启；在任意 AI 对话窗口点一次「拾取元素」选择你的提问，如有侧边栏等无关标题混入，再在「站点配置」中框选对话区域即可。",
+    "description": "快速上手第 3 步"
+  },
+  "pinPanel": {
+    "message": "固定目录面板",
+    "description": "固定展开目录面板的按钮提示与无障碍标签"
+  },
+  "unpinPanel": {
+    "message": "取消固定",
+    "description": "取消固定展开目录面板的按钮提示与无障碍标签"
+  },
+  "hideList": {
+    "message": "隐藏目录列表",
+    "description": "隐藏目录列表并在页面边缘仅保留一行短横线的按钮提示与无障碍标签"
+  },
+  "showList": {
+    "message": "显示目录列表",
+    "description": "恢复显示目录列表与边缘预览横线的按钮提示与无障碍标签"
+  },
+  "customOnlyMode": {
+    "message": "仅看自选元素",
+    "description": "筛选自定义混合目录仅显示自选元素的提示"
+  },
+  "showCustomHeadings": {
+    "message": "显示 H1–H6 子标题",
+    "description": "恢复显示合并进自定义目录的 H1–H6 子标题的提示"
+  },
+  "pickerMatchCount": {
+    "message": "匹配到 $COUNT$ 个元素",
+    "description": "拾取器与站点配置弹窗中的实时匹配数量",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "12"
+      }
+    }
+  },
+  "pickerMatchCountWithHeadings": {
+    "message": "匹配到 $CUSTOM$ 个自选元素 + $HEADINGS$ 个标题",
+    "description": "开启同时包含 H1-H6 时的实时匹配拆分数量",
+    "placeholders": {
+      "custom": {
+        "content": "$1",
+        "example": "3"
+      },
+      "headings": {
+        "content": "$2",
+        "example": "12"
+      }
+    }
+  },
+  "buttonConfirmClear": {
+    "message": "确认清空？",
+    "description": "清空站点配置按钮的二次确认文本"
+  },
+  "optionsPrefsHeading": {
+    "message": "全局偏好设置",
+    "description": "选项页全局偏好分区的标题"
+  },
+  "optionsPrefTheme": {
+    "message": "外观主题",
+    "description": "主题选择下拉框标签"
+  },
+  "optionsThemeSystem": {
+    "message": "跟随系统",
+    "description": "跟随系统主题选项"
+  },
+  "optionsThemeLight": {
+    "message": "浅色",
+    "description": "浅色主题选项"
+  },
+  "optionsThemeDark": {
+    "message": "深色",
+    "description": "深色主题选项"
+  },
+  "optionsThemeAuto": {
+    "message": "自适应网页明暗",
+    "description": "根据宿主网页背景自动切换深浅色的选项"
+  },
+  "optionsPrefDefaultSide": {
+    "message": "默认停靠位置",
+    "description": "默认停靠侧标签"
+  },
+  "optionsSideRight": {
+    "message": "右侧",
+    "description": "右侧停靠选项"
+  },
+  "optionsSideLeft": {
+    "message": "左侧",
+    "description": "左侧停靠选项"
+  },
+  "optionsPrefMaxLevel": {
+    "message": "最大标题层级",
+    "description": "最大标题层级选择标签"
+  },
+  "optionsPrefDefaultPinned": {
+    "message": "默认固定展开目录面板",
+    "description": "默认固定展开偏好开关标签"
+  },
+  "optionsPrefPromptsOnly": {
+    "message": "AI 对话默认仅显示我的提问",
+    "description": "AI 对话仅显示提问偏好开关标签"
+  },
+  "optionsRemoveSite": {
+    "message": "移除站点记录",
+    "description": "从站点启用列表中删除条目的按钮提示"
+  },
+  "optionsBackupHeading": {
+    "message": "备份与恢复",
+    "description": "导入导出配置分区标题"
+  },
+  "optionsBackupDescription": {
+    "message": "将已启用站点、选择器规则与全局偏好导出为 JSON，或从备份文件恢复。",
+    "description": "备份与恢复分区说明"
+  },
+  "optionsExportBtn": {
+    "message": "导出 JSON",
+    "description": "导出配置按钮"
+  },
+  "optionsImportBtn": {
+    "message": "导入 JSON",
+    "description": "导入配置按钮"
+  },
+  "optionsImportSuccess": {
+    "message": "备份已导入。",
+    "description": "导入配置成功后的提示"
+  },
+  "optionsImportInvalid": {
+    "message": "无效的备份文件。",
+    "description": "导入文件格式无效时的错误提示"
+  },
+  "pickerConfirmTitle": {
+    "message": "确认目录内容",
+    "description": "拾取预览确认弹窗的标题"
+  },
+  "pickerRepick": {
+    "message": "重新拾取",
+    "description": "重新开始主元素拾取的按钮"
+  },
+  "pickerSwitchScope": {
+    "message": "切换范围 ($CUR$/$TOTAL$)",
+    "description": "在多个候选匹配范围间切换的按钮",
+    "placeholders": {
+      "cur": {
+        "content": "$1",
+        "example": "1"
+      },
+      "total": {
+        "content": "$2",
+        "example": "3"
+      }
+    }
+  },
+  "pickerHintPrimary": {
+    "message": "请点击一条「我的提问」或目录元素 · ↑↓ 调整层级 · Esc 取消",
+    "description": "主元素拾取时的顶部引导条文案"
+  },
+  "buttonCancel": {
+    "message": "取消",
+    "description": "取消按钮文字"
+  },
+  "emptyPickAction": {
+    "message": "拾取元素生成目录",
+    "description": "空目录面板中的主引导按钮"
+  },
+  "configPickToSetup": {
+    "message": "选取元素",
+    "description": "站点配置弹窗中直接启动拾取器的按钮"
+  },
+  "pickerClearScope": {
+    "message": "清除",
+    "description": "清除已选对话区域或自定义条目的按钮"
+  },
+  "pickerScopeBound": {
+    "message": "已限定对话区域",
+    "description": "已框选对话/内容区域时的状态文字"
+  },
+  "pickerRepickScope": {
+    "message": "重选区域",
+    "description": "重新框选对话/内容区域的按钮"
+  },
+  "pickerScopeAutoHint": {
+    "message": "标题已自动限定；如有无关标题混入可框选区域",
+    "description": "未框选对话区域时的默认说明"
+  },
+  "pickerPickScope": {
+    "message": "选取对话区域",
+    "description": "框选对话/内容区域的按钮"
+  },
+  "pickerConfirmScopeTitle": {
+    "message": "确认对话 / 内容区域",
+    "description": "单独框选对话区域确认弹窗的标题"
+  },
+  "pickerSwitchArea": {
+    "message": "切换区域 ($CUR$/$TOTAL$)",
+    "description": "在多个候选容器区域间切换的按钮",
+    "placeholders": {
+      "cur": {
+        "content": "$1",
+        "example": "1"
+      },
+      "total": {
+        "content": "$2",
+        "example": "3"
+      }
+    }
+  },
+  "pickerScopeMatchCount": {
+    "message": "该区域内匹配到 $COUNT$ 个标题",
+    "description": "单独框选区域弹窗中的标题匹配数量",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "8"
+      }
+    }
+  },
+  "buttonSaveArea": {
+    "message": "保存区域",
+    "description": "对话区域确认弹窗的主保存按钮"
+  },
+  "pickerHintScope": {
+    "message": "请框选对话或正文区域 · ↑ 扩大范围 / ↓ 缩小范围 · Esc 取消",
+    "description": "框选对话/内容区域时的顶部引导条文案"
+  },
+  "configHeadingsTitle": {
+    "message": "页面标题（H1–H6）",
+    "description": "站点配置第 1 项标题"
+  },
+  "configHeadingsHint": {
+    "message": "默认始终开启，可在目录顶部一键切换「仅看已选」",
+    "description": "站点配置第 1 项说明"
+  },
+  "configHeadingsDefaultOn": {
+    "message": "默认开启",
+    "description": "H1-H6 默认开启状态徽章"
+  },
+  "configCustomItemsTitle": {
+    "message": "用户对话 / 自定义条目",
+    "description": "站点配置第 2 项标题"
+  },
+  "configCustomItemsSet": {
+    "message": "已为本站设置",
+    "description": "站点配置第 2 项已设置时的说明"
+  },
+  "configCustomItemsUnset": {
+    "message": "未设置 — 在 AI 对话页点选一条提问即可作为顶层目录",
+    "description": "站点配置第 2 项未设置时的说明"
+  },
+  "configScopeTitle": {
+    "message": "对话 / 内容区域",
+    "description": "站点配置第 3 项标题"
+  },
+  "configScopeSet": {
+    "message": "已限定在框选区域内（隔离侧边栏与页眉标题）",
+    "description": "站点配置第 3 项已限定区域时的说明"
+  },
+  "configScopeAuto": {
+    "message": "自动识别 — 如有无关标题混入可手动框选区域",
+    "description": "站点配置第 3 项自动识别时的说明"
+  },
+  "optionsCustomItemsBadge": {
+    "message": "已选对话条目",
+    "description": "选项页站点卡片中已配置对话条目的状态标记"
+  },
+  "optionsScopeBadge": {
+    "message": "已限定区域",
+    "description": "选项页站点卡片中已限定对话/内容区域的状态标记"
   }
 }

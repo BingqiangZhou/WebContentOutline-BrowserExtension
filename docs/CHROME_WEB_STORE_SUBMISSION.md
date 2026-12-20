@@ -29,20 +29,19 @@ Due to the Host Permission, your extension may require an in-depth review which 
 ## storage justification *
 
 ```text
-The "storage" permission is used to persist user preferences locally in chrome.storage.local. Specifically, it stores three categories of data, all of which remain on the user's device and are never transmitted externally:
+The "storage" permission persists user preferences locally in chrome.storage.local across four keys, all remaining on the user's device and never transmitted externally:
 
-1. tocSiteEnabledMap — per-site (origin) enable/disable state, so the extension remembers whether the user has activated the TOC for a given website.
-2. tocConfigs — per-site selector configurations (CSS/XPath expressions and display side), saved when users customize which elements to include in the TOC via the built-in element picker.
-3. tocBadgePosMap — per-host dock position, so the edge dock remembers where the user last dragged it.
+1. tocSiteEnabledMap — per-site (origin) enable/disable state, so the extension remembers which websites have the TOC enabled.
+2. tocConfigs — per-site visual-picker CSS selector and optional conversation/content area scope (`scopeSelector`), saved via the element picker or Site Configuration dialog.
+3. tocBadgePosMap — per-host edge dock position, side (`anchorX`), pinned state, and minimized list state.
+4. tocPrefs — global preferences (theme, default dock side, max heading level, panel width, default pinned state, prompts-only default), also exportable/importable as local JSON on the Options page.
 
-All data is stored locally on the user's device. No data is sent to any external server or third party.
+All data stays locally on the user's device. No data is sent to any external server or third party.
 ```
 
 ## tabs justification *
 
-```text
-The "tabs" permission is required to read the URL of the active tab (via chrome.tabs.get, chrome.tabs.query, and the tab.url property in event listeners). The extension uses the tab's origin (e.g., "https://example.com") as a lookup key to remember the user's per-site preference. The TOC is opt-in per site: it is disabled by default on every website, and the user enables it for a specific site by clicking the toolbar icon; that preference is remembered by origin. This enables two core behaviors: (1) setting the correct toolbar icon state when the user switches tabs — gray for sites where the TOC is not enabled (the default) and the transparent white-document mark in black for sites the user has enabled — and (2) automatically injecting the content script into http(s) tabs of sites the user has enabled, while skipping all other sites.
-```
+REMOVED — the extension no longer requests the "tabs" permission. Tab URLs remain readable for exactly the http(s) tabs the extension acts on because the required host_permissions (http://*/*, https://*/*) already grant that visibility; messaging and script injection need no tabs grant. Leave the store form's tabs justification field blank unless the permission is ever re-added.
 
 ## scripting justification *
 
@@ -96,8 +95,9 @@ The extension stores only user preference data in chrome.storage.local on the us
 | Storage Key | Data Description | Purpose |
 |---|---|---|
 | `tocSiteEnabledMap` | Map of website origins to boolean (enabled/disabled) | Remember which sites the user has enabled the TOC for |
-| `tocConfigs` | Per-site CSS/XPath selector configurations and display side | Persist custom element selectors chosen via the element picker |
-| `tocBadgePosMap` | Map of hosts to {x, y} coordinates | Remember the dragged position of the edge dock per site |
+| `tocConfigs` | Per-site picked CSS selector and optional area scope (`scopeSelector`) | Persist custom element selectors and content area scopes chosen via the visual picker or Site Configuration dialog |
+| `tocBadgePosMap` | Map of hosts to `{x, y, anchorX, pinned, listHidden}` state | Remember the dragged vertical position, left/right side, pinned state, and minimized list state of the edge dock per site |
+| `tocPrefs` | Global preferences object (`theme`, `defaultSide`, `maxHeadingLevel`, `panelWidth`, `promptsOnly`, `defaultPinned`) | Remember global appearance and behavior defaults configured on the Options page or resized in-page |
 
 ### Does your extension use analytics or tracking?
 
@@ -112,7 +112,6 @@ No. The extension makes zero outbound network requests. It does not use fetch(),
 | Permission | Justification |
 |---|---|
 | `storage` | Persist user preferences locally (enable/disable state, selector configs, UI state) |
-| `tabs` | Read tab URLs to look up per-site enable/disable state and set the correct toolbar icon |
 | `scripting` | Inject the bundled content script into pages where the user has enabled the extension |
 | `http://*/*`, `https://*/*` (host_permissions) | Broad host access granted at install, so the extension can read the DOM and inject its content script on any http(s) page the user enables via the toolbar toggle. Applied only on user-enabled sites; nothing is collected or transmitted |
 
@@ -120,12 +119,13 @@ No. The extension makes zero outbound network requests. It does not use fetch(),
 
 ## Store Visual Assets
 
-Generated with `npm run assets:brand`.
+Generated with `npm run assets:brand` and `npm run assets:intro`.
 
 | Asset | Path |
 |---|---|
-| Extension icons | `icons/png/toc-{enabled,disabled}-{16,32,48,128}.png` |
-| Brand mark SVGs | `docs/brand/web-toc-assistant-mark-{enabled,disabled}.svg` |
-| Small promotional tiles | `docs/brand/chrome-web-store-small-promo-{en,zh-CN}.png` |
-| Marquee promotional tiles | `docs/brand/chrome-web-store-marquee-{en,zh-CN}.png` |
-| Screenshot cover images | `docs/brand/store-screenshot-cover-{en,zh-CN}.png` |
+| Extension icons | `public/icons/png/toc-{enabled,disabled}-{16,32,48,128}.png` |
+| Brand mark SVGs | `branding/assets/web-toc-assistant-mark-{enabled,disabled}.svg` |
+| Small promotional tiles (440×280) | `branding/assets/chrome-web-store-small-promo-{en,zh-CN}.png` |
+| Marquee promotional tiles (1400×560) | `branding/assets/chrome-web-store-marquee-{en,zh-CN}.png` |
+| Screenshot cover images (1280×800) | `branding/assets/store-screenshot-cover-{en,zh-CN}.png` |
+| Extension intro images (1280×800) | `branding/assets/store-extension-intro-{en,zh-CN}.png` |
