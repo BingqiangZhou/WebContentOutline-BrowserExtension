@@ -4,12 +4,13 @@ All notable changes to the Web TOC Assistant extension will be documented in thi
 
 **[中文版本 / Chinese Version](CHANGELOG_CN.md)**
 
-[Table of Contents](#table-of-contents) • [Latest](#1120---2026-09-04)
+[Table of Contents](#table-of-contents) • [Latest](#200---2026-12-21)
 
 ---
 
 ## Table of Contents
 
+- [2.0.0](#200---2026-12-21) - 2026-12-21
 - [1.12.0](#1120---2026-09-04) - 2026-09-04
 - [1.11.1](#1111---2026-06-13) - 2026-06-13
 - [1.11.0](#1110---2026-06-13) - 2026-06-13
@@ -46,6 +47,48 @@ All notable changes to the Web TOC Assistant extension will be documented in thi
 - [0.2.0](#020---2026-01-15) - 2026-01-15
 - [0.1.1](#011---2025-09-15) - 2025-09-15
 - [0.1.0](#010---2025-09-14) - 2025-09-14
+
+---
+
+## [2.0.0] - 2026-12-21
+
+A major release introducing the **3-pillar outline model**, the **Frosted Indigo Edge Dock UI**, and a streamlined **Chromium 102+ Manifest V3** architecture with fewer permissions and reliable scroll tracking across both standard pages and AI chat windows.
+
+### 🚀 Added
+- **3-Pillar Outline Generation (Headings + 1-Click Visual Picking + Area Scoping)**
+  - Automatic `H1–H6` and ARIA heading detection remains on by default with 4-layer main-content region filtering.
+  - Added smart 1-click visual element picking (`smart-selector.ts`) for any AI chat window or custom page — click a single prompt or heading to synthesize a CSS selector automatically, adjust parent/child depth with `ArrowUp`/`ArrowDown`, cycle candidate scopes, preview live matches, and merge `H1–H6` sub-headings underneath (with a 1-click "Show selected items only" toggle).
+  - Added optional visual conversation/content area scoping (`scopeSelector`) in Site Config and the picker preview to strictly exclude unrelated sidebar or header headings.
+- **Single-Row Panel Toolbar, Pin/Minimize & Resizable Width**
+  - Flattened quick actions directly into the expanded panel's single-row header (switch side, selected-only filter, hide/show list, vertical drag, Pick Element, Site Config, and Pin/Unpin).
+  - Added side-aware Pin toggle to keep the panel open while reading, Hide/Show outline list toggle to collapse down to a slim edge line, and an inner-edge resize handle (`220–520px`).
+- **Frosted Indigo UI, Adaptive Themes & Expanded Options Page**
+  - Refreshed visual design inside a closed Shadow DOM root with theme-matched scrollbars.
+  - Opens the Options page once on fresh install with a 3-step quick-start guide; added global preferences (`theme` including page-luminance Match page mode, `defaultSide`, `maxHeadingLevel`, `defaultPinned`, `promptsOnly`), per-site status/rule badges, and local JSON backup export/import.
+- **Unsupported-Page Action Feedback**
+  - Clicking the toolbar icon on unsupported pages (`chrome://`, `edge://`, etc.) briefly flashes a `!` badge.
+
+### 🔧 Changed
+- **Replaced Hardcoded AI Chat Adapters & XPath with CSS-Only 3-Pillar Core**
+  - Removed brittle hardcoded per-site chatbot adapter lists and legacy XPath support in favor of universal CSS-only visual picking; legacy config fields and non-CSS selectors in older backups are safely ignored during normalization.
+- **Dropped Redundant `tabs` Permission & Standardized on Chromium MV3**
+  - Removed the `tabs` permission (manifest now requests only `storage`, `scripting`, and `http://*/*` / `https://*/*`) and targeted Chromium 102+ Manifest V3 (Chrome & Edge).
+- **Removed In-Panel Search Box & Global Keyboard Shortcuts**
+  - Removed the in-panel search box, persistent dock settings button, and global keyboard shortcuts to avoid host-page shortcut conflicts and keep the Edge Dock minimal.
+
+### 🐛 Fixed
+- **Reliable Active-Section Scroll Tracking**
+  - Replaced observer-based tracking with a single rAF bounding-rect geometry tracker (`active-item-tracker.ts`) that works consistently on both window-scrolled pages and nested SPA/chat scroll containers.
+- **Closed Shadow DOM Isolation & Lifecycle Hardening**
+  - Fixed quick-menu clicks inside closed Shadow DOM, dropped late toasts/dialogs after teardown, resolved service-worker cache TOCTOU races and hidden-tab initialization issues, and stopped `buildTocItems` from mutating caller selector configs.
+- **Prompts-Only Filter & Collapse Chevron Parity**
+  - Synced prompts-only filtering to the collapsed edge preview bars and hid collapse toggles on parent headings without visible children.
+
+### ⚡ Technical Improvements
+- **Real-Time Streaming & Render Performance**
+  - Added append-only fast path for streaming panel updates, two-node active-index syncing, Chromium Navigation API (`navigatesuccess`) URL tracking with visibility-aware fallback, parallel same-origin broadcasts, service-worker enabled-map caching, and double-rAF bootstrap settling.
+- **Architecture, Verification & Packaging Hygiene**
+  - Simplified thin WXT entrypoints delegating to modular ESM TypeScript sources in `src/`, migrated unit tests to native Vitest TypeScript suites (`checks/*.test.ts`), added real-browser Playwright/CDP closed-Shadow-DOM smoke tests (`tests/browser-smoke/run.mjs`), unified icons under `public/icons/`, and added GitHub Actions CI.
 
 ---
 
