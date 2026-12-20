@@ -79,22 +79,6 @@
     "message": "删除该选择器",
     "description": "删除选择器按钮的提示文本"
   },
-  "configAddSelectorTitle": {
-    "message": "添加选择器",
-    "description": "手动添加选择器表单的标题"
-  },
-  "configSelectorTypeCss": {
-    "message": "CSS",
-    "description": "CSS 选择器选项标签"
-  },
-  "configSelectorTypeXpath": {
-    "message": "XPath",
-    "description": "XPath 表达式选项标签"
-  },
-  "configSelectorExprLabel": {
-    "message": "选择器表达式",
-    "description": "选择器表达式输入框的无障碍标签"
-  },
   "configSelectorPlaceholder": {
     "message": "例如 h2, .section-title",
     "description": "选择器表达式输入框的占位文本"

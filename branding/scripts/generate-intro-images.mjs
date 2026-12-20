@@ -4,750 +4,338 @@ import { Resvg } from '@resvg/resvg-js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  C, esc, fontStack, resvgFontOptions, measureText, wrappedText, commonDefs,
+  brandMark, dockPanel, mockPage, browserChrome, MOCK,
+} from './brand-common.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const BRAND_DIR = path.join(ROOT, 'branding', 'assets');
 
 // ---------------------------------------------------------------------------
-// Color palette
-// ---------------------------------------------------------------------------
-const C = {
-  text:        '#1F2937',
-  textMed:     '#4B5563',
-  textLight:   '#6B7280',
-  textMuted:   '#9CA3AF',
-  blue:        '#3B82F6',
-  blueBg:      '#EFF6FF',
-  purple:      '#8B5CF6',
-  purpleBg:    '#F5F3FF',
-  green:       '#10B981',
-  greenBg:     '#ECFDF5',
-  orange:      '#F59E0B',
-  orangeBg:    '#FFFBEB',
-  indigo:      '#6366F1',
-  indigoBg:    '#EEF2FF',
-  rose:        '#F43F5E',
-  roseBg:      '#FFF1F2',
-  white:       '#FFFFFF',
-  canvas:      '#F8FAFC',
-  border:      '#E5E7EB',
-  borderLight: '#F3F4F6',
-  chromeBg:    '#F1F3F4',
-  urlBg:       '#E8EAED',
-  iconStroke:  '#202124',
-};
-
-// ---------------------------------------------------------------------------
-// Font system — 4-tier hierarchy
-// ---------------------------------------------------------------------------
-// Latin: Didot (display title) / Georgia (body)
-// CJK:   Kaiti SC (calligraphic serif) / STKaiti fallback
-// Georgia listed first so Latin chars use it, CJK falls through to Kaiti
-const FT_TITLE = 'Didot, Kaiti SC, STKaiti, Georgia, serif';
-const FT_BODY  = 'Georgia, Kaiti SC, STKaiti, serif';
-
-const FS = {
-  heroTitle:    28,   // product name (Tier 1)
-  heroVersion:  13,   // version tag
-  heroSubtitle: 14,   // one-line subtitle
-  heroDesc:     12,   // description paragraph
-  badge:        11,   // badge pill text
-  cardTitle:    14,   // feature card titles (Tier 2)
-  cardDesc:     11.5, // card descriptions (Tier 3)
-  sectionTitle: 14.5, // bottom section titles
-  itemTitle:    12.5, // use-case labels, steps, privacy items
-  itemDesc:     11,   // sub-descriptions
-  urlBar:       10,   // browser mockup URL
-  dockLabel:    10,   // dock panel labels (Tier 4)
-};
-
-const DESC_LH = 14; // line height for wrapped body text
-
-// ---------------------------------------------------------------------------
-// Locale copy
+// Locale copy (v2.x) — kept short so large type never wraps past two/three lines
 // ---------------------------------------------------------------------------
 const COPY = {
   en: {
     title: 'Web TOC Assistant',
-    version: '1.x',
-    subtitle: 'Interactive floating table of contents for any webpage',
-    desc: 'Auto-detect headings, preview the docked outline, hover to expand, click to jump.',
+    version: '2.x',
+    subtitle: 'A live, floating outline for long webpages and AI chats',
     badges: [
-      { text: 'Live Preview', color: C.blue },
-      { text: 'Hover to Expand', color: C.purple },
-      { text: 'Click to Jump', color: C.indigo },
-      { text: '100% Local', color: C.green },
+      { text: 'Live Preview', color: C.indigo600 },
+      { text: 'Pin & Collapse', color: C.violet600 },
+      { text: '16+ AI Chats', color: C.indigo500 },
+      { text: '100% Local', color: C.emerald600 },
     ],
     features: [
-      { title: 'Automatic TOC',
-        desc: 'Detects headings via CSS, XPath, or smart content-region analysis.',
-        color: C.blue, icon: 'doc' },
-      { title: 'Quick Navigation',
-        desc: 'Click any heading to scroll. Active section highlighted in real time.',
-        color: C.purple, icon: 'nav' },
-      { title: 'Hierarchy Preview',
-        desc: 'Collapsed Edge Dock shows heading depth and reading position at a glance.',
-        color: C.orange, icon: 'layers' },
-      { title: 'Chatbot TOC',
-        desc: 'Works on ChatGPT, Claude, Gemini and more \u2014 AI chats as navigable outline.',
-        color: C.indigo, icon: 'chat' },
+      { title: 'Collapsible TOC', desc: 'Auto-detects H1–H6 or your own selectors, in a tree you can fold.', color: C.indigo600, icon: 'doc' },
+      { title: '16+ AI Chat Sites', desc: 'ChatGPT, Claude, Gemini and more — with a prompts-only view.', color: C.violet600, icon: 'chat' },
+      { title: 'Edge Dock & Toolbar', desc: 'Hover to preview, pin open, hide the list, resize the width.', color: C.indigo500, icon: 'layers' },
+      { title: 'Opt-In Per Site', desc: 'Off by default. One click turns it on for the current site.', color: C.emerald600, icon: 'check' },
     ],
-    browser: {
-      url: 'example.com/docs/frontend-performance-guide',
-      pageTitle: 'Frontend Performance Guide',
-      headings: [
-        { text: '1. Metrics & Measurement', level: 1 },
-        { text: '1.1 Core Web Vitals', level: 2 },
-        { text: '1.2 Performance Budget', level: 2 },
-        { text: '2. Loading Optimization', level: 1, active: true },
-        { text: '2.1 Resource Priority', level: 2 },
-        { text: '3. Rendering & Interaction', level: 1 },
-      ],
-      dockItems: [
-        { text: '1. Metrics & Measurement', indent: 0 },
-        { text: '1.1 Core Web Vitals', indent: 1 },
-        { text: '1.2 Performance Budget', indent: 1 },
-        { text: '2. Loading Optimization', indent: 0, active: true },
-        { text: '2.1 Resource Priority', indent: 1 },
-        { text: '3. Rendering & Interaction', indent: 0 },
-      ],
-    },
     rightFeatures: [
-      { title: 'Element Picker',
-        desc: 'Pick any element to generate a CSS selector for custom site config.',
-        color: C.rose, icon: 'pick' },
-      { title: 'Dark Theme',
-        desc: 'Auto-adapts to system theme. Looks great in both light and dark mode.',
-        color: C.orange, icon: 'theme' },
-      { title: 'Per-Site Config',
-        desc: 'Custom selectors, dock side, and position \u2014 saved per website.',
-        color: C.green, icon: 'config' },
+      { title: 'Smart Element Picker', desc: 'Step through parent/child with ↑↓, match similar elements, preview live and merge H1–H6.', color: C.rose600, icon: 'pick' },
+      { title: 'Adaptive Themes', desc: 'Follow system, Light, Dark — or match the page’s own brightness automatically.', color: C.amber500, icon: 'theme' },
+      { title: 'Options & JSON Backup', desc: 'One-click enable for AI sites, default side and pin, plus local export / import.', color: C.emerald600, icon: 'config' },
     ],
     useCases: {
-      title: 'Use Cases',
+      title: 'Great For',
       items: [
-        { label: 'Long-form Reading', desc: 'Articles, blogs, essays' },
-        { label: 'Study & Research', desc: 'Papers, textbooks, Wikipedia' },
-        { label: 'Technical Docs', desc: 'API docs, user guides' },
         { label: 'AI Conversations', desc: 'ChatGPT, Claude, Gemini' },
+        { label: 'Technical Docs', desc: 'API references, guides' },
+        { label: 'Long-form Reading', desc: 'Articles, blogs, news' },
+        { label: 'Study & Research', desc: 'Papers, wikis, tutorials' },
       ],
     },
     howItWorks: {
       title: 'How It Works',
       steps: [
-        { num: 1, text: 'Install the extension from store' },
-        { num: 2, text: 'Open any long-form webpage' },
-        { num: 3, text: 'Edge Dock appears on the side' },
-        { num: 4, text: 'Hover to expand, click to jump' },
+        'Open any webpage or AI chat',
+        'Click the toolbar icon to enable it',
+        'Hover the edge bars to preview',
+        'Click to jump, or pin it open',
       ],
     },
     privacy: {
-      title: 'Privacy & Security',
+      title: 'Private by Design',
       items: [
-        'All processing runs locally in your browser',
-        'No data collection, tracking, or uploads',
-        'No external servers or analytics',
-        'Works fully offline after installation',
+        '100% local — nothing leaves your browser',
+        'No tracking, telemetry or uploads',
+        'Closed Shadow DOM, zero style clashes',
+        'Chrome, Edge and Firefox (MV3)',
       ],
+    },
+    footer: {
+      title: 'Lightweight · Private · Local-first',
+      desc: 'No accounts. No tracking. Just clean navigation for the way you read.',
     },
   },
   zh: {
     title: '网页目录助手',
-    version: '1.x',
-    subtitle: '为任意网页生成可交互的浮动目录',
-    desc: '自动识别标题层级，贴边预览目录轮廓，悬停展开，点击跳转。',
+    version: '2.x',
+    subtitle: '为长网页与 AI 对话生成实时浮动目录',
     badges: [
-      { text: '实时预览', color: C.blue },
-      { text: '悬停展开', color: C.purple },
-      { text: '点击跳转', color: C.indigo },
-      { text: '完全本地', color: C.green },
+      { text: '实时预览', color: C.indigo600 },
+      { text: '固定与折叠', color: C.violet600 },
+      { text: '16+ AI 对话', color: C.indigo500 },
+      { text: '完全本地', color: C.emerald600 },
     ],
     features: [
-      { title: '自动生成目录',
-        desc: '通过 CSS 选择器、XPath 或智能内容区域分析识别标题。',
-        color: C.blue, icon: 'doc' },
-      { title: '快速定位导航',
-        desc: '点击目录标题即可跳转，实时高亮当前阅读位置。',
-        color: C.purple, icon: 'nav' },
-      { title: '层级路线预览',
-        desc: '收起状态的贴边栏可一览标题层级和当前阅读位置。',
-        color: C.orange, icon: 'layers' },
-      { title: 'AI 对话目录',
-        desc: '支持 ChatGPT、Claude、Gemini 等平台，对话变可导航目录。',
-        color: C.indigo, icon: 'chat' },
+      { title: '可折叠智能目录', desc: '自动识别 H1–H6 或自定义选择器，层级可折叠展开。', color: C.indigo600, icon: 'doc' },
+      { title: '16+ AI 对话平台', desc: 'ChatGPT、Claude、Gemini 等，支持仅看我的提问。', color: C.violet600, icon: 'chat' },
+      { title: '贴边预览与快捷栏', desc: '悬停预览、一键固定、隐藏列表、自由调宽。', color: C.indigo500, icon: 'layers' },
+      { title: '按站点手动开启', desc: '默认不打扰任何页面，点击图标即可为当前站点开启。', color: C.emerald600, icon: 'check' },
     ],
-    browser: {
-      url: 'example.com/docs/frontend-performance-guide',
-      pageTitle: '前端性能优化指南',
-      headings: [
-        { text: '1. 性能指标与测量', level: 1 },
-        { text: '1.1 核心体验指标', level: 2 },
-        { text: '1.2 建立性能预算', level: 2 },
-        { text: '2. 加载链路优化', level: 1, active: true },
-        { text: '2.1 资源优先级', level: 2 },
-        { text: '3. 渲染与交互响应', level: 1 },
-      ],
-      dockItems: [
-        { text: '1. 性能指标与测量', indent: 0 },
-        { text: '1.1 核心体验指标', indent: 1 },
-        { text: '1.2 建立性能预算', indent: 1 },
-        { text: '2. 加载链路优化', indent: 0, active: true },
-        { text: '2.1 资源优先级', indent: 1 },
-        { text: '3. 渲染与交互响应', indent: 0 },
-      ],
-    },
     rightFeatures: [
-      { title: '元素拾取器',
-        desc: '拾取页面任意元素，自动生成 CSS 选择器并保存为配置。',
-        color: C.rose, icon: 'pick' },
-      { title: '深色主题',
-        desc: '自动适配系统主题，亮色和暗色模式下均有出色表现。',
-        color: C.orange, icon: 'theme' },
-      { title: '按站点配置',
-        desc: '自定义选择器、停靠方向和位置，每站独立保存。',
-        color: C.green, icon: 'config' },
+      { title: '增强元素拾取器', desc: '上下键微调父子层级，匹配同类元素，实时预览并可合并 H1–H6。', color: C.rose600, icon: 'pick' },
+      { title: '自适应主题', desc: '跟随系统、浅色、深色，或自动匹配网页自身的明暗。', color: C.amber500, icon: 'theme' },
+      { title: '全局选项与备份', desc: '一键开启 AI 站点，默认停靠与固定偏好，支持本地导出导入。', color: C.emerald600, icon: 'config' },
     ],
     useCases: {
       title: '适用场景',
       items: [
-        { label: '长文阅读', desc: '文章、博客、随笔' },
-        { label: '学习研究', desc: '论文、教材、百科' },
-        { label: '技术文档', desc: 'API 文档、使用指南' },
-        { label: 'AI 对话', desc: 'ChatGPT、Claude、Gemini' },
+        { label: 'AI 长对话', desc: 'ChatGPT、Claude 等' },
+        { label: '技术文档', desc: 'API 文档、开发指南' },
+        { label: '长文阅读', desc: '文章、博客、专题' },
+        { label: '学习研究', desc: '论文、百科、教程' },
       ],
     },
     howItWorks: {
       title: '使用步骤',
       steps: [
-        { num: 1, text: '从应用商店安装扩展' },
-        { num: 2, text: '打开任意长文网页' },
-        { num: 3, text: '贴边目录自动出现' },
-        { num: 4, text: '悬停展开，点击跳转' },
+        '打开任意网页或 AI 对话',
+        '点击工具栏图标为该站点开启',
+        '悬停页面边缘横线预览目录',
+        '点击跳转，或固定常驻展开',
       ],
     },
     privacy: {
       title: '隐私与安全',
       items: [
         '所有处理均在浏览器本地完成',
-        '不收集、不上传、不追踪任何数据',
-        '无外部服务器或分析脚本',
-        '安装后即可完全离线使用',
+        '不收集、不上传、不追踪',
+        'closed Shadow DOM 隔离，不污染页面',
+        '支持 Chrome、Edge 与 Firefox',
       ],
+    },
+    footer: {
+      title: '轻量 · 隐私 · 纯本地',
+      desc: '无需账号，无数据追踪，只为更顺手的阅读导航。',
     },
   },
 };
 
 // ---------------------------------------------------------------------------
-// Text measurement & wrapping
+// Small feature icons
 // ---------------------------------------------------------------------------
-const CJK_RE = /[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef\u2000-\u206f]/;
-
-function measureText(str, fontSize) {
-  let w = 0;
-  for (const ch of str) {
-    w += CJK_RE.test(ch) ? fontSize : fontSize * 0.55;
-  }
-  return w;
-}
-
-function wrapToLines(str, maxWidth, fontSize) {
-  const lines = [];
-  let line = '';
-  for (const ch of str) {
-    const test = line + ch;
-    if (measureText(test, fontSize) > maxWidth && line.length > 0) {
-      const sp = line.lastIndexOf(' ');
-      if (sp > 0 && !CJK_RE.test(ch)) {
-        lines.push(line.slice(0, sp));
-        line = line.slice(sp + 1) + ch;
-      } else {
-        lines.push(line);
-        line = ch;
-      }
-    } else {
-      line = test;
-    }
-  }
-  if (line) lines.push(line);
-  return lines;
-}
-
-function renderWrappedText(x, y, text, maxWidth, fontSize, fill, weight) {
-  const lines = wrapToLines(text, maxWidth, fontSize);
-  return lines.map((l, i) =>
-    `<text x="${x}" y="${y + i * DESC_LH}" font-family="${FT_BODY}" font-size="${fontSize}" font-weight="${weight}" fill="${fill}">${esc(l)}</text>`
-  ).join('\n    ');
-}
-
-// ---------------------------------------------------------------------------
-// SVG helpers
-// ---------------------------------------------------------------------------
-function esc(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
-function card(x, y, w, h, opts = {}) {
-  const rx = opts.rx ?? 10;
-  const fill = opts.fill ?? C.white;
-  const shadow = opts.shadow ?? true;
-  const sw = opts.stroke ?? C.border;
-  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}" stroke="${sw}" stroke-width="0.5" ${shadow ? 'filter="url(#shadow)"' : ''}/>`;
-}
-
-function checkCircle(cx, cy, r) {
-  const s = r * 0.5;
-  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${C.green}"/>
-  <path d="M${cx - s * 0.7} ${cy} L${cx - s * 0.15} ${cy + s * 0.6} L${cx + s * 0.8} ${cy - s * 0.55}" stroke="${C.white}" stroke-width="${r * 0.28}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`;
-}
-
-function stepCircle(cx, cy, r, num, color) {
-  return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${color}"/>
-  <text x="${cx}" y="${cy + 1}" text-anchor="middle" dominant-baseline="central" font-family="${FT_BODY}" font-size="${r * 1.05}" font-weight="700" fill="${C.white}">${num}</text>`;
-}
-
-function badgePill(x, y, w, h, bg, text) {
-  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" fill="${bg}"/>
-  <text x="${x + w / 2}" y="${y + h / 2 + 1}" text-anchor="middle" dominant-baseline="central" font-family="${FT_BODY}" font-size="${FS.badge}" font-weight="600" fill="${C.white}">${esc(text)}</text>`;
-}
-
-// ---------------------------------------------------------------------------
-// Brand mark — embedded from web-toc-assistant-mark-enabled.svg
-// Draws the document-outline icon at (x, y) scaled to height `h`.
-// ---------------------------------------------------------------------------
-function brandMark(x, y, h, strokeColor) {
-  const sc = C.iconStroke;
-  const col = strokeColor || sc;
-  // Original viewBox: 0 0 128 128. Scale to target height.
-  const s = h / 128;
-  return `<g transform="translate(${x} ${y}) scale(${s})">
-    <path d="M33 14H78L105 41V108C105 113.523 100.523 118 95 118H33C27.477 118 23 113.523 23 108V24C23 18.477 27.477 14 33 14Z" fill="${C.white}"/>
-    <path d="M78 14V36C78 41.523 82.477 46 88 46H105" fill="${C.borderLight}"/>
-    <path d="M33 14H78L105 41V108C105 113.523 100.523 118 95 118H33C27.477 118 23 113.523 23 108V24C23 18.477 27.477 14 33 14Z" stroke="${col}" stroke-width="4" stroke-linejoin="round" fill="none"/>
-    <path d="M78 14V36C78 41.523 82.477 46 88 46H105" stroke="${col}" stroke-width="4" stroke-linejoin="round" fill="none"/>
-    <rect x="38" y="44" width="9" height="9" rx="2" fill="${col}"/>
-    <rect x="38" y="65" width="9" height="9" rx="2" fill="${col}"/>
-    <rect x="38" y="86" width="9" height="9" rx="2" fill="${col}"/>
-    <path d="M58 48.5H88" stroke="${col}" stroke-width="7" stroke-linecap="round"/>
-    <path d="M58 69.5H82" stroke="${col}" stroke-width="7" stroke-linecap="round"/>
-    <path d="M58 90.5H88" stroke="${col}" stroke-width="7" stroke-linecap="round"/>
-  </g>`;
-}
-
-// Small icons for feature cards
 function icon(name, x, y, s, color) {
-  const paths = {
-    doc: () => `<g transform="translate(${x} ${y}) scale(${s})">
-      <rect x="0" y="0" width="12" height="15" rx="1.5" fill="${color}" opacity="0.15"/>
-      <rect x="0" y="0" width="12" height="15" rx="1.5" stroke="${color}" stroke-width="1" fill="none"/>
-      <line x1="3" y1="5" x2="9" y2="5" stroke="${color}" stroke-width="1" stroke-linecap="round"/>
-      <line x1="3" y1="8" x2="7.5" y2="8" stroke="${color}" stroke-width="1" stroke-linecap="round"/>
-      <line x1="3" y1="11" x2="8.5" y2="11" stroke="${color}" stroke-width="1" stroke-linecap="round"/>
-    </g>`,
-    nav: () => `<g transform="translate(${x} ${y}) scale(${s})">
-      <circle cx="8" cy="8" r="7" fill="${color}" opacity="0.12"/>
-      <circle cx="8" cy="8" r="7" stroke="${color}" stroke-width="1" fill="none"/>
-      <circle cx="8" cy="4.5" r="1.5" fill="${color}"/>
-      <line x1="8" y1="6.5" x2="8" y2="12" stroke="${color}" stroke-width="1.5" stroke-linecap="round"/>
-      <path d="M5 10 L8 13 L11 10" stroke="${color}" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-    </g>`,
-    layers: () => `<g transform="translate(${x} ${y}) scale(${s})">
-      <path d="M8 2 L15 6 L8 10 L1 6 Z" fill="${color}" opacity="0.15" stroke="${color}" stroke-width="0.8"/>
-      <path d="M1 9 L8 13 L15 9" stroke="${color}" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-      <path d="M1 12 L8 16 L15 12" stroke="${color}" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-    </g>`,
-    chat: () => `<g transform="translate(${x} ${y}) scale(${s})">
-      <rect x="1" y="1" width="14" height="10" rx="3" fill="${color}" opacity="0.12" stroke="${color}" stroke-width="0.8"/>
-      <line x1="4" y1="5" x2="12" y2="5" stroke="${color}" stroke-width="1" stroke-linecap="round"/>
-      <line x1="4" y1="8" x2="9" y2="8" stroke="${color}" stroke-width="1" stroke-linecap="round"/>
-      <path d="M5 11 L3 15 L8 11" fill="${color}" opacity="0.2"/>
-    </g>`,
-    pick: () => `<g transform="translate(${x} ${y}) scale(${s})">
-      <circle cx="8" cy="8" r="7" fill="${color}" opacity="0.1" stroke="${color}" stroke-width="0.8"/>
-      <circle cx="8" cy="8" r="3" fill="${color}" opacity="0.3"/>
-      <line x1="8" y1="1" x2="8" y2="4" stroke="${color}" stroke-width="1"/>
-      <line x1="8" y1="12" x2="8" y2="15" stroke="${color}" stroke-width="1"/>
-      <line x1="1" y1="8" x2="4" y2="8" stroke="${color}" stroke-width="1"/>
-      <line x1="12" y1="8" x2="15" y2="8" stroke="${color}" stroke-width="1"/>
-    </g>`,
-    theme: () => `<g transform="translate(${x} ${y}) scale(${s})">
-      <circle cx="8" cy="8" r="7" fill="${color}" opacity="0.12" stroke="${color}" stroke-width="0.8"/>
-      <path d="M8 2 A6 6 0 1 0 8 14 A4.5 4.5 0 0 1 8 2" fill="${color}" opacity="0.4"/>
-    </g>`,
-    config: () => `<g transform="translate(${x} ${y}) scale(${s})">
-      <circle cx="8" cy="8" r="3" fill="${color}" opacity="0.3" stroke="${color}" stroke-width="1"/>
-      <line x1="8" y1="1" x2="8" y2="3.5" stroke="${color}" stroke-width="1.2" stroke-linecap="round"/>
-      <line x1="8" y1="12.5" x2="8" y2="15" stroke="${color}" stroke-width="1.2" stroke-linecap="round"/>
-      <line x1="1" y1="8" x2="3.5" y2="8" stroke="${color}" stroke-width="1.2" stroke-linecap="round"/>
-      <line x1="12.5" y1="8" x2="15" y2="8" stroke="${color}" stroke-width="1.2" stroke-linecap="round"/>
-    </g>`,
+  const g = (inner) => `<g transform="translate(${x} ${y}) scale(${s})">${inner}</g>`;
+  const map = {
+    doc: () => g(`<rect x="2" y="1" width="12" height="15" rx="2.2" fill="${color}" opacity="0.16"/><rect x="2" y="1" width="12" height="15" rx="2.2" stroke="${color}" stroke-width="1.4" fill="none"/><line x1="5" y1="5.5" x2="11" y2="5.5" stroke="${color}" stroke-width="1.4" stroke-linecap="round"/><line x1="5" y1="8.8" x2="9.5" y2="8.8" stroke="${color}" stroke-width="1.4" stroke-linecap="round"/><line x1="5" y1="12" x2="10.5" y2="12" stroke="${color}" stroke-width="1.4" stroke-linecap="round"/>`),
+    chat: () => g(`<rect x="1" y="2" width="14" height="10.5" rx="3.2" fill="${color}" opacity="0.16" stroke="${color}" stroke-width="1.4"/><line x1="4.4" y1="6" x2="11.6" y2="6" stroke="${color}" stroke-width="1.4" stroke-linecap="round"/><line x1="4.4" y1="9" x2="9" y2="9" stroke="${color}" stroke-width="1.4" stroke-linecap="round"/><path d="M5 12.4 L3.4 15.6 L8.2 12.4" fill="${color}" opacity="0.4"/>`),
+    layers: () => g(`<path d="M8 1.8 L14.8 5.6 L8 9.4 L1.2 5.6 Z" fill="${color}" opacity="0.2" stroke="${color}" stroke-width="1.3" stroke-linejoin="round"/><path d="M1.2 9 L8 12.8 L14.8 9" stroke="${color}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`),
+    check: () => g(`<circle cx="8" cy="8" r="6.8" fill="${color}" opacity="0.16" stroke="${color}" stroke-width="1.4"/><path d="M4.8 8.3 L7.1 10.6 L11.4 5.9" stroke="${color}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`),
+    pick: () => g(`<circle cx="8" cy="8" r="6.4" fill="${color}" opacity="0.12" stroke="${color}" stroke-width="1.4"/><circle cx="8" cy="8" r="2.4" fill="${color}"/><line x1="8" y1="0.6" x2="8" y2="3.6" stroke="${color}" stroke-width="1.4" stroke-linecap="round"/><line x1="8" y1="12.4" x2="8" y2="15.4" stroke="${color}" stroke-width="1.4" stroke-linecap="round"/><line x1="0.6" y1="8" x2="3.6" y2="8" stroke="${color}" stroke-width="1.4" stroke-linecap="round"/><line x1="12.4" y1="8" x2="15.4" y2="8" stroke="${color}" stroke-width="1.4" stroke-linecap="round"/>`),
+    theme: () => g(`<circle cx="8" cy="8" r="6.4" fill="none" stroke="${color}" stroke-width="1.5"/><path d="M8 1.6 A6.4 6.4 0 0 1 8 14.4 Z" fill="${color}"/>`),
+    config: () => g(`<line x1="1.5" y1="4.5" x2="14.5" y2="4.5" stroke="${color}" stroke-width="1.5" stroke-linecap="round" opacity="0.5"/><circle cx="5.5" cy="4.5" r="2.4" fill="${C.white}" stroke="${color}" stroke-width="1.5"/><line x1="1.5" y1="11.5" x2="14.5" y2="11.5" stroke="${color}" stroke-width="1.5" stroke-linecap="round" opacity="0.5"/><circle cx="10.5" cy="11.5" r="2.4" fill="${C.white}" stroke="${color}" stroke-width="1.5"/>`),
   };
-  return (paths[name] || paths.doc)();
+  return (map[name] || map.doc)();
+}
+
+function card(x, y, w, h, { rx = 14, fill = C.white, stroke = C.gray200 } = {}) {
+  return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}" stroke="${stroke}" stroke-width="1" filter="url(#shadow)"/>`;
+}
+
+function iconTile(x, y, size, color, name, iconScale) {
+  const s = iconScale ?? size / 24;
+  const off = (size - 16 * s) / 2;
+  return `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${Math.round(size * 0.28)}" fill="${color}" opacity="0.12"/>${icon(name, x + off, y + off, s, color)}`;
 }
 
 // ---------------------------------------------------------------------------
-// Layout — all positions verified for no overlaps (gaps >= 10px)
+// Layout (1280×800)
 // ---------------------------------------------------------------------------
 const M = 24;
 const W = 1280, H = 800;
-const UW = W - 2 * M; // 1232
+const UW = W - 2 * M;
 
-// Top section ends at y=126 (badge bottom)
-// 10px gap
-const TOP_Y = 12;
-const MID_Y = 136;
-// Middle left cards bottom: 136 + 3*(94+8)+94 = 536
-// 16px gap
-const BOT_Y = 552;
-// Bottom card bottom: 552 + (800-552-24) = 776 = H - M
+const MID_Y = 116, MID_H = 394;                       // 116 … 510
+const LEFT_W = 304, CENTER_W = 552, RIGHT_W = UW - LEFT_W - CENTER_W - 24;
+const CENTER_X = M + LEFT_W + 12;
+const RIGHT_X = CENTER_X + CENTER_W + 12;
+const LEFT_GAP = 10, LEFT_H = (MID_H - 3 * LEFT_GAP) / 4;
+const RIGHT_GAP = 12, RIGHT_H = (MID_H - 2 * RIGHT_GAP) / 3;
+const BOT_Y = 524, BOT_H = 198;                       // 524 … 722
+const FOOT_Y = 734, FOOT_H = 44;                      // 734 … 778
+const BOT_GAP = 12, BOT_W = Math.floor((UW - 2 * BOT_GAP) / 3);
 
-// Columns
-const LEFT_W   = 296;
-const CENTER_W  = 510;
-const RIGHT_W   = UW - LEFT_W - CENTER_W - 18; // 408
-const CENTER_X  = M + LEFT_W + 12;              // 332
-const RIGHT_X   = CENTER_X + CENTER_W + 6;      // 848
-
-const LEFT_CARD_H   = 94;
-const LEFT_CARD_GAP  = 8;
-const RIGHT_CARD_H  = 118;
-const RIGHT_CARD_GAP = 10;
-const BROWSER_H     = 396;
-const BOTTOM_SH     = H - BOT_Y - M; // 224
-
-// ---------------------------------------------------------------------------
-// Top Section — hero with brand mark
-// ---------------------------------------------------------------------------
-function topSection(copy) {
+function header(copy, ff) {
   let s = '';
+  s += `<rect x="${M}" y="20" width="72" height="72" rx="18" fill="${C.white}" stroke="${C.gray200}" stroke-width="1" filter="url(#shadow)"/>`;
+  s += brandMark(M + 10, 30, 52);
+  const tx = M + 92;
+  s += `<text x="${tx}" y="58" font-family="${ff}" font-size="34" font-weight="700" fill="${C.gray900}">${esc(copy.title)}</text>`;
+  const tw = measureText(copy.title, 34, true);
+  const px = tx + tw + 14;
+  s += `<rect x="${px}" y="35" width="46" height="26" rx="13" fill="${C.indigo50}" stroke="${C.indigo200}" stroke-width="1"/>`;
+  s += `<text x="${px + 23}" y="52.5" text-anchor="middle" font-family="${ff}" font-size="13" font-weight="700" fill="${C.indigo600}">${esc(copy.version)}</text>`;
+  s += `<text x="${tx}" y="84" font-family="${ff}" font-size="16" font-weight="400" fill="${C.gray600}">${esc(copy.subtitle)}</text>`;
 
-  // Brand mark icon (56px tall)
-  const iconX = M + 6, iconY = TOP_Y + 6, iconH = 56;
-  s += brandMark(iconX, iconY, iconH, C.iconStroke);
-
-  // Text starts after icon
-  const tx = M + 72;
-
-  // Title
-  s += `<text x="${tx}" y="${TOP_Y + 38}" font-family="${FT_TITLE}" font-size="${FS.heroTitle}" font-weight="800" fill="${C.text}">${esc(copy.title)}</text>`;
-
-  // Version — positioned via measurement
-  const titleW = measureText(copy.title, FS.heroTitle);
-  s += `<text x="${tx + titleW + 10}" y="${TOP_Y + 38}" font-family="${FT_BODY}" font-size="${FS.heroVersion}" font-weight="500" fill="${C.textMuted}">${esc(copy.version)}</text>`;
-
-  // Subtitle
-  s += `<text x="${tx}" y="${TOP_Y + 60}" font-family="${FT_BODY}" font-size="${FS.heroSubtitle}" font-weight="500" fill="${C.textMed}">${esc(copy.subtitle)}</text>`;
-
-  // Description
-  s += `<text x="${M}" y="${TOP_Y + 80}" font-family="${FT_BODY}" font-size="${FS.heroDesc}" font-weight="400" fill="${C.textLight}">${esc(copy.desc)}</text>`;
-
-  // Badge pills
-  const badgeH = 22, badgeGap = 8, badgeY = TOP_Y + 92;
-  let bx = M;
-  for (const b of copy.badges) {
-    const bw = measureText(b.text, FS.badge) + 22;
-    s += badgePill(bx, badgeY, bw, badgeH, b.color, b.text);
-    bx += bw + badgeGap;
-  }
-  // Badges bottom = TOP_Y + 92 + 22 = 126
-
+  // badges, right aligned
+  const bh = 30, gap = 10;
+  const widths = copy.badges.map((b) => Math.round(measureText(b.text, 13.5, true) + 30));
+  let bx = W - M - widths.reduce((a, b) => a + b, 0) - gap * (widths.length - 1);
+  copy.badges.forEach((b, i) => {
+    s += `<rect x="${bx}" y="44" width="${widths[i]}" height="${bh}" rx="15" fill="${b.color}"/>`;
+    s += `<text x="${bx + widths[i] / 2}" y="${44 + bh / 2 + 4.8}" text-anchor="middle" font-family="${ff}" font-size="13.5" font-weight="700" fill="${C.white}">${esc(b.text)}</text>`;
+    bx += widths[i] + gap;
+  });
   return s;
 }
 
-// ---------------------------------------------------------------------------
-// Middle Left — feature cards (4)
-// ---------------------------------------------------------------------------
-function featureCards(copy) {
+function leftCards(copy, ff) {
   let s = '';
-  const cx = M;
-  for (let i = 0; i < copy.features.length; i++) {
-    const f = copy.features[i];
-    const cy = MID_Y + i * (LEFT_CARD_H + LEFT_CARD_GAP);
-
-    s += card(cx, cy, LEFT_W, LEFT_CARD_H);
-    s += `<rect x="${cx}" y="${cy + 8}" width="3.5" height="${LEFT_CARD_H - 16}" rx="1.75" fill="${f.color}"/>`;
-
-    // Icon
-    s += `<rect x="${cx + 14}" y="${cy + 14}" width="38" height="38" rx="10" fill="${f.color}" opacity="0.1"/>`;
-    s += icon(f.icon, cx + 21, cy + 20, 1.5, f.color);
-
-    // Title
-    s += `<text x="${cx + 62}" y="${cy + 32}" font-family="${FT_BODY}" font-size="${FS.cardTitle}" font-weight="700" fill="${C.text}">${esc(f.title)}</text>`;
-
-    // Description (wrapped)
-    s += renderWrappedText(cx + 62, cy + 48, f.desc, LEFT_W - 62 - 12, FS.cardDesc, C.textLight, '400');
-
-    // Dotted connector to browser
-    if (i < 2) {
-      const ay = cy + LEFT_CARD_H / 2;
-      s += `<path d="M${cx + LEFT_W + 1} ${ay} L${cx + LEFT_W + 11} ${ay}" stroke="${f.color}" stroke-width="1.5" stroke-dasharray="3 2" fill="none"/>`;
-    }
-  }
+  copy.features.forEach((f, i) => {
+    const y = MID_Y + i * (LEFT_H + LEFT_GAP);
+    s += card(M, y, LEFT_W, LEFT_H);
+    s += `<rect x="${M}" y="${y + 14}" width="4" height="${LEFT_H - 28}" rx="2" fill="${f.color}"/>`;
+    s += iconTile(M + 18, y + 18, 42, f.color, f.icon, 1.5);
+    s += `<text x="${M + 74}" y="${y + 33}" font-family="${ff}" font-size="16" font-weight="700" fill="${C.gray900}">${esc(f.title)}</text>`;
+    s += wrappedText({ x: M + 74, y: y + 54, text: f.desc, maxWidth: LEFT_W - 74 - 16, fs: 12.5, fill: C.gray500, family: ff, lh: 18, maxLines: 2 });
+  });
   return s;
 }
 
-// ---------------------------------------------------------------------------
-// Middle Center — browser mockup with Edge Dock
-// ---------------------------------------------------------------------------
-function browserMockup(copy) {
-  let s = '';
-  const bx = CENTER_X, by = MID_Y;
-  const bw = CENTER_W, bh = BROWSER_H;
-
-  s += card(bx, by, bw, bh, { rx: 12 });
-
-  // Chrome bar
-  s += `<rect x="${bx}" y="${by}" width="${bw}" height="38" rx="12" fill="${C.chromeBg}"/>`;
-  s += `<rect x="${bx}" y="${by + 28}" width="${bw}" height="10" fill="${C.chromeBg}"/>`;
-  s += `<circle cx="${bx + 20}" cy="${by + 19}" r="6" fill="#EF4444"/>`;
-  s += `<circle cx="${bx + 40}" cy="${by + 19}" r="6" fill="#F59E0B"/>`;
-  s += `<circle cx="${bx + 60}" cy="${by + 19}" r="6" fill="#22C55E"/>`;
-  s += `<rect x="${bx + 80}" y="${by + 9}" width="${bw - 100}" height="20" rx="10" fill="${C.urlBg}"/>`;
-  s += `<text x="${bx + 94}" y="${by + 23}" font-family="${FT_BODY}" font-size="${FS.urlBar}" font-weight="500" fill="${C.textLight}">${esc(copy.browser.url)}</text>`;
-
-  // Page content
-  const px = bx + 28, py = by + 54;
-  s += `<text x="${px}" y="${py + 16}" font-family="${FT_BODY}" font-size="15" font-weight="800" fill="${C.text}">${esc(copy.browser.pageTitle)}</text>`;
-  s += `<line x1="${px}" y1="${py + 26}" x2="${px + 280}" y2="${py + 26}" stroke="${C.border}" stroke-width="0.6"/>`;
-
-  // Heading bars
-  const headingWidths = [230, 175, 195, 250, 165, 210];
-  let ly = py + 42;
-  for (let i = 0; i < copy.browser.headings.length; i++) {
-    const hd = copy.browser.headings[i];
-    const w = headingWidths[i];
-    const indent = hd.level === 2 ? 22 : 0;
-    const isH2 = hd.level === 2;
-    const barH = hd.active ? 12 : (isH2 ? 7 : 9);
-
-    if (hd.active) {
-      s += `<rect x="${px - 6 + indent}" y="${ly - 2}" width="${w + 12}" height="${barH + 4}" rx="4" fill="${C.blueBg}"/>`;
-      s += `<rect x="${px + indent}" y="${ly}" width="${w}" height="${barH}" rx="5" fill="${C.blue}"/>`;
-    } else {
-      s += `<rect x="${px + indent}" y="${ly}" width="${w}" height="${barH}" rx="4" fill="${C.border}" opacity="0.55"/>`;
-    }
-    const bodyY = ly + barH + 5;
-    s += `<rect x="${px + indent}" y="${bodyY}" width="${w + 25}" height="4" rx="2" fill="${C.border}" opacity="0.28"/>`;
-    s += `<rect x="${px + indent}" y="${bodyY + 8}" width="${w - 15}" height="4" rx="2" fill="${C.border}" opacity="0.18"/>`;
-    ly += 52;
-  }
-
-  // Edge Dock TOC Panel
-  const dockW = 145, dockH = bh - 66;
-  const dockX = bx + bw - dockW - 14, dockY = by + 50;
-
-  s += `<rect x="${dockX}" y="${dockY}" width="${dockW}" height="${dockH}" rx="12" fill="${C.white}" stroke="${C.border}" stroke-width="0.8" filter="url(#shadow)"/>`;
-  s += `<rect x="${dockX + 8}" y="${dockY + 8}" width="30" height="30" rx="15" fill="${C.blueBg}"/>`;
-  // Small brand mark in dock header (24px tall)
-  s += brandMark(dockX + 12, dockY + 11, 24, C.blue);
-  s += `<text x="${dockX + 46}" y="${dockY + 28}" font-family="${FT_BODY}" font-size="${FS.dockLabel}" font-weight="700" fill="${C.text}">TOC</text>`;
-  s += `<line x1="${dockX + 10}" y1="${dockY + 46}" x2="${dockX + dockW - 10}" y2="${dockY + 46}" stroke="${C.borderLight}" stroke-width="0.6"/>`;
-
-  let tocY = dockY + 58;
-  for (const item of copy.browser.dockItems) {
-    const indentPx = item.indent * 14;
-    const textW = dockW - 30 - indentPx;
-    const fill = item.active ? C.blue : C.textMuted;
-    const opacity = item.active ? 1 : 0.5;
-    const th = item.active ? 8 : 5;
-    if (item.active) s += `<rect x="${dockX + 6}" y="${tocY}" width="3" height="${th}" rx="1.5" fill="${C.blue}"/>`;
-    s += `<rect x="${dockX + 14 + indentPx}" y="${tocY}" width="${textW}" height="${th}" rx="3" fill="${fill}" opacity="${opacity}"/>`;
-    tocY += 16;
-  }
-
-  // Keyboard nav hint
-  s += `<line x1="${dockX + 10}" y1="${dockY + dockH - 28}" x2="${dockX + dockW - 10}" y2="${dockY + dockH - 28}" stroke="${C.borderLight}" stroke-width="0.6"/>`;
-  s += `<rect x="${dockX + 12}" y="${dockY + dockH - 20}" width="22" height="14" rx="4" fill="${C.borderLight}"/>`;
-  s += `<text x="${dockX + 23}" y="${dockY + dockH - 10}" text-anchor="middle" font-family="${FT_BODY}" font-size="7" font-weight="600" fill="${C.textMuted}">\u2191</text>`;
-  s += `<rect x="${dockX + 38}" y="${dockY + dockH - 20}" width="22" height="14" rx="4" fill="${C.borderLight}"/>`;
-  s += `<text x="${dockX + 49}" y="${dockY + dockH - 10}" text-anchor="middle" font-family="${FT_BODY}" font-size="7" font-weight="600" fill="${C.textMuted}">\u2193</text>`;
-  s += `<text x="${dockX + 66}" y="${dockY + dockH - 10}" font-family="${FT_BODY}" font-size="7.5" font-weight="400" fill="${C.textMuted}">keyboard nav</text>`;
-
-  // Connector
-  const pageActiveY = py + 42 + 3 * 52 + 4;
-  const dockActiveY = dockY + 58 + 3 * 16 + 3;
-  s += `<line x1="${dockX - 4}" y1="${pageActiveY}" x2="${dockX}" y2="${dockActiveY}" stroke="${C.blue}" stroke-width="1.5" stroke-dasharray="3 2" opacity="0.45"/>`;
-
+function center(copy, locale, ff) {
+  const bx = CENTER_X, by = MID_Y, bw = CENTER_W, bh = MID_H;
+  let s = `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="14" fill="${C.white}" stroke="${C.gray200}" stroke-width="1" filter="url(#shadow)"/>`;
+  s += browserChrome(bx, by, bw, 40, { url: MOCK[locale].url, locale, urlFs: 11 });
+  const dockW = 196, dockH = bh - 40 - 28;
+  const dockX = bx + bw - dockW - 18, dockY = by + 40 + 14;
+  s += mockPage(bx + 30, by + 40 + 26, dockX - bx - 30 - 26, bh - 40 - 40, locale, { titleFs: 21, headFs: 14.5, barH: 7, sectionGap: 26, maxSections: 4 });
+  s += dockPanel(dockX, dockY, dockW, dockH, locale, { toolbarH: 38, rowH: 30, fs: 12.5 });
   return s;
 }
 
-// ---------------------------------------------------------------------------
-// Middle Right — extra features (3)
-// ---------------------------------------------------------------------------
-function rightFeatures(copy) {
+function rightCards(copy, ff) {
   let s = '';
-  const cx = RIGHT_X;
-  for (let i = 0; i < copy.rightFeatures.length; i++) {
-    const f = copy.rightFeatures[i];
-    const cy = MID_Y + i * (RIGHT_CARD_H + RIGHT_CARD_GAP);
-
-    s += card(cx, cy, RIGHT_W, RIGHT_CARD_H);
-    s += `<rect x="${cx + 10}" y="${cy}" width="${RIGHT_W - 20}" height="3" rx="1.5" fill="${f.color}"/>`;
-
-    s += `<rect x="${cx + 12}" y="${cy + 14}" width="36" height="36" rx="10" fill="${f.color}" opacity="0.1"/>`;
-    s += icon(f.icon, cx + 18, cy + 20, 1.35, f.color);
-
-    s += `<text x="${cx + 58}" y="${cy + 32}" font-family="${FT_BODY}" font-size="${FS.cardTitle}" font-weight="700" fill="${C.text}">${esc(f.title)}</text>`;
-
-    s += renderWrappedText(cx + 58, cy + 48, f.desc, RIGHT_W - 58 - 12, FS.cardDesc, C.textLight, '400');
-
-    // Mini visual element
-    if (f.icon === 'pick') {
-      const tx = cx + 24, ty = cy + 88;
-      s += `<circle cx="${tx}" cy="${ty}" r="14" fill="none" stroke="${f.color}" stroke-width="0.8" opacity="0.3"/>`;
-      s += `<circle cx="${tx}" cy="${ty}" r="8" fill="none" stroke="${f.color}" stroke-width="0.8" opacity="0.5"/>`;
-      s += `<circle cx="${tx}" cy="${ty}" r="3" fill="${f.color}" opacity="0.4"/>`;
-    } else if (f.icon === 'theme') {
-      const ty = cy + 96;
-      s += `<rect x="${cx + 12}" y="${ty - 8}" width="50" height="16" rx="8" fill="${C.borderLight}"/>`;
-      s += `<circle cx="${cx + 50}" cy="${ty}" r="6" fill="${f.color}" opacity="0.5"/>`;
-    } else if (f.icon === 'config') {
-      const ty = cy + 96;
-      s += `<circle cx="${cx + 20}" cy="${ty}" r="4" fill="${f.color}" opacity="0.3"/>`;
-      s += `<circle cx="${cx + 34}" cy="${ty}" r="4" fill="${f.color}" opacity="0.5"/>`;
-      s += `<circle cx="${cx + 48}" cy="${ty}" r="4" fill="${f.color}" opacity="0.3"/>`;
-    }
-  }
+  copy.rightFeatures.forEach((f, i) => {
+    const y = MID_Y + i * (RIGHT_H + RIGHT_GAP);
+    s += card(RIGHT_X, y, RIGHT_W, RIGHT_H);
+    s += `<rect x="${RIGHT_X + 16}" y="${y}" width="${RIGHT_W - 32}" height="3.5" rx="1.75" fill="${f.color}"/>`;
+    s += iconTile(RIGHT_X + 18, y + 20, 42, f.color, f.icon, 1.5);
+    s += `<text x="${RIGHT_X + 74}" y="${y + 38}" font-family="${ff}" font-size="16" font-weight="700" fill="${C.gray900}">${esc(f.title)}</text>`;
+    s += wrappedText({ x: RIGHT_X + 74, y: y + 59, text: f.desc, maxWidth: RIGHT_W - 74 - 16, fs: 12.5, fill: C.gray500, family: ff, lh: 18, maxLines: 3 });
+  });
   return s;
 }
 
-// ---------------------------------------------------------------------------
-// Bottom — Use Cases
-// ---------------------------------------------------------------------------
-function useCasesSection(copy) {
-  let s = '';
+function sectionTitle(sx, sy, color, text, ff) {
+  return `<rect x="${sx + 20}" y="${sy + 18}" width="4" height="18" rx="2" fill="${color}"/>
+  <text x="${sx + 34}" y="${sy + 33}" font-family="${ff}" font-size="16" font-weight="700" fill="${C.gray900}">${esc(text)}</text>`;
+}
+
+function useCases(copy, ff) {
   const sx = M, sy = BOT_Y;
-  const sw = Math.floor((UW - 14) / 3);
-  const sh = BOTTOM_SH;
-
-  s += card(sx, sy, sw, sh);
-  s += `<rect x="${sx + 16}" y="${sy + 14}" width="4" height="16" rx="2" fill="${C.blue}"/>`;
-  s += `<text x="${sx + 28}" y="${sy + 26}" font-family="${FT_BODY}" font-size="${FS.sectionTitle}" font-weight="700" fill="${C.text}">${esc(copy.useCases.title)}</text>`;
-
-  const items = copy.useCases.items;
-  const colors = [C.blue, C.purple, C.orange, C.indigo];
-  const icons = ['doc', 'layers', 'config', 'chat'];
-
-  for (let i = 0; i < items.length; i++) {
+  let s = card(sx, sy, BOT_W, BOT_H) + sectionTitle(sx, sy, C.indigo600, copy.useCases.title, ff);
+  const colors = [C.violet600, C.amber500, C.indigo600, C.emerald600];
+  const icons = ['chat', 'config', 'doc', 'layers'];
+  const colW = Math.floor((BOT_W - 40) / 2);
+  copy.useCases.items.forEach((it, i) => {
     const col = i % 2, row = Math.floor(i / 2);
-    const halfW = Math.floor((sw - 36) / 2);
-    const ix = sx + 16 + col * halfW;
-    const iy = sy + 48 + row * 82;
-    s += `<circle cx="${ix + 8}" cy="${iy + 4}" r="8" fill="${colors[i]}" opacity="0.1"/>`;
-    s += icon(icons[i], ix + 1, iy - 2, 0.85, colors[i]);
-    s += `<text x="${ix + 22}" y="${iy + 8}" font-family="${FT_BODY}" font-size="${FS.itemTitle}" font-weight="700" fill="${C.text}">${esc(items[i].label)}</text>`;
-    s += `<text x="${ix + 22}" y="${iy + 23}" font-family="${FT_BODY}" font-size="${FS.itemDesc}" font-weight="400" fill="${C.textLight}">${esc(items[i].desc)}</text>`;
-  }
+    const ix = sx + 20 + col * colW, iy = sy + 62 + row * 62;
+    s += iconTile(ix, iy, 36, colors[i], icons[i], 1.25);
+    s += `<text x="${ix + 48}" y="${iy + 15}" font-family="${ff}" font-size="13.5" font-weight="700" fill="${C.gray900}">${esc(it.label)}</text>`;
+    s += wrappedText({ x: ix + 48, y: iy + 33, text: it.desc, maxWidth: colW - 56, fs: 11.5, fill: C.gray500, family: ff, lh: 16, maxLines: 2 });
+  });
   return s;
 }
 
-// ---------------------------------------------------------------------------
-// Bottom — How It Works
-// ---------------------------------------------------------------------------
-function howItWorksSection(copy) {
-  let s = '';
-  const gap = 7;
-  const sx = M + Math.floor((UW - 14) / 3) + gap;
-  const sy = BOT_Y;
-  const sw = Math.floor((UW - 14) / 3);
-  const sh = BOTTOM_SH;
-
-  s += card(sx, sy, sw, sh);
-  s += `<rect x="${sx + 16}" y="${sy + 14}" width="4" height="16" rx="2" fill="${C.purple}"/>`;
-  s += `<text x="${sx + 28}" y="${sy + 26}" font-family="${FT_BODY}" font-size="${FS.sectionTitle}" font-weight="700" fill="${C.text}">${esc(copy.howItWorks.title)}</text>`;
-
-  const steps = copy.howItWorks.steps;
-  const stepColors = [C.blue, C.purple, C.indigo, C.green];
-  const stepSpacing = 44;
-  for (let i = 0; i < steps.length; i++) {
-    const iy = sy + 50 + i * stepSpacing;
-    s += stepCircle(sx + 30, iy + 8, 12, steps[i].num, stepColors[i]);
-    s += `<text x="${sx + 52}" y="${iy + 6}" font-family="${FT_BODY}" font-size="${FS.itemTitle}" font-weight="600" fill="${C.text}">${esc(steps[i].text)}</text>`;
-    if (i < steps.length - 1) {
-      s += `<line x1="${sx + 30}" y1="${iy + 22}" x2="${sx + 30}" y2="${iy + 32}" stroke="${C.border}" stroke-width="1.2" stroke-dasharray="3 2"/>`;
-    }
-  }
+function howItWorks(copy, ff) {
+  const sx = M + BOT_W + BOT_GAP, sy = BOT_Y;
+  let s = card(sx, sy, BOT_W, BOT_H) + sectionTitle(sx, sy, C.violet600, copy.howItWorks.title, ff);
+  const colors = [C.indigo600, C.violet600, C.indigo500, C.emerald600];
+  copy.howItWorks.steps.forEach((t, i) => {
+    const cy = sy + 64 + i * 36;
+    if (i < 3) s += `<line x1="${sx + 33}" y1="${cy + 13}" x2="${sx + 33}" y2="${cy + 23}" stroke="${C.gray300}" stroke-width="1.6" stroke-dasharray="3 3"/>`;
+    s += `<circle cx="${sx + 33}" cy="${cy}" r="12" fill="${colors[i]}"/>`;
+    s += `<text x="${sx + 33}" y="${cy + 5}" text-anchor="middle" font-family="${ff}" font-size="13" font-weight="700" fill="${C.white}">${i + 1}</text>`;
+    s += `<text x="${sx + 56}" y="${cy + 5}" font-family="${ff}" font-size="13.5" font-weight="400" fill="${C.gray800}">${esc(t)}</text>`;
+  });
   return s;
 }
 
-// ---------------------------------------------------------------------------
-// Bottom — Privacy & Security
-// ---------------------------------------------------------------------------
-function privacySection(copy) {
-  let s = '';
-  const gap = 7;
-  const sx = M + 2 * (Math.floor((UW - 14) / 3) + gap);
-  const sy = BOT_Y;
-  const sw = UW - 2 * (Math.floor((UW - 14) / 3) + gap);
-  const sh = BOTTOM_SH;
-
-  s += card(sx, sy, sw, sh);
-  s += `<rect x="${sx + 16}" y="${sy + 14}" width="4" height="16" rx="2" fill="${C.green}"/>`;
-  s += `<text x="${sx + 28}" y="${sy + 26}" font-family="${FT_BODY}" font-size="${FS.sectionTitle}" font-weight="700" fill="${C.text}">${esc(copy.privacy.title)}</text>`;
-
-  // Shield icon
-  const shX = sx + sw - 42, shY = sy + 10;
-  s += `<path d="M${shX + 10} ${shY} L${shX + 20} ${shY + 5} L${shX + 20} ${shY + 15} Q${shX + 20} ${shY + 22} ${shX + 10} ${shY + 26} Q${shX} ${shY + 22} ${shX} ${shY + 15} L${shX} ${shY + 5} Z" fill="${C.greenBg}" stroke="${C.green}" stroke-width="0.8"/>`;
-
-  const items = copy.privacy.items;
-  const itemSpacing = 44;
-  for (let i = 0; i < items.length; i++) {
-    const iy = sy + 50 + i * itemSpacing;
-    s += checkCircle(sx + 30, iy + 4, 9);
-    s += `<text x="${sx + 48}" y="${iy + 1}" font-family="${FT_BODY}" font-size="${FS.itemTitle}" font-weight="600" fill="${C.text}">${esc(items[i])}</text>`;
-    if (i < items.length - 1) {
-      s += `<line x1="${sx + 16}" y1="${iy + 24}" x2="${sx + sw - 16}" y2="${iy + 24}" stroke="${C.borderLight}" stroke-width="0.6"/>`;
-    }
-  }
+function privacy(copy, ff) {
+  const sx = M + 2 * (BOT_W + BOT_GAP), sy = BOT_Y, sw = UW - 2 * (BOT_W + BOT_GAP);
+  let s = card(sx, sy, sw, BOT_H) + sectionTitle(sx, sy, C.emerald600, copy.privacy.title, ff);
+  const shx = sx + sw - 44, shy = sy + 16;
+  s += `<path d="M${shx + 11} ${shy} L${shx + 22} ${shy + 5} L${shx + 22} ${shy + 15} Q${shx + 22} ${shy + 23} ${shx + 11} ${shy + 27} Q${shx} ${shy + 23} ${shx} ${shy + 15} L${shx} ${shy + 5} Z" fill="${C.emerald50}" stroke="${C.emerald500}" stroke-width="1.4"/>`;
+  s += `<path d="M${shx + 6.5} ${shy + 13.5} L${shx + 10} ${shy + 17} L${shx + 16} ${shy + 10}" fill="none" stroke="${C.emerald600}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+  copy.privacy.items.forEach((t, i) => {
+    const cy = sy + 64 + i * 36;
+    s += `<circle cx="${sx + 32}" cy="${cy}" r="10" fill="${C.emerald500}"/>`;
+    s += `<path d="M${sx + 27.5} ${cy + 0.2} L${sx + 30.8} ${cy + 3.4} L${sx + 36.4} ${cy - 3}" fill="none" stroke="${C.white}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+    s += `<text x="${sx + 54}" y="${cy + 5}" font-family="${ff}" font-size="13.5" font-weight="400" fill="${C.gray800}">${esc(t)}</text>`;
+  });
   return s;
 }
 
-// ---------------------------------------------------------------------------
-// Main SVG
-// ---------------------------------------------------------------------------
+function footer(copy, ff) {
+  const cy = FOOT_Y + FOOT_H / 2;
+  let s = `<rect x="${M}" y="${FOOT_Y}" width="${UW}" height="${FOOT_H}" rx="14" fill="url(#tile-grad)"/>`;
+  s += `<circle cx="${M + 30}" cy="${cy}" r="15" fill="${C.white}" opacity="0.18"/>`;
+  s += `<path d="M${M + 30} ${cy - 8} L${M + 37} ${cy - 4.6} L${M + 37} ${cy + 1.6} Q${M + 37} ${cy + 6.8} ${M + 30} ${cy + 9} Q${M + 23} ${cy + 6.8} ${M + 23} ${cy + 1.6} L${M + 23} ${cy - 4.6} Z" fill="none" stroke="${C.white}" stroke-width="1.7" stroke-linejoin="round"/>`;
+  s += `<text x="${M + 58}" y="${cy + 5.2}" font-family="${ff}" font-size="15" font-weight="700" fill="${C.white}">${esc(copy.footer.title)}</text>`;
+  const tw = measureText(copy.footer.title, 15, true);
+  s += `<text x="${M + 58 + tw + 24}" y="${cy + 4.6}" font-family="${ff}" font-size="13" font-weight="400" fill="${C.white}" opacity="0.88">${esc(copy.footer.desc)}</text>`;
+  return s;
+}
+
 function introSvg(locale) {
   const copy = COPY[locale];
+  const ff = fontStack(locale);
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg width="1280" height="800" viewBox="0 0 1280 800" fill="none" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <filter id="shadow" x="-3%" y="-3%" width="106%" height="114%">
-      <feDropShadow dx="0" dy="2" stdDeviation="4" flood-color="#0f172a" flood-opacity="0.07"/>
-    </filter>
-  </defs>
-  <rect width="1280" height="800" fill="${C.canvas}"/>
-  ${topSection(copy)}
-  ${featureCards(copy)}
-  ${browserMockup(copy)}
-  ${rightFeatures(copy)}
-  ${useCasesSection(copy)}
-  ${howItWorksSection(copy)}
-  ${privacySection(copy)}
+<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" fill="none" xmlns="http://www.w3.org/2000/svg">
+  ${commonDefs()}
+  <rect width="${W}" height="${H}" fill="url(#bg-light)"/>
+  ${header(copy, ff)}
+  ${leftCards(copy, ff)}
+  ${center(copy, locale, ff)}
+  ${rightCards(copy, ff)}
+  ${useCases(copy, ff)}
+  ${howItWorks(copy, ff)}
+  ${privacy(copy, ff)}
+  ${footer(copy, ff)}
 </svg>`;
 }
 
 // ---------------------------------------------------------------------------
-// Render at 2x resolution
+// Render at exact 1280×800 (Chrome Web Store + brand-assets test requirement)
 // ---------------------------------------------------------------------------
-const RENDER_WIDTH = 2560;
-
-async function renderPng(svg, relativePath) {
+async function renderPng(svg, relativePath, locale) {
   const target = path.join(ROOT, relativePath);
   await mkdir(path.dirname(target), { recursive: true });
   const renderer = new Resvg(svg, {
-    fitTo: { mode: 'width', value: RENDER_WIDTH },
-    font: {
-      loadSystemFonts: true,
-      defaultFontFamily: 'Georgia',
-    },
+    fitTo: { mode: 'width', value: W },
+    font: resvgFontOptions(locale),
   });
-  await writeFile(target, renderer.render().asPng());
+  const png = renderer.render().asPng();
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await writeFile(target, png);
+      return;
+    } catch (err) {
+      if (attempt >= 6) throw err;
+      await new Promise((r) => setTimeout(r, 400 * attempt));
+    }
+  }
 }
 
 async function generate() {
   await mkdir(BRAND_DIR, { recursive: true });
-  console.log(`Generating store-extension-intro-en.png (${RENDER_WIDTH}px) ...`);
-  await renderPng(introSvg('en'), 'branding/assets/store-extension-intro-en.png');
-  console.log(`Generating store-extension-intro-zh-CN.png (${RENDER_WIDTH}px) ...`);
-  await renderPng(introSvg('zh'), 'branding/assets/store-extension-intro-zh-CN.png');
+  console.log('Generating store-extension-intro-en.png (1280×800) ...');
+  await renderPng(introSvg('en'), 'branding/assets/store-extension-intro-en.png', 'en');
+  console.log('Generating store-extension-intro-zh-CN.png (1280×800) ...');
+  await renderPng(introSvg('zh'), 'branding/assets/store-extension-intro-zh-CN.png', 'zh');
   console.log('Done.');
 }
 

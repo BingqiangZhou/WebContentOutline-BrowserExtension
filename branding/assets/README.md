@@ -1,14 +1,15 @@
 # Web TOC Assistant Brand Assets
 
-Generated with `npm run assets:brand`.
+Generated with `npm run assets:brand` and `npm run assets:intro`.
 
 ## Design System
 
 All promotional assets use a consistent indigo-themed design language:
 
-- **Primary**: Indigo (`#4F46E5` / `#6366F1`) with accent colors — Emerald (`#10B981`), Amber (`#F59E0B`), Red (`#EF4444`)
-- **Background**: Light gradient from `#EEF2FF` to `#F3F4F6`
-- **Typography**: Inter (preferred) / Arial / PingFang SC with weight hierarchy
+- **Primary**: Indigo (`#4F46E5` / `#6366F1`) with Violet (`#7C3AED`) and accent colors — Emerald (`#10B981`), Amber (`#F59E0B`), Rose (`#E11D48`)
+- **Background**: Light gradient from `#F6F7FF` to `#E9EDFC`; saturated indigo gradient with soft glow shapes for the tiles
+- **Typography**: Chinese art uses **Microsoft YaHei** (Regular / Bold, one family for CJK + Latin); English art uses **Segoe UI**. Do not list a Latin-only font first in Chinese art — resvg resolves fonts per family, not per glyph, and falls back to an arbitrary thin CJK font. Only the 400 and 700 weights exist for YaHei.
+- **Mock UI**: Every image shows the same realistic documentation page and the real Edge Dock panel (single-row toolbar, collapse chevrons, real heading text) — shared by `branding/scripts/brand-common.mjs`
 - **Cards**: White with subtle drop shadows, rounded corners
 - **Brand icon**: Document outline mark re-colored in indigo for promotional materials
 

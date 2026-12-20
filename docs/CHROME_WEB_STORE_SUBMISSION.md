@@ -29,13 +29,14 @@ Due to the Host Permission, your extension may require an in-depth review which 
 ## storage justification *
 
 ```text
-The "storage" permission is used to persist user preferences locally in chrome.storage.local. Specifically, it stores three categories of data, all of which remain on the user's device and are never transmitted externally:
+The "storage" permission persists user preferences locally in chrome.storage.local across four keys, all remaining on the user's device and never transmitted externally:
 
-1. tocSiteEnabledMap — per-site (origin) enable/disable state, so the extension remembers whether the user has activated the TOC for a given website.
-2. tocConfigs — per-site selector configurations (CSS/XPath expressions), saved when users customize which elements to include in the TOC via the built-in element picker or Site Configuration dialog.
-3. tocBadgePosMap — per-host dock position and edge side (`anchorX`), so the edge dock remembers where the user last dragged or moved it.
+1. tocSiteEnabledMap — per-site (origin) enable/disable state, so the extension remembers which websites have the TOC enabled.
+2. tocConfigs — per-site CSS/XPath selector configurations and site options (disabling AI chat mode or merging H1–H6 sub-headings), saved via the element picker, Site Configuration dialog, or Options page.
+3. tocBadgePosMap — per-host edge dock position, side (`anchorX`), pinned state, and minimized list state.
+4. tocPrefs — global preferences (theme, default dock side, max heading level, panel width, default pinned state, prompts-only default), also exportable/importable as local JSON on the Options page.
 
-All data is stored locally on the user's device. No data is sent to any external server or third party.
+All data stays locally on the user's device. No data is sent to any external server or third party.
 ```
 
 ## tabs justification *
@@ -94,8 +95,9 @@ The extension stores only user preference data in chrome.storage.local on the us
 | Storage Key | Data Description | Purpose |
 |---|---|---|
 | `tocSiteEnabledMap` | Map of website origins to boolean (enabled/disabled) | Remember which sites the user has enabled the TOC for |
-| `tocConfigs` | Per-site CSS/XPath selector configurations | Persist custom element selectors chosen via the element picker or Site Configuration dialog |
-| `tocBadgePosMap` | Map of hosts to `{x, y, anchorX}` coordinates | Remember the dragged vertical position and left/right side of the edge dock per site |
+| `tocConfigs` | Per-site CSS/XPath selector configurations and site options | Persist custom element selectors and per-site behavior toggles chosen via the element picker, Site Configuration dialog, or Options page |
+| `tocBadgePosMap` | Map of hosts to `{x, y, anchorX, pinned, listHidden}` state | Remember the dragged vertical position, left/right side, pinned state, and minimized list state of the edge dock per site |
+| `tocPrefs` | Global preferences object (`theme`, `defaultSide`, `maxHeadingLevel`, `panelWidth`, `promptsOnly`, `defaultPinned`) | Remember global appearance and behavior defaults configured on the Options page or resized in-page |
 
 ### Does your extension use analytics or tracking?
 

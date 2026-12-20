@@ -32,7 +32,7 @@ Web TOC Assistant (网页目录助手) is a Manifest V3 browser extension that a
 - Changes to `entrypoints/background.ts`: rebuild and reload the extension
 
 ### Testing
-Automated checks use Vitest: run `npm run test`. Suites live in `checks/**/*.test.mjs` (see `vitest.config.ts`) as plain `.mjs` files — static source assertions plus `node:vm` sandbox evaluation of production modules; shared helpers in `checks/test-helpers.mjs`. Prefer executing the real module in a sandbox over asserting on source text when both are possible. Real-browser regression smoke tests live in `tests/browser-smoke/run.mjs` (`npm run test:browser`, requires a built `.output/chrome-mv3` and Playwright Chromium): they load the real MV3 extension, inspect its closed Shadow DOM over CDP, and verify onboarding, article content-region filtering, 5 AI chatbot DOM snapshots (plus live streaming append), outline search, and teardown. CI (`.github/workflows/ci.yml`) runs `npm run build` and `wxt build -b firefox` on every push to `dev`/`main` and on pull requests.
+Automated checks use Vitest: run `npm run test`. Suites live in `checks/**/*.test.mjs` (see `vitest.config.ts`) as plain `.mjs` files — static source assertions plus `node:vm` sandbox evaluation of production modules; shared helpers in `checks/test-helpers.mjs`. Prefer executing the real module in a sandbox over asserting on source text when both are possible. Real-browser regression smoke tests live in `tests/browser-smoke/run.mjs` (`npm run test:browser`, requires a built `.output/chrome-mv3` and Playwright Chromium): they load the real MV3 extension, inspect its closed Shadow DOM over CDP, and verify onboarding, article content-region filtering, 5 AI chatbot DOM snapshots (plus live streaming append), the single-row direct toolbar without search box, and teardown. CI (`.github/workflows/ci.yml`) runs `npm run build` and `wxt build -b firefox` on every push to `dev`/`main` and on pull requests.
 
 ## Architecture
 
@@ -85,7 +85,6 @@ Only a few window globals remain for compatibility/debugging:
 - Manages per-site opt-in enable state in `chrome.storage.local` → `tocSiteEnabledMap` (only an explicit `true` entry enables a site; absent means disabled)
 - Updates extension icon (enabled=blue, disabled=gray) and shows a `+` hint badge on known AI chat sites that are not yet enabled
 - Opens `options.html` on fresh install (`reason === 'install'`) for first-run onboarding
-- Handles keyboard shortcuts (`commands`: `_execute_action` toggles the current site, `toggle-panel` sends `OPEN_PANEL` to expand the outline and focus its filter box on enabled sites)
 - Uses the 2-argument Promise form of `browser.tabs.sendMessage` so both Chrome MV3 and Firefox MV3 work without callback signature errors
 - Injects `content-scripts/toc.js` via `browser.scripting` (only that file: the content script fetches `content-scripts/toc.css` itself — `cssInjectionMode: 'ui'`, web-accessible — into its shadow root)
 - Cross-tab synchronization for same origin
@@ -93,9 +92,9 @@ Only a few window globals remain for compatibility/debugging:
 - Binds every state-changing message to its sender: a content script may only change the state and the config of its own site; one of the extension's own pages (the options page) may name any. The distinction is `isFromExtensionPage()` — decided by the sender document's URL, never by `sender.tab`, which an options page opened in a tab has too
 
 **`entrypoints/options/`** - Options page (extension page)
-- Shows a 3-step getting-started guide, one-click enable buttons for known AI chat sites (`CHATBOT_ADAPTERS` entries with `origins`), the per-site opt-in state from `tocSiteEnabledMap`, and the selector configs from `tocConfigs`; site-level actions stay available via the toolbar icon on the page itself
+- Shows a 3-step getting-started guide, one-click enable buttons for known AI chat sites (`CHATBOT_ADAPTERS` entries with `origins`), global preferences (`tocPrefs`: theme, default side, max heading level, default pinned, prompts-only), the per-site opt-in state from `tocSiteEnabledMap`, manual CSS/XPath selector config creation and management from `tocConfigs`, and local JSON backup export/import
 - Follows storage while open (`storage.onChanged` re-renders a list, returning keyboard focus to the same row) — the toolbar icon and the in-page config dialog change it behind the page's back. Each list renders under a generation: a render that is still awaiting storage gives way when a newer one starts, so overlapping renders (a storage event plus the page's own refresh) cannot duplicate rows
-- Writes only through the background (`PERSIST_ACTIVE_STATE`, `MUTATE_CONFIG` `clear-site`), so its changes are serialized with the in-page dialog's. A refused write is reported and the list is put back to the stored state
+- Writes only through the background (`PERSIST_ACTIVE_STATE`, `REMOVE_SITE_ENABLED`, `MUTATE_CONFIG`, `MUTATE_PREFS`, `IMPORT_DATA`), so its changes are serialized with the in-page dialog's. A refused write is reported and the list is put back to the stored state
 
 **`src/content.ts`** - Content script bootstrap
 - Checks site enable state on load
@@ -114,8 +113,8 @@ Only a few window globals remain for compatibility/debugging:
 
 **2. Configuration Management (`core/config-manager.ts`)**
 - Storage: `chrome.storage.local` → key: `tocConfigs`
-- Per-site URL pattern matching (wildcards supported)
-- Selector management (CSS/XPath)
+- Per-site URL pattern matching (wildcards supported), saved selector management (CSS/XPath), and per-site toggles (`disableChatbot`, `includeHeadings`)
+- In-page Site Configuration dialog edits URL pattern, removes saved selectors, toggles per-site flags, and clears site config; manual CSS/XPath selector entry lives on the Options page
 - Config change notification via callback pattern (`setOnConfigChanged` / `_onConfigChanged`)
 - No dock `side` in a config: the dock's side is the per-host position the dock saves itself in `tocBadgePosMap.anchorX`. A `side` left in a stored config by an older version is dropped when the config is read
 - Selector validation has two copies that must refuse and allow exactly the same expressions: `isSafeXPathExpression()` in `utils/core-utils.ts` (content, shown as "Invalid selector" in the dialog) and `isHighRiskBroadXPathExpression()` in `shared/primitives.ts` (background, which would otherwise answer a bare "Operation failed"). XPath refused: a bare descendant star (`//*`, `.//*`, `//*/*`), everything under `html`/`body` (`//html/*`, `//body/*`), and the explicit descendant axis (`descendant::*`). XPath allowed: a star with a predicate (`//*[@id='main']//h2`). CSS: only an exact broad selector (`*`, `html *`, `body *`, `:root *`) is refused. `checks/stability-performance.test.mjs` pins the parity of the XPath copies
@@ -158,7 +157,9 @@ Split into three focused modules:
       selectors: [
         { type: "css", expr: "h1, h2, h3" },
         { type: "xpath", expr: "//*[@id='main']//h2" }
-      ]
+      ],
+      disableChatbot: false,
+      includeHeadings: false
     }
   ],
   "tocSiteEnabledMap": {
@@ -166,7 +167,15 @@ Split into three focused modules:
     "https://another.com": false
   },
   "tocBadgePosMap": {
-    "example.com": { "x": 1920, "y": 300, "anchorX": "right" }
+    "example.com": { "x": 1920, "y": 300, "anchorX": "right", "pinned": false, "listHidden": false }
+  },
+  "tocPrefs": {
+    "theme": "system",
+    "defaultSide": "right",
+    "maxHeadingLevel": 6,
+    "panelWidth": 320,
+    "promptsOnly": false,
+    "defaultPinned": false
   }
 }
 ```
@@ -185,7 +194,7 @@ Split into three focused modules:
 
 - All UI mounts inside a single **closed** Shadow DOM root (`ui/shadow-root.ts`); the CSS is fetched at runtime and loaded via a constructable stylesheet (`adoptedStyleSheets`, with a `<style>` fallback) — host-page CSS cannot reach the extension's UI, and page scripts cannot reach it either (`host.shadowRoot` is `null`). Extension code reads the root through `getTocShadowRootSync()`, never through `.shadowRoot`
 - `:host { all: initial }` defends inherited properties at the shadow boundary; a per-element `all: unset` reset neutralizes browser UA defaults on buttons/textareas
-- CSS custom properties for light/dark theming (driven by `prefers-color-scheme`)
+- CSS custom properties for light/dark theming (driven by `prefers-color-scheme`, explicit `light`/`dark`, or `auto` host-page luminance matching from `tocPrefs.theme`)
 - Per-element reset: `.toc-floating, .toc-floating *, .toc-edge-dock, .toc-edge-dock * { all: unset !important; }` (the site-config dialog's own controls get theirs in separate rules, since a `<select>`/`<input>` must keep its native border and arrow)
 - Styles also use `!important` as a secondary defense
 - The reduced-motion block (`@media (prefers-reduced-motion: reduce)`) MUST stay the last block: it has the same specificity as the component rules that set the transitions and only wins by coming later
@@ -230,16 +239,16 @@ Split into three focused modules:
 Edit `utils/toc-builder.ts` - handles selector execution, filtering, and item mapping
 
 ### Modifying UI components
-- Floating panel: `ui/floating-panel.ts` (title-free TOC card rendering, live outline search/filter when 8+ items, inline helpers)
-- Edge dock: `ui/edge-dock.ts` (edge toolbar, live outline preview, hover preview, pinned state, vertical dragging)
+- Floating panel: `ui/floating-panel.ts` (TOC card rendering, single-row top action toolbar, collapsible hierarchy, prompts/custom-only filter, resize handle, themed scrollbars)
+- Edge dock: `ui/edge-dock.ts` (live outline preview synced with prompts-only filter, hover preview, pinned state, minimized list-hidden state, vertical dragging)
 - Active item tracker: `core/active-item-tracker.ts` (shared reading-position observer for collapsed and expanded states)
-- Element picker: `ui/element-picker.ts` (hover highlighting, click selection)
+- Element picker: `ui/element-picker.ts` (hover highlighting, ArrowUp/Down hierarchy stepping, live preview, click selection)
 
 ### Adding new storage keys
 Use `chrome.storage.local` - follow existing patterns in `utils/storage.ts` for storage wrappers. Add the key name to `STORAGE_KEYS` in `utils/constants.ts`.
 
 ### Per-site state changes
-Use `tocSiteEnabledMap` for enable/disable, `tocConfigs` for selectors, `tocBadgePosMap` for the dock's side and vertical position per host
+Use `tocSiteEnabledMap` for enable/disable, `tocConfigs` for selectors and per-site flags, `tocBadgePosMap` for per-host dock side, vertical position, pinned and list-hidden state, and `tocPrefs` for global preferences
 
 ### Building and packaging
 Run `npm run build` to:

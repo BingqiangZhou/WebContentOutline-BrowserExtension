@@ -79,22 +79,6 @@
     "message": "Delete this selector",
     "description": "Tooltip for delete selector button"
   },
-  "configAddSelectorTitle": {
-    "message": "Add selector",
-    "description": "Heading of the manual selector add form"
-  },
-  "configSelectorTypeCss": {
-    "message": "CSS",
-    "description": "Option label for a CSS selector"
-  },
-  "configSelectorTypeXpath": {
-    "message": "XPath",
-    "description": "Option label for an XPath expression"
-  },
-  "configSelectorExprLabel": {
-    "message": "Selector expression",
-    "description": "Accessible label for the selector expression input"
-  },
   "configSelectorPlaceholder": {
     "message": "e.g. h2, .section-title",
     "description": "Placeholder for the selector expression input"

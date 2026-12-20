@@ -7,7 +7,7 @@
 
 **[English](README.md)** | [中文](README_CN.md)
 
-An interactive, local-only floating table of contents for **AI chat conversations** (ChatGPT, Claude, Gemini, DeepSeek, Kimi, Perplexity, Grok, Mistral, NotebookLM, Qwen, Agnes) and **any long webpage** — zero telemetry, opt-in per site.
+An interactive, local-only floating table of contents for **AI chat conversations** (ChatGPT, Claude, Gemini, DeepSeek, Kimi, Perplexity, Grok, Mistral, NotebookLM, Qwen, Doubao, Yuanbao, ChatGLM / Z.ai, Poe, Google AI Studio, Agnes) and **any long webpage** — zero telemetry, opt-in per site.
 
 <p align="left">
   <img src="branding/assets/store-extension-intro-en.png" alt="Web TOC Assistant" width="800"/>
@@ -16,30 +16,29 @@ An interactive, local-only floating table of contents for **AI chat conversation
 ## ✨ Key Features
 
 ### 🎯 TOC Generation
-- **Default Header Recognition**: Automatically uses page header structure (h1-h6 tags) when no selectors are configured
+- **Default Header Recognition**: Automatically uses page header structure (h1-h6 tags) with collapsible hierarchy and configurable maximum heading depth
 - **Automatic Content Region Detection**: Intelligently identifies the main content area of a page, filtering out navigation bars, sidebars, and footers for more accurate TOC headings
-- **Chatbot Page Detection**: Automatically recognizes ChatGPT, Claude, Gemini, DeepSeek, Kimi, Agnes and other AI chatbot pages, generating conversation-turn-based TOC
+- **Chatbot Page Detection**: Automatically recognizes ChatGPT, Claude, Gemini, DeepSeek, Kimi, Perplexity, Grok, Mistral, NotebookLM, Qwen, Doubao, Yuanbao, ChatGLM / Z.ai, Poe, Google AI Studio, Agnes and other AI chatbot pages, generating conversation-turn-based outlines with a one-click prompts-only filter
 - **Enhanced Visibility Detection**: Advanced element filtering using computed styles, bounding rects, and parent clipping detection to ensure only truly visible elements are included
 - **Automatic Filtering**: Automatically filters hidden elements (display:none, visibility:hidden, opacity:0), zero-size elements, and overflow-clipped content
-- **Custom Selectors**: Supports CSS and XPath selectors to adapt to various website structures
+- **Custom Selectors & Heading Merge**: Supports CSS and XPath selectors, with an option to also merge page H1–H6 headings as sub-headings beneath picked custom elements
 - **Real-time Updates**: Automatically regenerates TOC when page content changes (400ms debounce; 1200ms while a chatbot response is streaming)
 
 ### 🎪 Visual Element Picker
-- **Hover Highlighting**: Real-time highlighting of target elements as you move your mouse
-- **One-click Selector Generation**: Automatically generates CSS selector when you click an element
-- **Manual Selector Entry**: Type CSS or XPath selectors by hand in the Site Configuration dialog
-- **Config Saving**: Saves selectors as site-specific configurations
+- **Hover Highlighting & Hierarchy Adjustment**: Real-time highlighting as you move your mouse, plus `ArrowUp`/`ArrowDown` to step to parent or child elements
+- **Smart Selector Generation**: Automatically generates CSS selectors with live match preview and one-click toggle between exact and similar-sibling matching
+- **Flexible Config Saving**: Save as site configuration (choose Replace or Append when rules already exist), with an option to include page H1–H6 sub-headings
+- **Manual Selector Entry**: Add CSS or XPath selectors by hand on the Options page
 - **Automatic Exclusion**: Automatically excludes extension's own UI elements
 
 ### 📍 Flexible UI Interaction
-- **Edge Dock**: Detached circular settings entry plus a compact TOC preview on the left or right edge
-- **Live Outline Preview**: Collapsed TOC bars reflect heading levels, highlight the current reading position, and navigate directly when clicked
-- **Hover Preview**: Hover over the outline bars to expand the TOC inward; moving away restores the bars automatically
-- **Vertical Dragging**: Drag the dock up and down with mouse, touch, or stylus
-- **Position Memory**: Remembers dock side and vertical position per domain and constrains the dock after window resize
-- **Keyboard Shortcuts**: Toggle the TOC for the current site (`Alt+Shift+T`) or open the outline with search focused (`Alt+Shift+O`); customizable in browser extension shortcut settings
-- **Outline Search**: Built-in live filter box on longer outlines (8+ items) — especially useful in long AI conversations; `Escape` clears the query first and closes on the second press
-- **Smooth Scrolling**: Smooth scroll to content when clicking TOC items
+- **Edge Dock**: Compact TOC outline preview attached to the left or right viewport edge, with all quick actions integrated into the expanded panel's single-row top toolbar
+- **Live Outline Preview**: Collapsed TOC bars reflect heading levels (and respect the prompts-only filter), highlight the current reading position, and navigate directly when clicked
+- **Hover Preview, Pin & Minimize**: Hover over the outline bars to expand the TOC inward and move away to collapse; click Pin to keep the panel open while reading, or click Hide List to minimize down to a single edge line
+- **Resizable Panel & Themes**: Drag the panel edge to resize its width; choose Follow system, Light, Dark, or Match page (auto page-luminance) theme with matching themed scrollbars
+- **Vertical Dragging**: Drag the dock (or the expanded panel's top drag grip) up and down with mouse, touch, or stylus
+- **Position & State Memory**: Remembers dock side, vertical position, pinned state, and minimized-list state per domain and constrains the dock after window resize
+- **Smooth Scrolling**: Smooth scroll to content when clicking TOC items, with active item auto-scroll inside the panel
 - **Empty-page Awareness**: The dock hides itself on pages with no outline content and no custom selectors, and returns as soon as headings appear
 
 ### 🔄 Navigation Experience
@@ -51,14 +50,14 @@ An interactive, local-only floating table of contents for **AI chat conversation
 
 ### ⚙️ Site Configuration Management
 - **Wildcard Matching**: URL pattern matching with wildcard support (e.g., `https://example.com/*`)
-- **Local Storage**: Configuration and site enable state saved in `chrome.storage.local`
-- **Config Management**: View, add (CSS/XPath), and clear site configurations
+- **Local Storage**: Configuration, preferences, dock state, and site enable state saved in `chrome.storage.local`
+- **In-page Site Config & Options Page**: Review/remove saved selectors, edit URL patterns, toggle per-site options (disable AI chat mode, merge H1–H6 sub-headings), and clear configs in-page; add manual CSS/XPath rules on the Options page
 - **Multi-selector Support**: Configure multiple CSS/XPath selectors per site
 
 ### 🌐 Multi-site Control
 - **Per-site Opt-in & First-Run Guide**: The TOC is off by default; a fresh install opens the Options page with a 3-step quick-start guide and one-click enablement for popular AI chat sites
 - **AI Chat Hint Badge**: Known AI chat sites that are not yet enabled display a subtle `+` badge on the toolbar icon so you know one click enables conversation outlines
-- **Options Page**: Review and undo per-site activation, one-click enable AI chat sites, and clear selector configs globally (extension details → Extension options)
+- **Options Page & Backup**: Review and toggle per-site activation, one-click enable AI chat sites, customize global preferences (theme, default side, max heading level, default pinned, prompts-only), manage selector configs, and export/import local JSON backups (extension details → Extension options)
 - **Icon Status Indicator**: The transparent white-document toolbar icon turns black when enabled and gray when disabled
 - **Cross-tab Sync**: Automatic state synchronization across tabs of the same site
 
@@ -95,13 +94,14 @@ The TOC is **opt-in per site**: it only runs on sites where you have enabled it,
 #### 2. Expand TOC Panel
 
 **How**:
-- Desktop: Hover over the outline bars to expand the TOC; move away from both the bars and list to collapse it
+- Desktop: Hover over the outline bars to expand the TOC; move away from both the bars and list to collapse it, or click the Pin button in the panel top toolbar to keep it open
+- Minimize: Click the Hide List button in the panel top toolbar to collapse the preview down to a single slim edge line; click again to restore
 - Touch devices: Tap the TOC area to toggle a temporary panel, then tap outside to collapse it
 - Collapsed state: Click a horizontal outline bar to navigate directly without pinning the panel open
 
 **Default Behavior**:
-- Automatically recognizes h1-h6 headers on the page
-- Displays floating panel on left or right side
+- Automatically recognizes h1-h6 headers on the page (with collapsible child headings)
+- Displays floating panel on left or right side (width adjustable by dragging the inner edge)
 - Shows current page content structure
 
 #### 3. Quick Navigation
@@ -119,11 +119,11 @@ The TOC is **opt-in per site**: it only runs on sites where you have enabled it,
 
 **Steps**:
 1. Expand the TOC panel
-2. Click the settings icon in the edge dock, then click "Pick Element"
-3. Move mouse over the page - target elements will be highlighted
+2. Click the "Pick Element" button in the panel top toolbar
+3. Move mouse over the page - target elements will be highlighted (press `ArrowUp`/`ArrowDown` to adjust to parent/child elements)
 4. Click the element you want to identify
-5. CSS selector is auto-generated and previewed
-6. Click "Save as Site Config" to save selector as current site configuration
+5. CSS selector is auto-generated with a live match preview; optionally switch between exact/similar match or check "Also include page H1–H6 as sub-headings"
+6. Click "Save as Site Config" (or "Replace existing" / "Append" if selectors already exist for this site)
 
 **Notes**:
 - Press ESC to cancel pick mode
@@ -133,21 +133,22 @@ The TOC is **opt-in per site**: it only runs on sites where you have enabled it,
 
 #### 5. Manage Site Configuration
 
-**How**: Click the settings icon in the edge dock, then click "Site Configuration"
+**How**: Expand the TOC panel and click the "Site Config" button in the top toolbar
 
 **Functions**:
-- View all configurations for current site
-- Clear current site configuration
-- View URL matching rules
+- View and edit the URL matching pattern (same-origin wildcards supported)
+- View, delete individual selectors, or clear current site configuration (with confirmation)
+- Toggle per-site options: disable AI chat mode, or merge page H1–H6 sub-headings with custom selectors
+- To enter CSS or XPath selectors manually, open the extension Options page
 
 #### 6. Adjust Dock Position
 
 **How**:
-- Drag either dock icon vertically
-- Use "Move to left side" or "Move to right side" in quick settings to switch edges
+- Drag the collapsed edge dock vertically, or drag the grip handle in the expanded panel's top toolbar
+- Click the "Move to left side" / "Move to right side" button in the panel top toolbar to switch edges
 
 **Effect**:
-- Dock position and side are remembered per domain
+- Dock position, side, pinned state, and minimized state are remembered per domain
 - Automatically restores on page refresh or next visit
 - Keeps the dock attached to the selected edge with safe top and bottom margins
 - On window resize, the vertical position is constrained to the visible viewport
@@ -155,7 +156,7 @@ The TOC is **opt-in per site**: it only runs on sites where you have enabled it,
 
 #### 7. Refresh TOC
 
-**How**: Click the settings icon in the edge dock, then click "Refresh"
+**How**: Expand the TOC panel and click the "Refresh" button in the top toolbar
 
 **When to use**:
 - After dynamic page content changes
@@ -164,7 +165,7 @@ The TOC is **opt-in per site**: it only runs on sites where you have enabled it,
 #### 8. Side Switching
 
 **How**:
-- Open quick settings and click "Move to left side" or "Move to right side"
+- Expand the TOC panel and click the "Move to left side" / "Move to right side" button in the top toolbar
 
 **Effect**:
 - The dock moves to the selected side of the viewport
@@ -208,13 +209,12 @@ For complex page structures, you can use XPath:
 #### Edge Dock
 
 **Effect**:
-- Hover previews the TOC without changing saved expanded state
-- The collapsed outline preview shows up to 12 nearby headings; deeper headings use shorter indented bars
+- Hover previews the TOC without changing saved pinned state
+- The collapsed outline preview shows up to 12 nearby headings (synced with the prompts-only filter); deeper headings use shorter indented bars
 - Clicking a collapsed outline bar navigates directly without pinning the card open
-- Moving away from the bars and list restores the collapsed outline automatically
+- Moving away from the bars and list restores the collapsed outline automatically (unless pinned)
 - Touch devices can temporarily toggle the card and dismiss it by tapping outside
-- Quick settings expose refresh, element picker, site configuration, and side switching
-- The detached circular settings button uses the extension's monochrome list mark
+- The expanded panel's single-row top toolbar provides direct actions: pin/unpin, hide/show outline list, prompts/custom-only filter (when applicable), side switching, vertical drag grip, element picker, site configuration, and refresh
 
 ## 🛠️ Technical Implementation
 
@@ -227,7 +227,7 @@ For complex page structures, you can use XPath:
 ├── package.json               # Node.js metadata
 ├── entrypoints/               # WXT extension entrypoints
 │   ├── background.ts          # Background service worker entry
-│   ├── options/               # Options page (per-site activation, selector configs)
+│   ├── options/               # Options page (quick-start, AI chat enable, preferences, sites, selectors, backup)
 │   └── toc.content/           # Runtime-registered content script
 │       ├── index.ts           # Content script entry
 │       └── style.css          # Content script styles
@@ -255,9 +255,9 @@ For complex page structures, you can use XPath:
 │   ├── shared/                # Shared between contexts
 │   │   └── primitives.ts      # Shared storage, config, and UI state utilities
 │   ├── ui/                    # UI components
-│   │   ├── edge-dock.ts       # Edge-docked toolbar and hover-only TOC state
-│   │   ├── element-picker.ts  # Element picker
-│   │   └── floating-panel.ts  # Shared lightweight TOC list card (inline helpers)
+│   │   ├── edge-dock.ts       # Edge-docked outline preview, hover-to-expand, pinned & minimized states
+│   │   ├── element-picker.ts  # Visual element picker with hierarchy adjustment & live preview
+│   │   └── floating-panel.ts  # TOC list card, single-row top action toolbar, collapsible hierarchy & resize handle
 │   └── core/                  # Core logic
 │       ├── config-manager.ts  # Configuration management
 │       ├── dom-watcher.ts     # MutationObserver wrapper
@@ -332,7 +332,9 @@ Site configuration is stored in `chrome.storage.local`:
         { "type": "css", "expr": "h1, h2, h3, h4, h5, h6" },
         { "type": "css", "expr": ".article-title, .section-header" },
         { "type": "xpath", "expr": "//article//h2[@class='title']" }
-      ]
+      ],
+      "disableChatbot": false,
+      "includeHeadings": false
     }
   ],
   "tocSiteEnabledMap": {
@@ -340,7 +342,15 @@ Site configuration is stored in `chrome.storage.local`:
     "https://another.com": false
   },
   "tocBadgePosMap": {
-    "example.com": { "x": 100, "y": 200, "anchorX": "right" }
+    "example.com": { "x": 100, "y": 200, "anchorX": "right", "pinned": false, "listHidden": false }
+  },
+  "tocPrefs": {
+    "theme": "system",
+    "defaultSide": "right",
+    "maxHeadingLevel": 6,
+    "panelWidth": 320,
+    "promptsOnly": false,
+    "defaultPinned": false
   }
 }
 ```
@@ -348,8 +358,10 @@ Site configuration is stored in `chrome.storage.local`:
 **Field Description**:
 - `urlPattern`: URL matching pattern with `*` wildcard support
 - `selectors`: Selector array, supports mixing CSS and XPath
+- `disableChatbot` / `includeHeadings`: Optional per-site flags to opt out of AI chat detection or merge page H1–H6 headings beneath custom selector items
 - `tocSiteEnabledMap`: Per-site opt-in map — only an explicit `true` enables a site; an absent entry means disabled
-- `tocBadgePosMap`: Dock anchor position per domain — `x`, `y` and `anchorX` (`left` or `right`). The dock's side lives here, not in `tocConfigs`
+- `tocBadgePosMap`: Dock anchor position and UI state per domain — `x`, `y`, `anchorX` (`left` or `right`), `pinned`, and `listHidden`. The dock's side lives here, not in `tocConfigs`
+- `tocPrefs`: Global preferences (`theme`: `system`/`light`/`dark`/`auto`, `defaultSide`, `maxHeadingLevel`, `panelWidth`, `promptsOnly`, `defaultPinned`)
 
 ## 🎯 Use Cases
 
@@ -435,19 +447,21 @@ Issues and Pull Requests are welcome!
 
 ## 🗺️ Roadmap
 
-### 🔮 v2.0 — AI-Powered Smart TOC
+### ✅ v2.0 — Pure Local, Deterministic Architecture
 
-The next major version is being planned. Core goals:
+In December 2026, we formally archived the earlier on-device LLM/Prompt API v2.0 draft and committed to a **pure local, deterministic** architecture:
 
-- **Remove Classic UI** — ~~Keep only Edge Dock as the single UI mode~~ *(Done — Classic UI removed)*
-- **AI-Powered Content Detection** — Leverage on-device AI models to automatically identify the main content region and generate TOC, replacing manual CSS/XPath selector configuration. This eliminates the need for API keys or cloud services — all AI processing runs locally in the browser
-- **Simplified UI** — Remove manual configuration UI (element picker, site config, action buttons) — the TOC panel becomes a pure navigation tool
-- **Zero-Config Experience** — Install and use immediately, no setup required
-- **Smart Activation** — ~~Add page-type detection so the TOC auto-activates only on text-heavy pages, avoiding clutter on unsuitable pages~~ *(Resolved differently in v1.12 — the extension is now opt-in per site: the TOC appears only on sites you explicitly enable, so non-reading pages are never disturbed.)*
+- **Zero Network & Zero Hardware Gate**: Instant outline generation with no cloud APIs, no API keys, and no heavy on-device model downloads.
+- **Full AI Chat & Webpage Coverage**: Declarative adapters for 16+ AI chat platforms + 3-layer automatic detection cascade, collapsible `H1–H6` hierarchy, enhanced visual element picker, and CSS/XPath selectors.
+- **Clean, Opt-In UX**: Per-site opt-in activation, first-run onboarding, single-row panel top toolbar (pin, hide list, prompts-only filter, side switch, resize), adaptive themes, local JSON backup, and Chrome / Edge / Firefox MV3 support.
 
-> **AI Approach**: We are evaluating on-device AI options that run entirely within the browser — no API keys, no cloud services, no data leaves your machine. The specific technology choice (e.g., Chrome's built-in AI APIs, WebAssembly-based models, or other local inference approaches) is still under investigation to ensure broad compatibility and reliable performance.
+### 🔭 Future Exploration
 
-📄 Detailed design document: [v2 Roadmap](docs/v2-roadmap.md)
+- Expanding declarative AI chat platform adapters and DOM-change resilience
+- Further polish for multi-browser compatibility and real-browser regression coverage
+- Any future AI-assisted enhancement would only be considered after proving clear net benefit over deterministic heuristics in offline evaluation, while keeping local-only privacy guarantees intact
+
+📄 Archived 2026-06 AI-only draft & product direction decision: [v2 Roadmap (Archived)](docs/v2-roadmap.md)
 
 ## 📝 Changelog
 
