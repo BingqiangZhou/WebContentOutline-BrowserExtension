@@ -13,7 +13,7 @@ An interactive, local-only floating table of contents for **any long webpage** a
   <img src="branding/assets/store-extension-intro-en.png" alt="Web TOC Assistant" width="800"/>
 </p>
 
-## 🎬 Promo Video
+## 🎬 Quick Start Video
 
 A 40-second product walkthrough with voice-over (AI-generated narration).
 

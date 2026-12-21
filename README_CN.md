@@ -13,7 +13,7 @@
   <img src="branding/assets/store-extension-intro-zh-CN.png" alt="网页目录助手" width="800"/>
 </p>
 
-## 🎬 宣传片
+## 🎬 快速上手视频
 
 40 秒产品演示，带讲解配音（AI 合成旁白）。
 
