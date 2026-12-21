@@ -7,11 +7,17 @@
 
 **[English](README.md)** | [中文](README_CN.md)
 
-An interactive, local-only floating table of contents for **any long webpage** and **any AI chat window** (ChatGPT, Claude, Gemini, DeepSeek, Agnes, and more) — built for Chrome & Edge (MV3), zero telemetry, opt-in per site.
+An interactive, local-only floating table of contents for **any long webpage** and **any AI chat window** — built for Chrome & Edge (MV3), zero telemetry, opt-in per site.
 
 <p align="left">
   <img src="branding/assets/store-extension-intro-en.png" alt="Web TOC Assistant" width="800"/>
 </p>
+
+## 🎬 Quick Start Video
+
+A 40-second product walkthrough with voice-over (AI-generated narration).
+
+https://github.com/user-attachments/assets/8291009c-fabc-4036-8346-91c9175c0d04
 
 ## ✨ Key Features
 

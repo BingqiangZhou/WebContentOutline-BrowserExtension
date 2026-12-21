@@ -17,7 +17,7 @@ A slim Frosted Indigo outline rail at the page edge keeps navigation one glance 
 ★ Key Features
 
   • Automatic H1–H6 & ARIA headings — On by default with collapsible hierarchy, configurable max heading depth, and 4-layer content-region detection that filters out navbars, sidebars, and footers.
-  • 1-click visual picking for any AI chat — Works on ChatGPT, Claude, Gemini, DeepSeek, Kimi, Qwen, and any other AI chat or custom webpage with zero hardcoded site lists — click one prompt or heading to synthesize a smart CSS selector automatically (with ArrowUp/ArrowDown hierarchy stepping, candidate switching, and live preview).
+  • 1-click visual picking for any AI chat — Works on any AI chat window or custom webpage with zero hardcoded site lists — click one prompt or heading to synthesize a smart CSS selector automatically (with ArrowUp/ArrowDown hierarchy stepping, candidate switching, and live preview).
   • Merged custom items & H1–H6 sub-headings — Picked prompts or custom elements appear as top-level items with clear source markers, with page H1–H6 headings nested cleanly underneath and a 1-click "Selected items only" toggle in the top bar.
   • Optional conversation / content area scoping — Pick a conversation or article container in Site Config (or inside the picker preview) to strictly exclude unrelated sidebar or header headings.
   • Opt-in per site — Off by default everywhere; one click on the toolbar icon toggles the current site, syncing across same-origin tabs and cleanly removing all UI when disabled.

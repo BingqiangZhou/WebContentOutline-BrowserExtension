@@ -28,7 +28,7 @@ const COPY = {
     ],
     features: [
       { title: 'Auto H1–H6 Outline', desc: 'Collapsible heading tree with smart main-content detection.', color: C.indigo600, icon: 'doc' },
-      { title: 'Works on Any AI Chat', desc: 'Pick one prompt in ChatGPT, Claude, Gemini or any chat.', color: C.violet600, icon: 'chat' },
+      { title: 'Works on Any AI Chat', desc: 'Pick one prompt — every prompt becomes an outline.', color: C.violet600, icon: 'chat' },
       { title: 'Edge Dock & Toolbar', desc: 'Hover to preview, pin open, hide the list, resize width.', color: C.indigo500, icon: 'layers' },
       { title: 'Opt-In Per Site', desc: 'Off by default. One click turns it on for the current site.', color: C.emerald600, icon: 'check' },
     ],
@@ -40,7 +40,7 @@ const COPY = {
     useCases: {
       title: 'Great For',
       items: [
-        { label: 'AI Conversations', desc: 'ChatGPT, Claude, any chat' },
+        { label: 'AI Conversations', desc: 'Any chat window, one click' },
         { label: 'Technical Docs', desc: 'API references, guides' },
         { label: 'Long-form Reading', desc: 'Articles, blogs, news' },
         { label: 'Study & Research', desc: 'Papers, wikis, tutorials' },

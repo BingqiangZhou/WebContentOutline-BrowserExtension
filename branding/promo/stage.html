@@ -1,0 +1,715 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>网页目录助手 · 宣传片舞台（确定性时间轴）</title>
+<style>
+:root{
+  --accent:#4f46e5; --accent-hover:#4338ca; --accent-soft:rgba(79,70,229,.10);
+  --custom:#10b981;
+  --text-primary:#111827; --text-secondary:#374151; --text-muted:#6b7280;
+  --border:rgba(15,23,42,.09); --border-subtle:rgba(15,23,42,.07);
+  --shadow-panel:0 12px 32px rgba(15,23,42,.11),0 2px 8px rgba(15,23,42,.06),inset 0 1px 0 rgba(255,255,255,.78);
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;background:#0d0e24}
+body{font-family:var(--font);color:var(--text-primary);-webkit-font-smoothing:antialiased}
+#stage{position:relative;width:1920px;height:1080px;overflow:hidden;
+  background:
+    radial-gradient(1100px 700px at 12% 8%, rgba(99,102,241,.55) 0%, rgba(99,102,241,0) 62%),
+    radial-gradient(900px 620px at 88% 92%, rgba(13,148,136,.42) 0%, rgba(13,148,136,0) 60%),
+    linear-gradient(140deg,#0d0e24 0%,#1b1847 52%,#231f5c 100%);}
+
+/* ---------- 浏览器窗口 ---------- */
+#win{position:absolute;left:170px;top:60px;width:1580px;height:880px;border-radius:16px;background:#fff;
+  box-shadow:0 40px 110px rgba(4,5,20,.55),0 0 0 1px rgba(255,255,255,.08);overflow:hidden}
+.tabs{height:46px;background:#e3e5ea;display:flex;align-items:flex-end;padding-left:18px;gap:6px}
+.tab{height:36px;min-width:320px;background:#fff;border-radius:10px 10px 0 0;display:flex;align-items:center;gap:10px;padding:0 16px;font-size:13px;color:#374151}
+.tab .fav{width:16px;height:16px;border-radius:4px;background:linear-gradient(135deg,#4f46e5,#818cf8);flex:0 0 auto}
+.tabplus{width:34px;height:36px;display:flex;align-items:center;justify-content:center;color:#5f6368;font-size:20px}
+.bar{height:48px;background:#fff;border-bottom:1px solid #e6e8ec;display:flex;align-items:center;padding:0 14px;gap:8px}
+.navbtn{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#5f6368}
+.navbtn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.url{flex:1;height:32px;border-radius:999px;background:#f1f3f4;display:flex;align-items:center;gap:10px;padding:0 16px;font-size:13.5px;color:#374151}
+.url svg{width:14px;height:14px;fill:none;stroke:#5f6368;stroke-width:2}
+.exts{display:flex;align-items:center;gap:6px}
+.ext{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center}
+.ext img{width:24px;height:24px;display:block}
+#extIcon{position:relative}
+#extIcon .ring{position:absolute;inset:1px;border-radius:9px;background:rgba(79,70,229,.14);opacity:0}
+#tip{position:absolute;background:#1f2937;color:#fff;font-size:13px;padding:7px 11px;border-radius:8px;white-space:nowrap;box-shadow:0 8px 20px rgba(0,0,0,.25);opacity:0}
+#vp{position:absolute;left:0;top:94px;right:0;bottom:0;overflow:hidden;background:#fff}
+
+/* ---------- 文章页 ---------- */
+.page{position:absolute;inset:0}
+#sideA{position:absolute;left:0;top:0;bottom:0;width:250px;background:#f8fafc;border-right:1px solid #eef0f4;padding:28px 22px}
+#sideA h4{font-size:12px;letter-spacing:.1em;color:#94a3b8;font-weight:700;margin-bottom:12px}
+#sideA .nav{font-size:15px;font-weight:600;color:#334155;padding:10px 0;border-bottom:1px dashed #e8ecf2}
+#mainA{position:absolute;left:250px;top:0;bottom:0;width:1010px;overflow:hidden}
+#artA{position:relative;padding:52px 76px 220px}
+#artA h1{font-size:34px;line-height:1.35;font-weight:800;letter-spacing:-.01em}
+.meta{margin:16px 0 24px;font-size:13.5px;color:#94a3b8}
+#artA p{font-size:16.5px;line-height:1.85;color:#374151;margin:14px 0}
+#artA h2{font-size:23px;font-weight:700;margin:44px 0 6px;padding-left:14px;border-left:4px solid #4f46e5}
+#artA h3{font-size:18.5px;font-weight:650;margin:28px 0 4px;color:#1f2937}
+
+/* ---------- AI 对话页 ---------- */
+#chatHead{position:absolute;left:0;right:0;top:0;height:56px;border-bottom:1px solid #eef0f4;display:flex;align-items:center;justify-content:center;gap:10px;font-size:15px;font-weight:600;color:#334155;background:#fff}
+#chatHead i{width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,#4f46e5,#22d3ee)}
+#mainC{position:absolute;left:0;top:56px;bottom:0;width:1260px;overflow:hidden}
+#artC{width:820px;margin:0 auto;padding:30px 0 180px}
+.msg{margin-bottom:26px}
+.msg.u{display:flex;justify-content:flex-end}
+.msg.u .bub{max-width:580px;background:#f1f5f9;border-radius:20px;padding:13px 20px;font-size:16px;line-height:1.6;color:#111827}
+.msg.a{display:flex;gap:14px;align-items:flex-start}
+.msg.a .ava{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#4f46e5,#22d3ee);flex:0 0 auto;margin-top:2px}
+.msg.a .txt{font-size:16px;line-height:1.85;color:#374151;padding-top:2px}
+
+/* ---------- 贴边工具条 + 目录面板（复刻 Frosted Indigo） ---------- */
+#dock{position:absolute;right:0;top:118px;width:40px;opacity:0}
+#dock .rail{width:40px;background:#fff;border:1px solid rgba(15,23,42,.08);border-right:0;border-radius:12px 0 0 12px;
+  box-shadow:0 5px 20px rgba(15,23,42,.08);padding:12px 6px;display:flex;flex-direction:column;align-items:center;gap:8px}
+#dock .ln{height:3px;border-radius:999px;background:#737373;opacity:0}
+#panel{position:absolute;right:0;top:118px;width:320px;background:rgba(255,255,255,.96);border:1px solid var(--border);border-right:0;
+  border-radius:18px 0 0 18px;box-shadow:var(--shadow-panel);overflow:hidden;transform-origin:right top;opacity:0}
+.ptop{display:flex;align-items:center;justify-content:flex-end;gap:2px;padding:7px 8px 6px;border-bottom:1px solid var(--border-subtle)}
+.ptop .sp{flex:1}
+.pbtn{width:26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--text-muted)}
+.pbtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pbtn.on{background:var(--accent-soft);color:var(--accent)}
+#pinBtn svg{transform:rotate(45deg)}
+.plist{padding:6px 8px 10px}
+.pitem{position:relative;padding:6px 10px;margin:1px 0;border-radius:8px;font-size:13px;line-height:1.42;color:var(--text-secondary);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0}
+.pitem[data-level="1"]{padding-left:10px;font-size:13.5px;font-weight:600;color:var(--text-primary)}
+.pitem[data-level="2"]{padding-left:20px;font-weight:500;color:var(--text-primary)}
+.pitem[data-level="3"]{padding-left:30px;font-size:12.5px}
+.pitem.custom::before{content:"";position:absolute;left:3px;top:6px;bottom:6px;width:2.5px;border-radius:999px;background:var(--custom)}
+.pitem.custom[data-level="1"]{padding-left:13px}
+.pitem.act{font-weight:600;color:#4338ca;background:rgba(79,70,229,.10)}
+.pitem.act::before{content:"";position:absolute;left:3px;top:6px;bottom:6px;width:2.5px;border-radius:999px;background:var(--accent)}
+.pempty{padding:18px 14px;text-align:center;font-size:12.5px;line-height:1.5;color:var(--text-muted);opacity:0}
+.pempty .btn{display:inline-flex;margin-top:10px;padding:6px 14px;font-size:12px;border-radius:8px;border:1px solid rgba(15,23,42,.16);background:#fff;color:#374151;font-weight:500}
+
+/* ---------- 拾取高亮 / 确认弹窗 / 提示 ---------- */
+#hl{position:absolute;border:2px solid #4f46e5;border-radius:14px;background:rgba(79,70,229,.08);box-shadow:0 0 0 4px rgba(79,70,229,.12);opacity:0}
+#dlg{position:absolute;right:20px;bottom:20px;width:360px;background:rgba(255,255,255,.97);border:1px solid var(--border);border-radius:16px;
+  box-shadow:0 18px 42px rgba(15,23,42,.15),0 4px 12px rgba(15,23,42,.07);overflow:hidden;opacity:0}
+#dlg .h{font-size:14px;font-weight:600;padding:13px 16px;background:rgba(248,250,252,.9);border-bottom:1px solid var(--border-subtle)}
+#dlg .b{padding:14px 16px}
+#dlg .cnt{font-size:13px;font-weight:600;display:flex;align-items:center}
+#dlg .tagb{font-size:11px;font-weight:500;padding:2px 8px;border-radius:999px;background:rgba(16,185,129,.12);color:#047857;border:1px solid rgba(16,185,129,.28);margin-left:8px;white-space:nowrap}
+#dlg .smps{margin-top:9px;display:flex;flex-direction:column;gap:5px}
+#dlg .smp{position:relative;font-size:12px;color:var(--text-secondary);background:rgba(248,250,252,.9);border:1px solid var(--border-subtle);
+  border-radius:7px;padding:5px 9px 5px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#dlg .smp::before{content:"";position:absolute;left:4px;top:6px;bottom:6px;width:2.5px;border-radius:999px;background:var(--accent);opacity:.65}
+#dlg .scope{margin-top:12px;padding:9px 11px;border-radius:10px;background:rgba(248,250,252,.9);border:1px solid var(--border-subtle);font-size:12px;color:var(--text-muted)}
+#dlg .f{display:flex;justify-content:flex-end;gap:8px;padding:11px 16px;background:rgba(248,250,252,.8);border-top:1px solid var(--border-subtle)}
+.btn2{min-height:30px;padding:6px 12px;border-radius:8px;font-size:12px;font-weight:500;display:inline-flex;align-items:center;border:1px solid rgba(15,23,42,.16);background:#fff;color:#374151;white-space:nowrap}
+.btn2.pri{background:#4f46e5;border-color:transparent;color:#fff;box-shadow:0 1px 2px rgba(79,70,229,.28)}
+#toast{position:absolute;top:18px;right:18px;width:330px;background:rgba(255,255,255,.96);border:1px solid rgba(15,23,42,.10);border-radius:12px;
+  box-shadow:0 12px 30px rgba(15,23,42,.14);padding:11px 12px 11px 15px;font-size:13px;line-height:1.45;overflow:hidden;opacity:0}
+#toast::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3.5px;background:#4f46e5}
+
+/* ---------- 光标 / 点击涟漪 / 气泡 ---------- */
+#cur{position:absolute;left:0;top:0;width:34px;height:34px;z-index:50}
+#cur svg{position:absolute;left:0;top:0;width:34px;height:34px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.35))}
+#rip{position:absolute;left:0;top:0;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;border:3px solid rgba(79,70,229,.9);
+  background:rgba(79,70,229,.18);opacity:0;z-index:49}
+#chip{position:absolute;left:0;top:0;background:#111827;color:#fff;font-size:19px;font-weight:600;padding:9px 16px;border-radius:999px;
+  box-shadow:0 10px 26px rgba(0,0,0,.35);white-space:nowrap;z-index:48;opacity:0}
+
+/* ---------- 字幕 / 标注 ---------- */
+#cap{position:absolute;left:0;right:0;bottom:48px;display:flex;justify-content:center;z-index:60}
+#cap span{display:inline-block;font-size:44px;font-weight:800;color:#fff;letter-spacing:.01em;text-shadow:0 4px 24px rgba(0,0,0,.45);
+  padding:10px 30px;border-radius:16px;background:rgba(10,10,30,.38);opacity:0}
+#callout{position:absolute;left:178px;top:172px;width:234px;height:540px;border:2.5px dashed rgba(225,29,72,.85);border-radius:14px;z-index:45;opacity:0}
+#callout .tag{position:absolute;left:14px;top:552px;font-size:19px;font-weight:700;color:#fff;background:#e11d48;padding:8px 16px;border-radius:999px;
+  white-space:nowrap;box-shadow:0 10px 26px rgba(225,29,72,.35)}
+
+/* ---------- 多场景 ---------- */
+#multi{position:absolute;inset:0;opacity:0}
+.mini{position:absolute;top:220px;width:500px;height:340px;border-radius:14px;background:#fff;box-shadow:0 30px 80px rgba(4,5,20,.5);overflow:visible;opacity:0}
+.mini .mb{height:34px;background:#eef0f4;border-radius:14px 14px 0 0;display:flex;align-items:center;gap:7px;padding:0 14px}
+.mini .mb i{width:10px;height:10px;border-radius:50%;background:#d5d9e0}
+.mini .mb span{margin-left:10px;height:12px;width:190px;border-radius:999px;background:#dfe3ea}
+.mini .mc{position:absolute;left:0;right:0;top:34px;bottom:0;background:#fff;border-radius:0 0 14px 14px;overflow:hidden}
+.mini .mp{position:absolute;right:0;top:18px;bottom:0;width:150px;background:#f8fafc;border-left:1px solid #eef0f4;padding:16px 14px}
+.mini .mp b{display:block;height:8px;border-radius:999px;background:#cbd5e1;margin-bottom:12px}
+.mini .mp b.a{background:#4f46e5}
+.mini .mp b.g{background:#10b981}
+.mini .lbl{position:absolute;left:0;right:0;bottom:-66px;text-align:center;font-size:30px;font-weight:800;color:#fff}
+.badges{position:absolute;left:0;right:0;top:706px;display:flex;justify-content:center;gap:22px}
+.badges .badge{font-size:26px;font-weight:700;color:#e0e7ff;padding:14px 30px;border-radius:999px;border:1.5px solid rgba(165,180,252,.55);background:rgba(99,102,241,.20);opacity:0}
+
+/* ---------- 结尾 CTA ---------- */
+#cta{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:0}
+#cta img{width:150px;height:150px;border-radius:34px;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+#cta .n{margin-top:32px;font-size:96px;font-weight:800;color:#fff;letter-spacing:.02em}
+#cta .en{margin-top:8px;font-size:30px;font-weight:600;color:#a5b4fc;letter-spacing:.14em}
+#cta .pill{margin-top:44px;font-size:34px;font-weight:700;color:#fff;background:#4f46e5;padding:22px 48px;border-radius:999px;box-shadow:0 18px 50px rgba(79,70,229,.55)}
+#cta .sm{margin-top:26px;font-size:24px;color:#c7d2fe}
+#cta > *{opacity:0}
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="win">
+    <div class="tabs">
+      <div class="tab"><span class="fav"></span><span id="tabTitle"></span></div>
+      <div class="tabplus">+</div>
+    </div>
+    <div class="bar">
+      <div class="navbtn"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></div>
+      <div class="navbtn"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></div>
+      <div class="navbtn"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v4h-4"/></svg></div>
+      <div class="url"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span id="urlText"></span></div>
+      <div class="exts">
+        <div class="ext"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5f6368" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l3 3 3-3v4h-6z"/><path d="M9 7H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-3"/></svg></div>
+        <div class="ext" id="extIcon"><span class="ring"></span><img id="extImg" alt=""></div>
+      </div>
+    </div>
+    <div id="vp">
+      <div class="page" id="pgA">
+        <div id="sideA"></div>
+        <div id="mainA"><div id="artA"></div></div>
+      </div>
+      <div class="page" id="pgC">
+        <div id="chatHead"><i></i><span id="chatHeadText"></span></div>
+        <div id="mainC"><div id="artC"></div></div>
+      </div>
+      <div id="dock"><div class="rail"></div></div>
+      <div id="panel">
+        <div class="ptop">
+          <span class="sp"></span>
+          <span class="pbtn" id="pickBtn"><svg viewBox="0 0 24 24"><path d="M12 2v4"/><path d="M12 18v4"/><path d="M2 12h4"/><path d="M18 12h4"/><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/></svg></span>
+          <span class="pbtn"><svg viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/><path d="M9 4v4"/><path d="M15 10v4"/><path d="M11 16v4"/></svg></span>
+          <span class="pbtn"><svg viewBox="0 0 24 24"><path d="M4 5v14"/><path d="M14 8l-4 4 4 4"/><path d="M10 12h10"/></svg></span>
+          <span class="pbtn"><svg viewBox="0 0 24 24"><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M2 2l20 20"/></svg></span>
+          <span class="pbtn" id="pinBtn"><svg viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg></span>
+        </div>
+        <div class="plist">
+          <div id="listA"></div>
+          <div id="listE" class="pempty"><span id="emptyText"></span><br><span class="btn" id="emptyBtn"></span></div>
+          <div id="listC"></div>
+        </div>
+      </div>
+      <div id="hl"></div>
+      <div id="toast"></div>
+      <div id="dlg">
+        <div class="h" id="dlgTitle"></div>
+        <div class="b">
+          <div class="cnt"><span id="dlgCount"></span><span class="tagb" id="dlgBadge"></span></div>
+          <div class="smps" id="dlgSamples"></div>
+          <div class="scope" id="dlgScope"></div>
+        </div>
+        <div class="f"><span class="btn2" id="dlgRepick"></span><span class="btn2" id="dlgClose"></span><span class="btn2 pri" id="saveBtn"></span></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="tip"></div>
+  <div id="callout"><span class="tag" id="calloutTag"></span></div>
+
+  <div id="multi">
+    <div class="mini" style="left:180px"><div class="mb"><i></i><i></i><i></i><span></span></div><div class="mc" id="m1"></div><div class="lbl" id="lbl1"></div></div>
+    <div class="mini" style="left:710px"><div class="mb"><i></i><i></i><i></i><span></span></div><div class="mc" id="m2"></div><div class="lbl" id="lbl2"></div></div>
+    <div class="mini" style="left:1240px"><div class="mb"><i></i><i></i><i></i><span></span></div><div class="mc" id="m3"></div><div class="lbl" id="lbl3"></div></div>
+    <div class="badges">
+      <span class="badge" id="bd1"></span><span class="badge" id="bd2"></span><span class="badge" id="bd3"></span>
+    </div>
+  </div>
+
+  <div id="cta">
+    <img id="ctaIcon" alt="">
+    <div class="n" id="ctaName"></div>
+    <div class="en" id="ctaEn"></div>
+    <div class="pill" id="ctaPill"></div>
+    <div class="sm" id="ctaSm"></div>
+  </div>
+
+  <div id="rip"></div>
+  <div id="chip"></div>
+  <div id="cur">
+    <svg id="curArrow" viewBox="0 0 24 24"><path d="M4 2l15 9.5-6.6 1.4 4 7.3-2.7 1.5-4-7.4L4 19z" fill="#111827" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+    <svg id="curCross" viewBox="0 0 24 24" style="opacity:0"><circle cx="12" cy="12" r="8" fill="none" stroke="#4f46e5" stroke-width="2"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6" stroke="#4f46e5" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="1.6" fill="#4f46e5"/></svg>
+  </div>
+  <div id="cap"><span id="capText"></span></div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+  var ICON_ON='../../public/icons/png/toc-enabled-32.png';
+  var ICON_OFF='../../public/icons/png/toc-disabled-32.png';
+  var $ = function(id){ return document.getElementById(id); };
+  var LANG = (new URLSearchParams(location.search).get('lang') === 'en') ? 'en' : 'zh';
+  document.documentElement.lang = LANG === 'en' ? 'en' : 'zh-CN';
+
+  /* ---------------- 双语内容 ---------------- */
+  var CONTENT = {
+    zh: {
+      tabArticle:'深入理解浏览器渲染原理 · 技术博客', tabChat:'AI 助手 · 新对话',
+      urlArticle:'blog.example.dev/posts/browser-rendering', urlChat:'chat.example.dev/c/8f31c2a7',
+      chatHead:'AI 助手 · 新对话',
+      title:'深入理解浏览器渲染原理',
+      meta:'2026-12-21 · 阅读约 12 分钟 · 前端基础',
+      intro:[
+        '打开一个网页只需要几十毫秒，但浏览器在这段时间里完成了解析、布局、绘制与合成四个阶段。理解这条流水线，是写出高性能页面的前提。',
+        '本文按真实渲染顺序逐层展开：先看 HTML 如何变成节点树，再看每个盒子是怎样被摆放、绘制并最终合成到屏幕上的。'],
+      art:[
+        {h2:'1. 浏览器如何把 HTML 变成画面', subs:[
+          {h3:'1.1 解析与构建 DOM 树', ps:[
+            '浏览器拿到 HTML 字节流后，会先按编码转换成字符串，再由词法分析器切分成一个个 Token。这一步并不关心样式，只关心标签之间的嵌套关系。',
+            'Token 会被喂给树构建器，逐步生成 DOM 树。遇到脚本标签时，构建过程会暂停，直到脚本执行完毕，这也是把脚本放在页面底部的原因之一。']},
+          {h3:'1.2 构建 CSSOM 与渲染树', ps:[
+            '样式表会被解析成 CSSOM，它与 DOM 一样是一棵树。选择器匹配是从右向左进行的，这决定了复杂选择器的匹配成本。',
+            'DOM 与 CSSOM 合并后得到渲染树：只有可见节点会进入渲染树，被隐藏的节点会被直接排除在外。']}]},
+        {h2:'2. 布局：计算每个盒子的位置', subs:[
+          {h3:'2.1 盒模型与流式布局', ps:[
+            '布局阶段会为渲染树中的每个节点计算几何信息：宽高、内外边距，以及在视口中的确切位置。默认情况下，块级元素从上到下依次排布。',
+            '盒模型的宽度只包含内容区，内边距与边框会额外撑大盒子；把盒模型切换为边框盒后，它们都会被算进宽度里。']},
+          {h3:'2.2 浮动、定位与层叠上下文', ps:[
+            '浮动元素会脱离常规文档流，后续文本会环绕在它周围；绝对定位与固定定位则完全脱离文档流，位置由最近的定位祖先决定。',
+            '层叠上下文决定了元素在纵深方向上的先后顺序。变换、透明度、滤镜都会创建新的层叠上下文。']}]},
+        {h2:'3. 绘制与合成', subs:[
+          {h3:'3.1 绘制指令与图层', ps:[
+            '绘制阶段把每个图层拆成绘制指令列表，例如画一个矩形、画一段文字。浏览器会按顺序执行这些指令，把像素写入位图。',
+            '并非所有元素都在同一个图层上。合成层可以独立于其他层进行变换和重绘，这也是动画能够流畅的关键。']},
+          {h3:'3.2 重排与合成', ps:[
+            '重排会重新计算元素的几何信息，代价最高；重绘只重新填充像素；而合成只需要把已有的图层重新组合起来。',
+            '因此优化动画时，优先使用变换与透明度：它们通常可以跳过重排和重绘，直接在合成阶段完成。']}]},
+        {h2:'4. 事件循环与渲染时机', subs:[
+          {h3:'4.1 宏任务与微任务', ps:[
+            '一轮事件循环会先执行一个宏任务，随后清空微任务队列，最后在必要时进行渲染。Promise 回调属于微任务，会在当前宏任务结束前全部执行完。',
+            '如果微任务里不断再产生新的微任务，渲染就会被一直推迟，页面也就出现了明显的卡顿。']},
+          {h3:'4.2 requestAnimationFrame 的位置', ps:[
+            'requestAnimationFrame 的回调在渲染之前执行，是做动画最合适的时机：它与刷新率同步，不会出现掉帧或过度绘制。',
+            '把读取布局属性的操作集中到同一个回调里，可以避免强制同步布局带来的额外开销。']}]},
+        {h2:'5. 性能优化建议', subs:[
+          {h3:'5.1 减少重排与重绘', ps:[
+            '批量修改样式、缓存布局读取结果、使用文档片段一次性插入节点，都能显著降低重排次数。',
+            '对于频繁变化的区域，可以先让它脱离文档流，改完再放回去。']},
+          {h3:'5.2 合理使用合成层', ps:[
+            '合成层并非越多越好。每个图层都要占用显存，图层过多反而会拖慢合成阶段。',
+            '把真正需要频繁变换的元素提升为独立图层，其余元素保持默认，是比较稳妥的做法。']}]}
+      ],
+      sideTitle:'文档导航', sideMore:'相关推荐',
+      side:['快速开始','安装与配置','常见问题','更新日志','贡献指南','社区讨论','订阅更新','关于作者'],
+      side2:['CSS 布局入门','事件循环详解','性能优化清单'],
+      chat:[
+        ['帮我用三句话解释什么是检索增强生成','检索增强生成把外部知识库的检索结果作为上下文，再交给模型生成答案。它不需要重新训练模型，就能让回答覆盖最新或私有资料。核心流程是：检索、拼接上下文、生成。'],
+        ['它和直接微调模型相比，有什么优劣？','微调更适合改变模型的表达风格与输出格式；检索增强更适合补充事实与时效性内容。两者可以叠加使用：先用检索提供资料，再用微调后的模型组织语言。'],
+        ['能给我一个最小可运行的示例吗？','最小示例通常由三步组成：把文档切块并向量化、检索与问题最相近的若干块、把这些块拼进提示词后调用模型。'],
+        ['检索的召回率一般怎么评估？','常用指标包括召回率、命中率与平均倒数排名。离线评测先用标注好的问答对，再结合人工抽检判断答案是否真的可用。'],
+        ['如果知识库每天都在更新，架构要怎么设计？','建议把知识库做成增量索引：只对变化的文档重新切块与向量化，并保留版本号，便于回滚和排查问题。'],
+        ['帮我总结一下我们刚才讨论的要点','总结：检索增强负责补充知识，微调负责风格与格式；评测看召回与命中；知识库更新用增量索引加版本管理。']
+      ],
+      empty:'未找到目录项，请尝试刷新页面或点击刷新按钮', emptyBtn:'拾取元素',
+      toast:'请点击一条「我的提问」或目录元素 · ↑↓ 调整层级 · Esc 取消',
+      dlgTitle:'确认目录内容', dlgCount:'匹配到 6 个元素', dlgBadge:'我的提问',
+      dlgScope:'标题已自动限定；如有无关标题混入可框选区域',
+      dlgRepick:'重新拾取', dlgClose:'关闭', dlgSave:'保存为站点配置',
+      tip:'网页目录助手', chip:'刚才看到哪了？', callout:'侧边栏标题 · 已自动排除',
+      lbl:['长文','技术文档','AI 对话'], badges:['纯本地运行','零数据上传','按站点开启 · 不打扰'],
+      ctaName:'网页目录助手', ctaEn:'WEB TOC ASSISTANT', ctaPill:'Chrome / Edge 应用商店搜索即可免费安装', ctaSm:'免费 · 纯本地运行 · 开源',
+      caps:[
+        [0.5,5.3,'长文太长，想回头找重点，只能来回滚？'],
+        [5.9,11.0,'网页目录助手 · 一键为任意网页生成目录'],
+        [11.6,19.2,'AI 聊天窗口也能用：点一条提问，全部提问自动成目录'],
+        [19.8,26.2,'点击直达，自动高亮当前章节，导航与页脚标题自动排除'],
+        [26.8,32.8,'长文、技术文档、AI 对话都支持 · 纯本地运行，不上传数据']
+      ]
+    },
+    en: {
+      tabArticle:'How browsers render a page · Tech blog', tabChat:'AI Assistant · New chat',
+      urlArticle:'blog.example.dev/posts/browser-rendering', urlChat:'chat.example.dev/c/8f31c2a7',
+      chatHead:'AI Assistant · New chat',
+      title:'How browsers render a page',
+      meta:'Dec 21, 2026 · 12 min read · Front-end fundamentals',
+      intro:[
+        'A page shows up in a few dozen milliseconds, yet the browser runs four stages to get there: parsing, layout, painting and compositing. Understanding that pipeline is where fast pages start.',
+        'This post walks it in real order: how HTML becomes a node tree, how each box is placed and painted, and how everything is finally composited onto the screen.'],
+      art:[
+        {h2:'1. From HTML to pixels', subs:[
+          {h3:'1.1 Parsing and building the DOM tree', ps:[
+            'The browser decodes the HTML byte stream into text, then a tokenizer splits it into tokens. Styling plays no part here — only the nesting of tags matters.',
+            'Tokens feed the tree builder, which grows the DOM tree. A script tag pauses the build until the script finishes, which is why scripts are often placed at the end of the body.']},
+          {h3:'1.2 Building the CSSOM and the render tree', ps:[
+            'Stylesheets are parsed into the CSSOM, a tree just like the DOM. Selector matching runs right to left, and that is what makes complex selectors expensive.',
+            'DOM and CSSOM combine into the render tree: only visible nodes make it in, while hidden nodes are dropped entirely.']}]},
+        {h2:'2. Layout: computing every box', subs:[
+          {h3:'2.1 The box model and flow layout', ps:[
+            'Layout computes geometry for every node in the render tree: width, height, padding, and the exact position in the viewport. By default, block-level boxes stack from top to bottom.',
+            'The default width covers the content box only, so padding and borders grow the box. Switching to border-box folds them into the width instead.']},
+          {h3:'2.2 Floats, positioning and stacking contexts', ps:[
+            'Floats leave the normal flow and text wraps around them; absolute and fixed positioning leave the flow completely, placed against the nearest positioned ancestor.',
+            'A stacking context decides the z-order of elements. Transforms, opacity and filters all create a new one.']}]},
+        {h2:'3. Painting and compositing', subs:[
+          {h3:'3.1 Paint commands and layers', ps:[
+            'Painting turns each layer into a list of commands — draw a rectangle, draw some text. The browser replays them in order and writes pixels into a bitmap.',
+            'Not every element shares a layer. A composited layer can be transformed and repainted on its own, which is what keeps animations smooth.']},
+          {h3:'3.2 Reflow versus compositing', ps:[
+            'Reflow recomputes geometry and is the most expensive step; repaint only refills pixels; compositing just reassembles layers that already exist.',
+            'That is why animations should prefer transform and opacity: they usually skip reflow and repaint and run in the compositor.']}]},
+        {h2:'4. The event loop and rendering', subs:[
+          {h3:'4.1 Macrotasks and microtasks', ps:[
+            'One turn of the loop runs a macrotask, drains the microtask queue, and renders if needed. Promise callbacks are microtasks, so they all finish before the current task ends.',
+            'If microtasks keep scheduling more microtasks, rendering is starved and the page starts to stutter.']},
+          {h3:'4.2 Where requestAnimationFrame fits', ps:[
+            'requestAnimationFrame callbacks run right before rendering, which makes them the right place for animation: they follow the refresh rate, so there are no dropped frames.',
+            'Keeping layout reads and writes inside one callback avoids the extra cost of forced synchronous layout.']}]},
+        {h2:'5. Performance checklist', subs:[
+          {h3:'5.1 Fewer reflows and repaints', ps:[
+            'Batching style changes, caching layout reads, and inserting nodes with a document fragment all cut the number of reflows.',
+            'For a region that changes often, take it out of the flow, update it, then put it back.']},
+          {h3:'5.2 Use composited layers wisely', ps:[
+            'More layers is not better. Every layer costs GPU memory, and too many of them slow the compositor down.',
+            'Promote only what animates frequently and leave everything else alone — that is the safer default.']}]}
+      ],
+      sideTitle:'DOCS', sideMore:'RELATED',
+      side:['Quick start','Installation','FAQ','Changelog','Contributing','Community','Subscribe','About the author'],
+      side2:['CSS layout basics','Event loop explained','Performance checklist'],
+      chat:[
+        ['Explain retrieval-augmented generation in three sentences','Retrieval-augmented generation pulls passages from an external knowledge base and feeds them to the model as context. No retraining is needed, so answers can cover fresh or private data. The flow is: retrieve, build context, generate.'],
+        ['How does it compare with fine-tuning a model?','Fine-tuning changes style and output format; retrieval adds facts and freshness. You can combine them: retrieve the evidence, then let a fine-tuned model phrase the answer.'],
+        ['Can you show a minimal working example?','A minimal example has three steps: chunk and embed the documents, retrieve the closest chunks for the question, then put them into the prompt and call the model.'],
+        ['How do I evaluate retrieval recall?','Common metrics are recall, hit rate and mean reciprocal rank. Start with a labeled QA set offline, then spot-check the answers by hand.'],
+        ['The knowledge base changes daily — how should I design it?','Use incremental indexing: re-chunk and re-embed only the documents that changed, and keep a version number so you can roll back.'],
+        ['Summarize the key points we discussed','Summary: retrieval supplies knowledge, fine-tuning shapes style; measure recall and hit rate; keep the index incremental with versions.']
+      ],
+      empty:'No TOC items found. Try refreshing the page or clicking the Refresh button.', emptyBtn:'Pick Element',
+      toast:'Click a prompt or heading to build TOC · ↑↓ adjust level · Esc cancel',
+      dlgTitle:'Confirm TOC elements', dlgCount:'Matched 6 elements', dlgBadge:'My prompts',
+      dlgScope:'Headings auto-scoped; pick area if extra headings appear',
+      dlgRepick:'Re-pick', dlgClose:'Close', dlgSave:'Save as Site Config',
+      tip:'Web TOC Assistant', chip:'Where was I?', callout:'Sidebar headings · filtered out',
+      lbl:['Articles','Docs','AI chats'], badges:['Runs locally','No data uploaded','Per-site opt-in'],
+      ctaName:'Web TOC Assistant', ctaEn:'网页目录助手', ctaPill:'Free on the Chrome & Edge web stores', ctaSm:'Free · Runs locally · Open source',
+      caps:[
+        [0.5,5.3,"Long article, and can't find where you left off?"],
+        [5.9,11.0,'Web TOC Assistant · one-click outline for any page'],
+        [11.6,19.2,'Works in AI chats too: click one prompt, get them all as a TOC'],
+        [19.8,26.2,'Jump to any section · current one highlighted · sidebars filtered out'],
+        [26.8,32.8,'Articles, docs and AI chats · Runs locally, nothing uploaded']
+      ]
+    }
+  };
+  var C = CONTENT[LANG];
+
+  /* ---------------- 内容构建 ---------------- */
+  var artA=$('artA'), listA=$('listA'), listC=$('listC');
+  var tocItems=[];
+  function el(tag, cls, html){ var e=document.createElement(tag); if(cls) e.className=cls; if(html!=null) e.innerHTML=html; return e; }
+
+  $('tabTitle').textContent=C.tabArticle;
+  $('chatHeadText').textContent=C.chatHead;
+  $('emptyText').textContent=C.empty; $('emptyBtn').textContent=C.emptyBtn;
+  $('toast').textContent=C.toast;
+  $('dlgTitle').textContent=C.dlgTitle; $('dlgCount').textContent=C.dlgCount; $('dlgBadge').textContent=C.dlgBadge;
+  $('dlgScope').textContent=C.dlgScope;
+  $('dlgRepick').textContent=C.dlgRepick; $('dlgClose').textContent=C.dlgClose; $('saveBtn').textContent=C.dlgSave;
+  $('tip').textContent=C.tip; $('chip').textContent=C.chip; $('calloutTag').textContent=C.callout;
+  $('lbl1').textContent=C.lbl[0]; $('lbl2').textContent=C.lbl[1]; $('lbl3').textContent=C.lbl[2];
+  $('bd1').textContent=C.badges[0]; $('bd2').textContent=C.badges[1]; $('bd3').textContent=C.badges[2];
+  $('ctaName').textContent=C.ctaName; $('ctaEn').textContent=C.ctaEn; $('ctaPill').textContent=C.ctaPill; $('ctaSm').textContent=C.ctaSm;
+  if(LANG==='en'){ $('ctaName').style.fontSize='84px'; $('ctaEn').style.letterSpacing='.2em'; $('ctaPill').style.fontSize='32px'; }
+
+  // 文章
+  var h1=el('h1','',C.title); artA.appendChild(h1);
+  tocItems.push({title:C.title, level:1, el:h1});
+  artA.appendChild(el('div','meta',C.meta));
+  C.intro.forEach(function(p){ artA.appendChild(el('p','',p)); });
+  C.art.forEach(function(sec){
+    var h2=el('h2','',sec.h2); artA.appendChild(h2);
+    tocItems.push({title:sec.h2, level:2, el:h2});
+    sec.subs.forEach(function(s){
+      var h3=el('h3','',s.h3); artA.appendChild(h3);
+      tocItems.push({title:s.h3, level:3, el:h3});
+      s.ps.forEach(function(p){ artA.appendChild(el('p','',p)); });
+    });
+  });
+  tocItems.forEach(function(it){
+    var d=el('div','pitem',it.title); d.setAttribute('data-level', it.level); listA.appendChild(d); it.node=d;
+  });
+
+  // 侧边栏
+  var side=$('sideA');
+  side.appendChild(el('h4','',C.sideTitle));
+  C.side.forEach(function(s){ side.appendChild(el('div','nav',s)); });
+  side.appendChild(el('h4','',C.sideMore)).style.marginTop='22px';
+  C.side2.forEach(function(s){ side.appendChild(el('div','nav',s)); });
+
+  // 对话
+  var artC=$('artC'), bubbles=[];
+  C.chat.forEach(function(pair){
+    var u=el('div','msg u'); var b=el('div','bub',pair[0]); u.appendChild(b); artC.appendChild(u); bubbles.push(b);
+    var a=el('div','msg a'); a.appendChild(el('div','ava')); a.appendChild(el('div','txt',pair[1])); artC.appendChild(a);
+  });
+  C.chat.forEach(function(pair){
+    var d=el('div','pitem custom',pair[0]); d.setAttribute('data-level','1'); listC.appendChild(d);
+  });
+  var smpBox=$('dlgSamples');
+  C.chat.slice(0,3).forEach(function(pair){ smpBox.appendChild(el('div','smp',pair[0])); });
+
+  // 贴边工具条横线
+  var rail=$('dock').querySelector('.rail');
+  [24,21,18,24,21,18,24,21,18,24].forEach(function(w){
+    var l=el('span','ln'); l.style.width=w+'px'; l.style.marginLeft=(w===24?0:(w===21?2:4))+'px'; rail.appendChild(l);
+  });
+
+  // 多场景小窗
+  function lines(parent, n, w, color){
+    for(var i=0;i<n;i++){ var l=el('i'); l.style.width=(w*(0.72+0.28*((i*37)%10)/10))+'px'; l.style.background=color||'#e2e8f0'; parent.appendChild(l); }
+  }
+  function bars(parent, specs){ specs.forEach(function(s){ var b=el('b'); b.style.width=s[0]+'px'; if(s[1]) b.className=s[1]; parent.appendChild(b); }); }
+  (function(){
+    var c=$('m1'); var body=el('div'); body.style.cssText='position:absolute;left:34px;top:26px;width:280px';
+    var h=el('b'); h.style.cssText='display:block;height:16px;width:210px;border-radius:999px;background:#1f2937;margin-bottom:18px'; body.appendChild(h);
+    lines(body,4,270); var h2=el('b'); h2.style.cssText='display:block;height:12px;width:150px;border-radius:999px;background:#334155;margin:18px 0 14px'; body.appendChild(h2);
+    lines(body,6,270); c.appendChild(body);
+    var p=el('div','mp'); bars(p,[[110,'a'],[96],[88],[104],[92],[84],[100],[90]]); c.appendChild(p);
+  })();
+  (function(){
+    var c=$('m2'); var nav=el('div'); nav.style.cssText='position:absolute;left:0;top:0;bottom:0;width:96px;background:#f8fafc;border-right:1px solid #eef0f4;padding:18px 12px';
+    for(var i=0;i<7;i++){ var b=el('b'); b.style.cssText='display:block;height:7px;border-radius:999px;background:'+(i===2?'#4f46e5':'#d7dde6')+';margin-bottom:13px;width:'+(50+((i*29)%30))+'px'; nav.appendChild(b); }
+    c.appendChild(nav);
+    var body=el('div'); body.style.cssText='position:absolute;left:120px;top:26px;width:210px';
+    var h=el('b'); h.style.cssText='display:block;height:15px;width:170px;border-radius:999px;background:#1f2937;margin-bottom:16px'; body.appendChild(h);
+    lines(body,5,205); var code=el('div'); code.style.cssText='margin:14px 0;height:56px;border-radius:8px;background:#0f172a'; body.appendChild(code);
+    lines(body,4,205); c.appendChild(body);
+    var p=el('div','mp'); bars(p,[[104,'a'],[90],[96],[84],[100],[88]]); c.appendChild(p);
+  })();
+  (function(){
+    var c=$('m3'); var body=el('div'); body.style.cssText='position:absolute;left:28px;top:24px;width:290px';
+    for(var i=0;i<3;i++){
+      var u=el('div'); u.style.cssText='height:26px;border-radius:13px;background:#f1f5f9;margin:0 0 14px auto;width:'+(150+((i*53)%90))+'px'; body.appendChild(u);
+      var a=el('div'); a.style.cssText='display:flex;gap:10px;margin-bottom:16px';
+      var av=el('div'); av.style.cssText='width:20px;height:20px;border-radius:50%;background:linear-gradient(135deg,#4f46e5,#22d3ee);flex:0 0 auto'; a.appendChild(av);
+      var tx=el('div'); tx.style.cssText='flex:1'; lines(tx,3,210); a.appendChild(tx); body.appendChild(a);
+    }
+    c.appendChild(body);
+    var p=el('div','mp'); bars(p,[[112,'g'],[96,'g'],[104,'g'],[88,'g'],[100,'g'],[92,'g']]); c.appendChild(p);
+  })();
+
+  $('extImg').src=ICON_OFF; $('ctaIcon').src='../../public/icons/png/toc-enabled-128.png';
+
+  /* ---------------- 时间轴 ---------------- */
+  var FPS=30, DUR=40.0;
+  window.__TIMELINE={ duration:DUR, fps:FPS, lang:LANG, clicks:[6.5,13.0,14.4,15.8,21.0,23.0], whooshes:[11.2,19.4,26.4,33.0], pops:[7.1], chime:34.0 };
+
+  var clamp=function(x,a,b){ return Math.min(b==null?1:b, Math.max(a==null?0:a, x)); };
+  var prog=function(t,a,b){ return clamp((t-a)/(b-a),0,1); };
+  var eo=function(x){ return 1-Math.pow(1-x,3); };
+  var eio=function(x){ return x<.5 ? 4*x*x*x : 1-Math.pow(-2*x+2,3)/2; };
+  var lerp=function(a,b,x){ return a+(b-a)*x; };
+  function kf(arr,t,ease){
+    if(t<=arr[0][0]) return arr[0][1];
+    for(var i=1;i<arr.length;i++){
+      if(t<=arr[i][0]){ var p=(t-arr[i-1][0])/(arr[i][0]-arr[i-1][0]); return lerp(arr[i-1][1],arr[i][1],(ease||eio)(p)); }
+    }
+    return arr[arr.length-1][1];
+  }
+  function rectOf(e){ var r=e.getBoundingClientRect(); return {x:r.left,y:r.top,w:r.width,h:r.height}; }
+  function center(e){ var r=rectOf(e); return {x:r.x+r.w/2, y:r.y+r.h/2}; }
+
+  // 测量（初始无变换状态）
+  var M={};
+  (function measure(){
+    M.ext=center($('extIcon'));
+    var r=rectOf($('extIcon')); M.tip={x:r.x-70, y:r.y+40};
+    M.pick=center($('pickBtn'));
+    var vpR=rectOf($('vp'));
+    var m2=rectOf(bubbles[1]); M.m2={x:m2.x+m2.w*0.62, y:m2.y+m2.h/2, rect:{x:m2.x-vpR.x,y:m2.y-vpR.y,w:m2.w,h:m2.h}};
+    M.save=center($('saveBtn'));
+    tocItems.forEach(function(it){ it.top=it.el.offsetTop+artA.offsetTop; });
+    M.maxScroll=Math.max(600, artA.scrollHeight-vpR.h+40);
+    M.ia=center(tocItems[9].node); M.ib=center(tocItems[13].node);
+    M.targA=tocItems[9].top-56; M.targB=tocItems[13].top-56;
+  })();
+
+  var CUR=[
+    [0,1150,560],[1.2,1150,575],[5.7,1150,585],
+    [6.4,M.ext.x,M.ext.y],[6.9,M.ext.x,M.ext.y],
+    [7.8,1120,540],[12.0,1120,540],
+    [12.9,M.pick.x,M.pick.y],[13.15,M.pick.x,M.pick.y],
+    [14.2,M.m2.x,M.m2.y],[14.6,M.m2.x,M.m2.y],
+    [15.0,1150,600],[15.7,M.save.x,M.save.y],[16.1,M.save.x,M.save.y],
+    [17.0,980,470],[20.2,980,470],
+    [20.9,M.ia.x,M.ia.y],[21.3,M.ia.x,M.ia.y],
+    [22.9,M.ib.x,M.ib.y],[23.4,M.ib.x,M.ib.y],
+    [24.4,1000,430],[26.4,1000,430]
+  ];
+  var CAPS=C.caps;
+  var MS=M.maxScroll, S1_END=Math.round(MS*0.82);
+  var SCROLL=[[0,0],[0.7,0],[2.2,Math.round(MS*0.54)],[2.5,Math.round(MS*0.54)],[3.2,Math.round(MS*0.25)],[3.5,Math.round(MS*0.25)],[4.6,S1_END]];
+
+  var win=$('win'), pgA=$('pgA'), pgC=$('pgC'), artAel=$('artA');
+  var dock=$('dock'), panel=$('panel'), listE=$('listE'), hl=$('hl'), dlg=$('dlg'), toast=$('toast');
+  var cur=$('cur'), curArrow=$('curArrow'), curCross=$('curCross'), rip=$('rip'), chip=$('chip');
+  var capText=$('capText'), callout=$('callout'), multi=$('multi'), cta=$('cta'), tip=$('tip');
+  var dockLines=rail.querySelectorAll('.ln');
+  var itemsA=listA.querySelectorAll('.pitem'), itemsC=listC.querySelectorAll('.pitem');
+  var minis=document.querySelectorAll('.mini'), badges=document.querySelectorAll('.badges .badge');
+  var ctaKids=cta.querySelectorAll(':scope > *');
+  var extImg=$('extImg'), extRing=$('extIcon').querySelector('.ring');
+  var urlText=$('urlText'), tabTitle=$('tabTitle'), pickBtn=$('pickBtn');
+
+  function stagger(nodes,t,t0,step,dur,dx){
+    for(var i=0;i<nodes.length;i++){
+      var p=eo(prog(t,t0+i*step,t0+i*step+dur));
+      nodes[i].style.opacity=p;
+      nodes[i].style.transform='translateX('+((1-p)*(dx==null?14:dx))+'px)';
+    }
+  }
+
+  function render(t){
+    // ---- 窗口 ----
+    var wIn=eo(prog(t,0,0.55)), wOut=prog(t,26.4,27.0);
+    win.style.opacity=wIn*(1-wOut);
+    win.style.transform='translateY('+((1-wIn)*30-wOut*24)+'px) scale('+(lerp(.97,1,wIn)*(1-0.05*wOut))+')';
+
+    // ---- 页面切换 ----
+    var toChat=prog(t,11.2,11.8), backArt=prog(t,19.4,20.0);
+    pgA.style.opacity=1-toChat+backArt;
+    pgC.style.opacity=toChat-backArt;
+    var chatOn=(t>=11.5 && t<19.7);
+    urlText.textContent=chatOn?C.urlChat:C.urlArticle;
+    tabTitle.textContent=chatOn?C.tabChat:C.tabArticle;
+
+    // ---- 文章滚动 ----
+    var sy;
+    if(t<6.7) sy=kf(SCROLL,t);
+    else if(t<7.7) sy=lerp(S1_END,0,eio(prog(t,6.7,7.7)));
+    else if(t<21.05) sy=0;
+    else if(t<23.05) sy=lerp(0,M.targA,eio(prog(t,21.05,21.95)));
+    else sy=lerp(M.targA,M.targB,eio(prog(t,23.05,23.95)));
+    artAel.style.transform='translateY('+(-sy)+'px)';
+
+    var act=-1;
+    if(t>=7.6 && t<11.5) act=0;
+    else if(t>=19.6 && t<21.05) act=0;
+    else if(t>=21.05 && t<23.05) act=9;
+    else if(t>=23.05) act=13;
+    for(var j=0;j<itemsA.length;j++){ itemsA[j].className=(j===act)?'pitem act':'pitem'; }
+
+    // ---- 扩展图标 / 提示 ----
+    var on=t>=6.5;
+    if(on && extImg.src.indexOf('enabled')<0) extImg.src=ICON_ON;
+    if(!on && extImg.src.indexOf('disabled')<0) extImg.src=ICON_OFF;
+    extRing.style.opacity=on?1:0;
+    tip.style.opacity=eo(prog(t,6.0,6.3))*(1-prog(t,7.5,7.9));
+    tip.style.transform='translate('+M.tip.x+'px,'+M.tip.y+'px)';
+
+    // ---- 贴边工具条 ----
+    var dIn=eo(prog(t,6.55,6.95))*(1-prog(t,7.05,7.35));
+    dock.style.opacity=dIn;
+    dock.style.transform='translateX('+((1-eo(prog(t,6.55,6.95)))*24)+'px)';
+    for(var k=0;k<dockLines.length;k++){
+      dockLines[k].style.opacity=eo(prog(t,6.7+k*0.05,6.95+k*0.05));
+    }
+
+    // ---- 面板 ----
+    var pIn=eo(prog(t,7.1,7.55));
+    panel.style.opacity=pIn>0?Math.min(1,pIn*1.4):0;
+    panel.style.transform='scaleX('+lerp(.12,1,pIn)+')';
+    var aOut=prog(t,11.2,11.5), aBack=prog(t,19.6,20.0);
+    listA.style.opacity=(1-aOut)+aBack;
+    listA.style.display=(t<11.5||t>=19.6)?'block':'none';
+    if(t<12) stagger(itemsA,t,7.4,0.06,0.26,14);
+    else if(t>=19.6){ for(var m=0;m<itemsA.length;m++){ itemsA[m].style.opacity=1; itemsA[m].style.transform='none'; } }
+    listE.style.opacity=eo(prog(t,11.6,12.0))*(1-prog(t,15.9,16.15));
+    listE.style.display=(t>=11.5&&t<16.15)?'block':'none';
+    listC.style.opacity=1-prog(t,19.4,19.7);
+    listC.style.display=(t>=15.9&&t<19.7)?'block':'none';
+    if(t>=15.9 && t<19.7) stagger(itemsC,t,16.0,0.08,0.26,14);
+    else if(t<15.9){ for(var cc=0;cc<itemsC.length;cc++){ itemsC[cc].style.opacity=0; } }
+
+    // ---- 拾取流程 ----
+    pickBtn.className=(t>=13.0 && t<14.6)?'pbtn on':'pbtn';
+    toast.style.opacity=eo(prog(t,13.05,13.35))*(1-prog(t,14.5,14.8));
+    toast.style.transform='translateY('+((1-eo(prog(t,13.05,13.35)))*-6)+'px)';
+    var hIn=eo(prog(t,13.9,14.15));
+    hl.style.opacity=hIn*(1-prog(t,14.6,14.9));
+    hl.style.left=(M.m2.rect.x-8)+'px'; hl.style.top=(M.m2.rect.y-8)+'px';
+    hl.style.width=(M.m2.rect.w+16)+'px'; hl.style.height=(M.m2.rect.h+16)+'px';
+    var gIn=eo(prog(t,14.55,14.85)), gOut=prog(t,15.85,16.1);
+    dlg.style.opacity=gIn*(1-gOut);
+    dlg.style.transform='translateY('+((1-gIn)*10)+'px)';
+    for(var b=0;b<bubbles.length;b++){
+      var gp=eo(prog(t,16.05+b*0.07,16.4+b*0.07))*(1-prog(t,17.8,18.6));
+      bubbles[b].style.outline='2px solid rgba(16,185,129,'+gp.toFixed(3)+')';
+      bubbles[b].style.outlineOffset='3px';
+      bubbles[b].style.backgroundColor=gp>0.01?'rgba(16,185,129,'+(0.10*gp).toFixed(3)+')':'';
+    }
+
+    // ---- 光标 ----
+    var cx=CUR[0][1], cy=CUR[0][2];
+    for(var q=0;q<CUR.length-1;q++){
+      if(t>=CUR[q][0] && t<=CUR[q+1][0]){
+        var e=eio((t-CUR[q][0])/(CUR[q+1][0]-CUR[q][0]));
+        cx=lerp(CUR[q][1],CUR[q+1][1],e); cy=lerp(CUR[q][2],CUR[q+1][2],e); break;
+      }
+    }
+    if(t>=CUR[CUR.length-1][0]){ cx=CUR[CUR.length-1][1]; cy=CUR[CUR.length-1][2]; }
+    cur.style.transform='translate('+(cx-4)+'px,'+(cy-2)+'px)';
+    cur.style.opacity=t>26.5?0:1;
+    var picking=(t>=13.05 && t<14.6);
+    curArrow.style.opacity=picking?0:1; curCross.style.opacity=picking?1:0;
+    var cl=window.__TIMELINE.clicks, rp=0, rs=0;
+    for(var c=0;c<cl.length;c++){
+      var d=t-cl[c];
+      if(d>=0 && d<=0.45){ rp=1-d/0.45; rs=lerp(0.35,1.5,eo(d/0.45)); }
+    }
+    rip.style.opacity=rp*0.9;
+    rip.style.transform='translate('+cx+'px,'+cy+'px) scale('+rs+')';
+    chip.style.opacity=eo(prog(t,3.3,3.7))*(1-prog(t,5.1,5.45));
+    chip.style.transform='translate('+(cx+30)+'px,'+(cy+34)+'px)';
+
+    // ---- 字幕 ----
+    var shown=false;
+    for(var s=0;s<CAPS.length;s++){
+      var a=CAPS[s][0], bb=CAPS[s][1];
+      if(t>=a-0.02 && t<=bb+0.02){
+        capText.textContent=CAPS[s][2];
+        capText.style.opacity=eo(prog(t,a,a+0.28))*(1-prog(t,bb-0.25,bb));
+        capText.style.transform='translateY('+((1-eo(prog(t,a,a+0.28)))*14)+'px)';
+        shown=true;
+      }
+    }
+    if(!shown){ capText.style.opacity=0; }
+
+    // ---- 侧边栏标注 ----
+    callout.style.opacity=eo(prog(t,24.1,24.5))*(1-prog(t,25.9,26.3));
+
+    // ---- 多场景 ----
+    multi.style.opacity=prog(t,26.9,27.2)*(1-prog(t,32.8,33.3));
+    for(var n=0;n<minis.length;n++){
+      var mp=eo(prog(t,27.0+n*0.14,27.55+n*0.14));
+      minis[n].style.opacity=mp; minis[n].style.transform='translateY('+((1-mp)*60)+'px)';
+    }
+    for(var g=0;g<badges.length;g++){
+      var bp=eo(prog(t,28.3+g*0.2,28.75+g*0.2));
+      badges[g].style.opacity=bp; badges[g].style.transform='translateY('+((1-bp)*24)+'px)';
+    }
+
+    // ---- 结尾 ----
+    cta.style.opacity=prog(t,33.3,33.7);
+    var st=[33.4,33.6,33.8,34.0,34.3];
+    for(var v=0;v<ctaKids.length;v++){
+      var cp=eo(prog(t,st[v],st[v]+0.55));
+      ctaKids[v].style.opacity=cp;
+      ctaKids[v].style.transform='translateY('+((1-cp)*26)+'px) scale('+(v===0?lerp(.82,1,cp):1)+')';
+    }
+  }
+
+  window.__seek=function(t){ render(t); return true; };
+
+  var imgs=Array.prototype.slice.call(document.images);
+  Promise.all([document.fonts.ready].concat(imgs.map(function(i){ return i.decode ? i.decode().catch(function(){}) : Promise.resolve(); })))
+    .then(function(){ render(0); window.__ready=true; });
+})();
+</script>
+</body>
+</html>
