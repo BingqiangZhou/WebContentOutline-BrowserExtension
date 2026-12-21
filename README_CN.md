@@ -13,6 +13,12 @@
   <img src="branding/assets/store-extension-intro-zh-CN.png" alt="网页目录助手" width="800"/>
 </p>
 
+## 🎬 宣传片
+
+40 秒产品演示，带讲解配音（AI 合成旁白）：
+
+- **中文版**：[web-toc-assistant-promo-1080p.mp4](branding/promo/web-toc-assistant-promo-1080p.mp4) — 1080p，40 秒
+
 ## ✨ 核心功能
 
 ### 🎯 三支柱智能目录生成

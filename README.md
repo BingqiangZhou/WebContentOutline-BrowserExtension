@@ -13,6 +13,12 @@ An interactive, local-only floating table of contents for **any long webpage** a
   <img src="branding/assets/store-extension-intro-en.png" alt="Web TOC Assistant" width="800"/>
 </p>
 
+## 🎬 Promo Video
+
+A 40-second product walkthrough with voice-over (AI-generated narration):
+
+- **English**: [web-toc-assistant-promo-1080p-en.mp4](branding/promo/web-toc-assistant-promo-1080p-en.mp4) — 1080p, 40s
+
 ## ✨ Key Features
 
 ### 🎯 3-Pillar Outline Generation
