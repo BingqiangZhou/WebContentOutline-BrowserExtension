@@ -15,9 +15,9 @@
 
 ## 🎬 宣传片
 
-40 秒产品演示，带讲解配音（AI 合成旁白）：
+40 秒产品演示，带讲解配音（AI 合成旁白）。
 
-- **中文版**：[web-toc-assistant-promo-1080p.mp4](branding/promo/web-toc-assistant-promo-1080p.mp4) — 1080p，40 秒
+https://github.com/user-attachments/assets/26658c09-fe69-4454-9b9e-f00490ebbfcb
 
 ## ✨ 核心功能
 

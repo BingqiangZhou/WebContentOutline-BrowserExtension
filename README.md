@@ -15,9 +15,9 @@ An interactive, local-only floating table of contents for **any long webpage** a
 
 ## 🎬 Promo Video
 
-A 40-second product walkthrough with voice-over (AI-generated narration):
+A 40-second product walkthrough with voice-over (AI-generated narration).
 
-- **English**: [web-toc-assistant-promo-1080p-en.mp4](branding/promo/web-toc-assistant-promo-1080p-en.mp4) — 1080p, 40s
+https://github.com/user-attachments/assets/8291009c-fabc-4036-8346-91c9175c0d04
 
 ## ✨ Key Features
 
