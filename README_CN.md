@@ -7,7 +7,7 @@
 
 [English](README.md) | **[中文](README_CN.md)**
 
-为**任意长网页**和**任意 AI 对话窗口**（ChatGPT、Claude、Gemini、DeepSeek、Agnes 等）自动生成交互式浮动目录——面向 Chrome & Edge（MV3），纯本地运行、零数据上传、按站点手动开启。
+为**任意长网页**和**任意 AI 对话窗口**自动生成交互式浮动目录——面向 Chrome & Edge（MV3），纯本地运行、零数据上传、按站点手动开启。
 
 <p align="left">
   <img src="branding/assets/store-extension-intro-zh-CN.png" alt="网页目录助手" width="800"/>

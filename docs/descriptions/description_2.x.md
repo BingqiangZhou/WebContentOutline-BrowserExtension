@@ -20,7 +20,7 @@
 ### 核心功能
 
 - **自动识别 H1–H6 与 ARIA 标题**：默认开箱即用，支持层级展开与折叠、最大标题深度设置，以及四层正文区域自动检测，智能过滤导航栏、侧边栏和页脚噪音。
-- **一键可视化元素拾取（适配任意 AI 对话）**：无需硬编码站点列表，在 ChatGPT、Claude、Gemini、DeepSeek、Kimi、千问、豆包等任意 AI 对话或结构化网页上点击一条提问或标题，即可智能合成 CSS 选择器并自动匹配同类条目（支持键盘 `↑`/`↓` 微调父子层级、候选范围切换与实时预览）。
+- **一键可视化元素拾取（适配任意 AI 对话）**：无需硬编码站点列表，在任意 AI 对话窗口或结构化网页上点击一条提问或标题，即可智能合成 CSS 选择器并自动匹配同类条目（支持键盘 `↑`/`↓` 微调父子层级、候选范围切换与实时预览）。
 - **自定义条目与 H1–H6 子标题融合**：拾取的提问或自定义条目作为顶层目录展示并带有醒目标识，自动将下方页面 `H1–H6` 合并为子标题，并支持在顶部一键切换「仅看自选元素」。
 - **可选对话 / 内容区域框选**：如页面存在侧边栏或页眉标题干扰，可在「站点配置」或拾取预览中框选目标容器，严格限定目录采集范围。
 - **按网站手动开启**：默认不在任何网站运行，点击工具栏图标即可为当前网站开启或关闭，同源多标签自动同步，关闭后彻底移除页内 UI。
@@ -67,7 +67,7 @@ A slim Frosted Indigo outline rail at the page edge keeps navigation one glance 
 ### Key Features
 
 - **Automatic H1–H6 & ARIA headings**: On by default with collapsible hierarchy, configurable max heading depth, and 4-layer content-region detection that filters out navbars, sidebars, and footers.
-- **1-click visual picking for any AI chat**: Works on ChatGPT, Claude, Gemini, DeepSeek, Kimi, Qwen, and any other AI chat or custom webpage with zero hardcoded site lists — click one prompt or heading to synthesize a smart CSS selector automatically (with `ArrowUp`/`ArrowDown` hierarchy stepping, candidate switching, and live preview).
+- **1-click visual picking for any AI chat**: Works on any AI chat window or custom webpage with zero hardcoded site lists — click one prompt or heading to synthesize a smart CSS selector automatically (with `ArrowUp`/`ArrowDown` hierarchy stepping, candidate switching, and live preview).
 - **Merged custom items & H1–H6 sub-headings**: Picked prompts or custom elements appear as top-level items with clear source markers, with page `H1–H6` headings nested cleanly underneath and a 1-click "Selected items only" toggle in the top bar.
 - **Optional conversation / content area scoping**: Pick a conversation or article container in Site Config (or inside the picker preview) to strictly exclude unrelated sidebar or header headings.
 - **Opt-in per site**: Off by default everywhere; one click on the toolbar icon toggles the current site, syncing across same-origin tabs and cleanly removing all UI when disabled.
