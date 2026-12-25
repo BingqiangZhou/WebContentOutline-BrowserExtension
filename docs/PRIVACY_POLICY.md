@@ -1,15 +1,17 @@
 Privacy Policy for Web TOC Assistant
-Last Updated: November 5, 2026
+Last Updated: December 26, 2026
 
 1. Data Collection and Usage
-Web TOC Assistant ("the Extension") is designed with privacy as a priority. We do not collect, store, transmit, or sell any user data to external servers. All data processing occurs locally on your device.
+Web TOC Assistant ("the Extension") is designed with privacy as a priority. We do not collect, store, transmit, or sell any user data to external servers. All data processing occurs locally on your device, with zero outbound network requests.
 
 2. Permissions
 The Extension requires specific permissions to function:
 
-Read and change all your data on the websites you visit (Host Permissions): This is used solely to scan the webpage for heading elements (h1-h6) to generate the table of contents. The content of the pages is never sent to any server.
+Read and change all your data on the websites you visit (Host Permissions): Used solely on sites you explicitly enable to scan the webpage locally for heading elements (H1–H6 and ARIA headings) as well as any custom elements or content area you pick via the visual element picker, and to render the floating table of contents UI. Page content is never sent to any server.
 
-Storage: This is used to save your user preferences (e.g., the position of the floating button or per-site settings) locally in your browser.
+Scripting: Used to dynamically inject the bundled local content script only into pages on sites you have enabled.
+
+Storage: Used to save your preferences and rules locally in your browser (per-site enable/disable state, picked CSS selectors and optional area scopes, edge dock position/state, and global preferences).
 
 3. Third-Party Services
 The Extension does not use any third-party analytics or tracking services.

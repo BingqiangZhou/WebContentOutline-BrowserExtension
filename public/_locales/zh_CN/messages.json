@@ -24,7 +24,7 @@
     "description": "管理站点配置的按钮文本"
   },
   "emptyTocMessage": {
-    "message": "未找到目录项，请尝试刷新页面或点击刷新按钮",
+    "message": "未找到目录项，请尝试刷新页面，或点击下方按钮拾取元素",
     "description": "未找到目录项时显示的消息"
   },
   "dockLabel": {

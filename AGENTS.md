@@ -12,7 +12,7 @@ Web TOC Assistant (网页目录助手) is a Chromium Manifest V3 browser extensi
 **Key characteristics:**
 - WXT-managed Chromium Manifest V3 architecture with runtime-registered content scripts
 - Pure TypeScript and CSS built by WXT/Vite (native `chrome.*` Promise APIs across all contexts)
-- Closed Shadow DOM UI with Frosted Indigo design tokens and `!important` host-page defenses
+- Closed Shadow DOM UI with Frosted Indigo design tokens (`:host { all: initial; }` + zero-specificity `:where(...)` UA reset)
 - Per-site opt-in enable/disable state stored in `chrome.storage.local`
 
 ## Installation and Development
@@ -74,14 +74,14 @@ entrypoints/toc.content/index.ts   → src/content.ts
 
 2. **Site Configuration (`src/core/config-manager.ts`, `src/shared/primitives.ts`)**
    - CSS-only 3-pillar schema per site: up to 1 picked CSS selector (`selectors: [{ type: 'css', expr }]`) + optional `scopeSelector` (legacy fields & non-CSS selectors in older backups are cleanly ignored on normalize).
-   - Broad CSS wildcards (`*`, `html *`, `body *`, `:root *`) are rejected consistently by `isHighRiskBroadCssSelector()` (`primitives.ts`) and `isValidCssSelector()` (`core-utils.ts`).
+   - Broad CSS wildcards (`*`, `html *`, `body *`, `div *`, `:root *`) are rejected consistently by `isHighRiskBroadCssSelector()` (`primitives.ts`) and `isValidCssSelector()` (`core-utils.ts`).
 
 3. **TOC Building (`src/utils/toc-builder.ts`, `src/utils/content-region.ts`, `src/utils/dom-utils.ts`)**
    - Chunked async build with `AbortSignal` cancellation, visibility/clipping filtering, bounded text extraction, nested/mirror deduplication, and bounded open Shadow DOM + rendered same-origin iframe traversal.
    - Explicit `scopeSelector` strictly scopes collection; otherwise falls back to 4-layer `detectContentRegion()`.
 
 4. **Dynamic Updates & Reading Position**
-   - `dom-watcher.ts` — MutationObserver with 500-record scan cap; default heading mode ignores non-heading mutations, while live `getSelectors()` switches immediately when custom selectors are configured.
+   - `dom-watcher.ts` — MutationObserver with 500-record scan cap; reacts only to mutations touching headings, live custom selectors (`getSelectors()`), or the scope container (`getScopeSelector()`), failing open on invalid selectors.
    - `url-monitor.ts` — Chromium 102+ Navigation API (`navigatesuccess`) + visibility-aware 3s poll fallback.
    - `rebuild-scheduler.ts` — 400ms debounce (1200ms while streaming), 3s pinned max-wait, nav-lock deferral, in-flight queueing, and a 5-failure circuit breaker with 30s half-open recovery probe.
    - `active-item-tracker.ts` — Single scroll/resize rAF geometry tracker (`selectActiveByPosition`, top 35% viewport threshold) supporting both window scroll and nested SPA scroll containers.
