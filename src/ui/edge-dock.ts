@@ -1,11 +1,12 @@
 
 
 
-import { msg, normalizeSide, safe } from '../utils/core-utils.js';
-import { getBadgePosByHost, setBadgePosByHost } from '../utils/storage.js';
+import { msgOr, normalizeSide, safe } from '../utils/core-utils.js';
+import { getBadgePosByHost, setBadgePosByHost, type BadgePos } from '../utils/storage.js';
 import { cleanupOwnedElements } from '../utils/dom-utils.js';
 import { createDragController, DragState } from '../utils/drag-helper.js';
 import { EXTENSION_OWNER } from '../utils/constants.js';
+import type { TocItem } from '../utils/toc-builder.js';
 import { getTocShadowRootSync } from './shadow-root.js';
 
 const CFG = {
@@ -25,26 +26,13 @@ function clampDockTop(top: number, viewportHeight: number, dockHeight: number, s
   return Math.max(safeMargin, Math.min(max, top));
 }
 
-interface BadgePos {
-  x: number;
-  y: number;
-  anchorX?: string;
-  pinned?: boolean;
-  listHidden?: boolean;
-}
-
 function resolveDockSide(pos: BadgePos | null, viewportWidth: number, fallbackSide: string): string {
   if (pos && (pos.anchorX === 'left' || pos.anchorX === 'right')) return pos.anchorX;
   if (pos && Number.isFinite(pos.x)) return pos.x <= viewportWidth / 2 ? 'left' : 'right';
   return fallbackSide === 'left' ? 'left' : 'right';
 }
 
-interface DockItem {
-  el?: Element;
-  text: string;
-  level: number;
-  source?: string;
-}
+type DockItem = Pick<TocItem, 'text' | 'level' | 'source'> & { el?: Element };
 
 /**
  * Compute the preview window [start, end) around the active item. Returning
@@ -197,8 +185,8 @@ export function renderEdgeDock(options: EdgeDockOptions) {
   const ac = new AbortController();
   root.className = 'toc-edge-dock toc-edge-dock-' + side;
   root.setAttribute('data-toc-owner', EXTENSION_OWNER);
-  root.setAttribute('aria-label', msg('dockLabel') || 'TOC tools');
-  root.style.setProperty('visibility', 'hidden', 'important');
+  root.setAttribute('aria-label', msgOr('dockLabel', 'TOC tools'));
+  root.style.visibility = 'hidden';
 
   const panelHost = document.createElement('div');
   panelHost.className = 'toc-edge-dock-panel-host';
@@ -216,7 +204,7 @@ export function renderEdgeDock(options: EdgeDockOptions) {
   // aria-expanded/aria-controls, so role="button" is the correct semantics
   // (role="group" announced it as a passive container to AT).
   tocButton.setAttribute('role', 'button');
-  tocButton.setAttribute('aria-label', msg('dockLabel') || 'TOC tools');
+  tocButton.setAttribute('aria-label', msgOr('dockLabel', 'TOC tools'));
   const preview = document.createElement('span');
   preview.className = 'toc-edge-dock-preview';
   // The preview lines inside are the interactive bits; the wrapper is decorative.
@@ -406,7 +394,7 @@ export function renderEdgeDock(options: EdgeDockOptions) {
   }
 
   function setTop(top: number): void {
-    root.style.setProperty('top', clampTop(top) + 'px', 'important');
+    root.style.top = `${clampTop(top)}px`;
   }
 
   function centerY() {

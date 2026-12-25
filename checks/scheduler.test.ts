@@ -23,6 +23,24 @@ describe('nav-lock', () => {
     expect(unlocked).toBe(1);
     lock.destroy();
   });
+
+  test('unlocks early once capture-phase scroll settles and detaches listener', () => {
+    const env = installDomEnv('https://example.com/');
+    let unlocked = 0;
+    const lock = createNavLock({ onUnlock: () => { unlocked++; } });
+    lock.lock(1000);
+    env.doc.dispatchEvent({ type: 'scroll' });
+    vi.advanceTimersByTime(349);
+    expect(lock.isLocked()).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(lock.isLocked()).toBe(false);
+    expect(unlocked).toBe(1);
+    // Further scroll events after unlock do not trigger extra callbacks
+    env.doc.dispatchEvent({ type: 'scroll' });
+    vi.advanceTimersByTime(500);
+    expect(unlocked).toBe(1);
+    lock.destroy();
+  });
 });
 
 describe('dom-watcher', () => {

@@ -2,7 +2,7 @@ import { collectBySelector, uniqueInDocumentOrder, sortItemsByDocumentOrder } fr
 import { detectContentRegion } from './content-region.js';
 import { TOC_TEXT_MAX_LEN, TOC_MAX_ITEMS, TOC_MAX_CANDIDATES } from './constants.js';
 import { dedupeMirrorItems, debug, safe } from './core-utils.js';
-import type { SiteConfig, SiteSelector } from '../shared/primitives.js';
+import { getPrimarySelector, type SiteConfig, type SiteSelector } from '../shared/primitives.js';
 
 export interface TocItem {
   id: string;
@@ -10,7 +10,6 @@ export interface TocItem {
   text: string;
   level: number;
   source?: string;
-  _userSelected?: boolean;
   _node?: HTMLElement;
 }
 
@@ -685,7 +684,7 @@ export async function buildTocItems(
   if (signal?.aborted) return { aborted: true };
 
   const base = Array.isArray(cfg.selectors) ? cfg.selectors : [];
-  const hasCustom = base.some((s) => !!(s && s.expr));
+  const hasCustom = !!getPrimarySelector(cfg);
   const scope = resolveScope(cfg.scopeSelector);
   const maxLvl = normalizeMaxHeadingLevel(options?.maxHeadingLevel);
 

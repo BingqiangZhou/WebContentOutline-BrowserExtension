@@ -1,7 +1,8 @@
 
 
 
-import { gatherOpenShadowRoots } from './dom-utils.js';
+import { gatherOpenShadowRoots, type QueryableRoot } from './dom-utils.js';
+import { SHADOW_ROOT_MAX_DEPTH, SHADOW_ROOT_MAX_ROOTS } from './constants.js';
 import { safe } from './core-utils.js';
 
 /**
@@ -30,9 +31,6 @@ interface CandidateEntry {
   el: Element;
   score: number;
 }
-
-/** A root that can be queried: the document, an element, or an open shadow root. */
-type QueryRoot = Element | Document | DocumentFragment | ShadowRoot;
 
 // ---------------------------------------------------------------------------
 // Cache
@@ -226,19 +224,16 @@ function countHeadings(el: Element): { h2: number; h3: number; h4: number } {
 // because a region found via deep query already sits inside the relevant tree
 // and its headings are reachable by a normal (light-within-tree) query.
 
-const REGION_SHADOW_MAX_DEPTH = 3;
-const REGION_SHADOW_MAX_ROOTS = 50;
-
 /** Collect `root` plus its descendant open shadow roots (bounded). Closed
  *  shadow roots expose null and are skipped. Mirrors the heading collector's
  *  bounds so the two stay consistent. Iframe descent is disabled — region
  *  detection scopes to the top document's shadow trees. */
-function gatherRegionRoots(root: Element | Document | null): QueryRoot[] {
-  return gatherOpenShadowRoots(root, { maxDepth: REGION_SHADOW_MAX_DEPTH, maxRoots: REGION_SHADOW_MAX_ROOTS, includeIframes: false });
+function gatherRegionRoots(root: Element | Document | null): QueryableRoot[] {
+  return gatherOpenShadowRoots(root, { maxDepth: SHADOW_ROOT_MAX_DEPTH, maxRoots: SHADOW_ROOT_MAX_ROOTS, includeIframes: false });
 }
 
 /** querySelector across gathered roots (light first, then shadow). */
-function queryFirstAcrossRoots(roots: QueryRoot[], sel: string): Element | null {
+function queryFirstAcrossRoots(roots: QueryableRoot[], sel: string): Element | null {
   for (let i = 0; i < roots.length; i++) {
     try {
       const root = roots[i];
@@ -253,7 +248,7 @@ function queryFirstAcrossRoots(roots: QueryRoot[], sel: string): Element | null 
 
 /** querySelectorAll across gathered roots (light first, then shadow; order
  *  preserved within each root). */
-function queryAcrossRoots(roots: QueryRoot[], sel: string): Element[] {
+function queryAcrossRoots(roots: QueryableRoot[], sel: string): Element[] {
   const result: Element[] = [];
   for (let i = 0; i < roots.length; i++) {
     try {
@@ -317,7 +312,7 @@ function drillToPrimaryContent(container: Element): Element {
   return container;
 }
 
-function detectByLandmark(roots: QueryRoot[]): ContentRegionResult | null {
+function detectByLandmark(roots: QueryableRoot[]): ContentRegionResult | null {
   for (let i = 0; i < LANDMARK_SELECTORS.length; i++) {
     try {
       const el = queryFirstAcrossRoots(roots, LANDMARK_SELECTORS[i]);
@@ -373,7 +368,7 @@ function detectByLandmark(roots: QueryRoot[]): ContentRegionResult | null {
 // Layer 2: Class/ID heuristics
 // ---------------------------------------------------------------------------
 
-function detectByClassHeuristic(roots: QueryRoot[]): ContentRegionResult | null {
+function detectByClassHeuristic(roots: QueryableRoot[]): ContentRegionResult | null {
   let best: Element | null = null;
   let bestScore = 0;
 
@@ -418,7 +413,7 @@ function detectByClassHeuristic(roots: QueryRoot[]): ContentRegionResult | null 
 // Layer 3: Ancestor scoring from headings (adapted from Smart TOC)
 // ---------------------------------------------------------------------------
 
-function detectByAncestorScoring(roots: QueryRoot[]): ContentRegionResult | null {
+function detectByAncestorScoring(roots: QueryableRoot[]): ContentRegionResult | null {
   // Step 1: Collect headings (light DOM + open shadow roots), including ARIA headings
   let headings: Element[];
   try {

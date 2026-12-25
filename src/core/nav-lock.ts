@@ -1,17 +1,14 @@
-import { debug } from '../utils/core-utils.js';
+import { debug, safe } from '../utils/core-utils.js';
 
 /**
  * Navigation lock: prevents scroll-tracking interference during user
- * scroll/click navigation. Auto-unlocks after a duration and can notify a
- * listener so a parked rebuild can be retried promptly.
+ * scroll/click navigation. Auto-unlocks after `durationMs` (safety cap) or
+ * shortly after scrolling settles, then notifies `onUnlock` once so any parked
+ * rebuild or active-item recompute runs promptly.
  */
 
-/**
- * Shared lock duration for user-initiated navigation (dock preview click and
- * panel item click must behave identically). The panel additionally unlocks
- * early via its own scroll-stop/unlock timers, so this is the safety cap.
- */
 export const NAV_LOCK_MS = 1000;
+const SCROLL_STOP_UNLOCK_MS = 350;
 
 export interface NavLock {
   lock: (durationMs?: number) => void;
@@ -21,47 +18,72 @@ export interface NavLock {
 }
 
 export function createNavLock(opts?: { onUnlock?: () => void }): NavLock {
-  const onUnlock: (() => void) | null = opts && typeof opts.onUnlock === 'function' ? opts.onUnlock : null;
+  const onUnlock = typeof opts?.onUnlock === 'function' ? opts.onUnlock : null;
   let locked = false;
-  let timer: ReturnType<typeof setTimeout> | null = null;
+  let capTimer: ReturnType<typeof setTimeout> | null = null;
+  let scrollStopTimer: ReturnType<typeof setTimeout> | null = null;
+  let listeningScroll = false;
 
-  function notify(): void {
-    if (!onUnlock) return;
-    try {
-      onUnlock();
-    } catch (e) {
-      debug('[toc] navLock onUnlock failed:', e);
+  function clearTimers(): void {
+    if (capTimer != null) { clearTimeout(capTimer); capTimer = null; }
+    if (scrollStopTimer != null) { clearTimeout(scrollStopTimer); scrollStopTimer = null; }
+  }
+
+  function onScroll(): void {
+    if (!locked) return;
+    if (scrollStopTimer != null) clearTimeout(scrollStopTimer);
+    scrollStopTimer = setTimeout(() => {
+      scrollStopTimer = null;
+      release(true);
+    }, SCROLL_STOP_UNLOCK_MS);
+  }
+
+  function detachScroll(): void {
+    if (!listeningScroll) return;
+    listeningScroll = false;
+    if (typeof document !== 'undefined') {
+      safe(() => document.removeEventListener('scroll', onScroll, { capture: true }));
+    }
+  }
+
+  function attachScroll(): void {
+    if (listeningScroll || typeof document === 'undefined') return;
+    listeningScroll = true;
+    safe(() => document.addEventListener('scroll', onScroll, { capture: true, passive: true }));
+  }
+
+  function release(notifyListener: boolean): void {
+    const wasLocked = locked;
+    locked = false;
+    clearTimers();
+    detachScroll();
+    if (wasLocked && notifyListener && onUnlock) {
+      try {
+        onUnlock();
+      } catch (e) {
+        debug('[toc] navLock onUnlock failed:', e);
+      }
     }
   }
 
   return {
     lock(durationMs?: number) {
       locked = true;
-      if (timer != null) clearTimeout(timer);
-      timer = setTimeout(() => {
-        timer = null;
-        locked = false;
-        notify();
+      clearTimers();
+      attachScroll();
+      capTimer = setTimeout(() => {
+        capTimer = null;
+        release(true);
       }, durationMs && durationMs > 0 ? durationMs : 3000);
     },
     unlock() {
-      const wasLocked = locked;
-      locked = false;
-      if (timer != null) {
-        clearTimeout(timer);
-        timer = null;
-      }
-      if (wasLocked) notify();
+      release(true);
     },
     isLocked() {
       return locked;
     },
     destroy() {
-      locked = false;
-      if (timer != null) {
-        clearTimeout(timer);
-        timer = null;
-      }
+      release(false);
     },
   };
 }

@@ -2,6 +2,7 @@ import { createDomWatcher } from './dom-watcher.js';
 import { createUrlMonitor } from './url-monitor.js';
 import { isContextInvalidatedError } from '../utils/core-utils.js';
 import { isStreaming, resetStreamingState } from '../utils/chat-signals.js';
+import { getPrimarySelector, type SiteConfig } from '../shared/primitives.js';
 
 const DEBOUNCE_MS = 400;
 const STREAMING_DEBOUNCE_MS = 1200;
@@ -9,13 +10,8 @@ const MAX_CONSECUTIVE_FAILURES = 5;
 const BREAKER_RECOVERY_MS = 30000;
 const MAX_REBUILD_WAIT_MS = 3000;
 
-interface SchedulerConfig {
-  selectors?: Array<{ type: string; expr: string }>;
-  scopeSelector?: string;
-}
-
-function getDebounceMs(cfg?: SchedulerConfig | null): number {
-  const hasCustom = !!(cfg && ((Array.isArray(cfg.selectors) && cfg.selectors.length > 0) || cfg.scopeSelector));
+function getDebounceMs(cfg?: SiteConfig | null): number {
+  const hasCustom = !!(getPrimarySelector(cfg) || cfg?.scopeSelector);
   const customOpts = hasCustom ? { scopeSelector: cfg?.scopeSelector || undefined, hasCustomChat: true } : undefined;
   return isStreaming(customOpts) ? STREAMING_DEBOUNCE_MS : DEBOUNCE_MS;
 }
@@ -48,7 +44,7 @@ export function createRebuildScheduler(
   let queuedDuringFlight = false;
   let domWatcher: ReturnType<typeof createDomWatcher> | null = null;
   let urlMonitor: ReturnType<typeof createUrlMonitor> | null = null;
-  let activeCfg: SchedulerConfig | null = null;
+  let activeCfg: SiteConfig | null = null;
 
   function isBreakerTripped(): boolean {
     if (consecutiveFailures < MAX_CONSECUTIVE_FAILURES) return false;
@@ -192,7 +188,7 @@ export function createRebuildScheduler(
     scheduleRebuild(immediate);
   }
 
-  function start(cfg: SchedulerConfig) {
+  function start(cfg: SiteConfig) {
     handle.disconnect();
     activeCfg = cfg;
     hasPendingRebuild = false;

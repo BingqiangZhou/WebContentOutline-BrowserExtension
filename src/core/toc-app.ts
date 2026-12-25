@@ -21,7 +21,7 @@ import {
 } from '../utils/core-utils.js';
 import { EXTENSION_OWNER, DEFAULT_PREFS, type TocPrefs } from '../utils/constants.js';
 import { TOC_MESSAGE, type TocRequest } from '../shared/messages.js';
-import type { SiteConfig } from '../shared/primitives.js';
+import { getPrimarySelector, type SiteConfig } from '../shared/primitives.js';
 import { getTocShadowRootSync } from '../ui/shadow-root.js';
 
 export type TocAppConfig = SiteConfig;
@@ -37,8 +37,6 @@ setOnConfigChanged(() => {
     try { fn(); } catch (e) { debug('[toc] liveRebuild listener failed:', e); }
   });
 });
-
-const DEFAULT_DOCK_SIDE = 'right';
 
 export function initForConfig(cfg: TocAppConfig, options: TocAppOptions = {}) {
   let currentPrefs: TocPrefs = { ...DEFAULT_PREFS, ...(options.prefs || {}) };
@@ -110,10 +108,8 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions = {}) {
   let justEnabledByUser = !!options.justEnabledByUser;
   let autoPeekedOnEmpty = false;
 
-  const hasCustomSelectors = () => {
-    const list = Array.isArray(cfg.selectors) ? cfg.selectors : [];
-    return list.some((s) => !!(s && s.expr)) || !!(cfg.scopeSelector && cfg.scopeSelector.trim());
-  };
+  const hasCustomSelectors = () =>
+    !!(getPrimarySelector(cfg) || (cfg.scopeSelector && cfg.scopeSelector.trim()));
 
   const syncEmptyDockState = () => {
     if (!dockInstance) return;
@@ -226,7 +222,6 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions = {}) {
       if (isContextInvalidatedError(e)) {
         debug('[toc] Extension context invalidated, stop TOC operations');
         navLock.unlock();
-        items.forEach((it) => { it._userSelected = false; });
         rebuildScheduler?.disconnect();
         return 'halt';
       }
@@ -441,8 +436,6 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions = {}) {
       side: dockInstance.getSide(),
       items,
       onCollapse: () => collapse({ focus: true }),
-      getPendingRebuild: () => rebuildScheduler?.getPendingRebuild() ?? false,
-      setPendingRebuild: (v) => rebuildScheduler?.setPendingRebuild(v),
       mountTarget: dockInstance.getPanelHost(),
       tocMeta,
       skipAnimation: !!panelOpts?.skipAnimation,
@@ -540,7 +533,7 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions = {}) {
     rebuildScheduler.start(cfg);
 
     dockInstance = renderEdgeDock({
-      side: currentPrefs.defaultSide || DEFAULT_DOCK_SIDE,
+      side: currentPrefs.defaultSide,
       initialMode: 'collapsed',
       defaultPinned: !!currentPrefs.defaultPinned,
       promptsOnly: !!currentPrefs.promptsOnly,

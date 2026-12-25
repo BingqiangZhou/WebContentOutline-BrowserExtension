@@ -1,6 +1,13 @@
 import { getEnabledMap } from './storage.js';
 import { isHighRiskBroadCssSelector, debug, safe } from './core-utils.js';
-import { TOC_MAX_CANDIDATES, SCROLL_TOP_PADDING, HEADER_CACHE_TTL, EXTENSION_OWNER } from './constants.js';
+import {
+  TOC_MAX_CANDIDATES,
+  SCROLL_TOP_PADDING,
+  HEADER_CACHE_TTL,
+  EXTENSION_OWNER,
+  SHADOW_ROOT_MAX_DEPTH,
+  SHADOW_ROOT_MAX_ROOTS,
+} from './constants.js';
 import { getTocShadowRootSync } from '../ui/shadow-root.js';
 
 /** Simple wildcard matcher: supports `*` as any chars. */
@@ -46,9 +53,6 @@ export async function getSiteEnabledByOrigin(origin?: string): Promise<boolean> 
   const key = origin || (typeof location !== 'undefined' ? location.origin : '');
   return !!key && map[key] === true;
 }
-
-const SHADOW_ROOT_MAX_DEPTH = 3;
-const SHADOW_ROOT_MAX_ROOTS = 50;
 
 export type QueryableRoot = Element | Document | DocumentFragment | ShadowRoot;
 

@@ -5,6 +5,7 @@ import {
   DEFAULT_PREFS,
   PANEL_WIDTH_MIN,
   PANEL_WIDTH_MAX,
+  MAX_CONFIG_SITES,
   BACKUP_SCHEMA_VERSION,
 } from '../utils/constants.js';
 
@@ -108,7 +109,17 @@ function normalizeCssSelector(selector: unknown): NormalizedSelector | null {
   return { type: 'css', expr };
 }
 
-export function normalizeSelectorList<T extends { type: string; expr: string }>(
+/** Return the primary custom CSS selector expression for a site config, or '' if none. */
+export function getPrimarySelector(cfg: SiteConfig | null | undefined): string {
+  if (!cfg || !Array.isArray(cfg.selectors)) return '';
+  for (const s of cfg.selectors) {
+    const expr = typeof s?.expr === 'string' ? s.expr.trim() : '';
+    if (expr) return expr;
+  }
+  return '';
+}
+
+function normalizeSelectorList<T extends { type: string; expr: string }>(
   rawList: unknown,
   normalizeOne: (entry: unknown) => T | null,
   max: number
@@ -149,7 +160,7 @@ export interface NormalizedConfig {
 }
 
 export function normalizeConfigs(configs: unknown, limits: ConfigLimits | null = null): NormalizedConfig[] {
-  const maxSites = positiveLimit(limits?.maxSites, 200);
+  const maxSites = positiveLimit(limits?.maxSites, MAX_CONFIG_SITES);
   const maxSels = positiveLimit(limits?.maxSelectorsPerSite, 1);
   const list = Array.isArray(configs) ? configs : [];
   const byPattern = new Map<string, { cfg: NormalizedConfig; index: number }>();

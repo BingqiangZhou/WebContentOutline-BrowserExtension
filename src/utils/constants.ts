@@ -38,8 +38,13 @@ export const TOC_TEXT_MAX_LEN = 200;
 export const TOC_MAX_ITEMS = 400;
 export const TOC_MAX_CANDIDATES = 1200;
 
-/** Maximum entries per storage map before pruning. */
+/** Maximum entries per storage map / site config list before pruning. */
 export const MAP_MAX_KEYS = 400;
+export const MAX_CONFIG_SITES = 200;
+
+/** Bounded open Shadow DOM traversal limits (shared by dom-utils and content-region). */
+export const SHADOW_ROOT_MAX_DEPTH = 3;
+export const SHADOW_ROOT_MAX_ROOTS = 50;
 
 /** Backup export/import schema version and file size cap (1 MB). */
 export const BACKUP_SCHEMA_VERSION = 1;

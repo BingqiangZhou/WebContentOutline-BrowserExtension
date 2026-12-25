@@ -1,11 +1,11 @@
 // Single shared closed Shadow DOM root for all injected UI + runtime CSS loading + theme resolution.
 
-import { EXTENSION_OWNER, MAX_Z_INDEX } from '../utils/constants.js';
-import { debug, safe } from '../utils/core-utils.js';
+import { EXTENSION_OWNER, MAX_Z_INDEX, type TocPrefs } from '../utils/constants.js';
+import { debug, safe, watchSystemDarkTheme } from '../utils/core-utils.js';
 
 const TOC_CSS_PATH = 'content-scripts/toc.css';
 
-export type TocThemePref = 'system' | 'light' | 'dark' | 'auto';
+export type TocThemePref = TocPrefs['theme'];
 
 let _shadowHost: HTMLElement | null = null;
 let _shadowRoot: ShadowRoot | null = null;
@@ -13,8 +13,7 @@ let _initPromise: Promise<ShadowRoot | null> | null = null;
 let _currentTheme: TocThemePref = 'system';
 let _lifecycleGeneration = 0;
 let _tornDown = false;
-let _systemThemeMql: MediaQueryList | null = null;
-let _systemThemeListener: (() => void) | null = null;
+let _disposeThemeWatcher: (() => void) | null = null;
 
 function parseCssRgb(color: string): [number, number, number, number] | null {
   const m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/.exec(
@@ -38,20 +37,9 @@ function detectHostPageTheme(): 'light' | 'dark' | null {
   }, null);
 }
 
-function resolveSystemTheme(): 'light' | 'dark' {
-  try {
-    return window?.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  } catch {
-    return 'light';
-  }
-}
-
 function detachSystemThemeListener(): void {
-  if (_systemThemeMql && _systemThemeListener) {
-    safe(() => _systemThemeMql!.removeEventListener('change', _systemThemeListener!));
-  }
-  _systemThemeMql = null;
-  _systemThemeListener = null;
+  _disposeThemeWatcher?.();
+  _disposeThemeWatcher = null;
 }
 
 function applyThemeToHost(host: HTMLElement | null, theme: TocThemePref): void {
@@ -69,21 +57,13 @@ function applyThemeToHost(host: HTMLElement | null, theme: TocThemePref): void {
     }
   }
   // 'system' (or 'auto' fallback): resolve via matchMedia and watch for OS theme changes.
-  host.setAttribute('data-toc-theme', resolveSystemTheme());
-  try {
-    const mql = window?.matchMedia?.('(prefers-color-scheme: dark)');
-    if (mql && typeof mql.addEventListener === 'function') {
-      _systemThemeMql = mql;
-      _systemThemeListener = () => {
-        if (_shadowHost && (_currentTheme === 'system' || _currentTheme === 'auto')) {
-          _shadowHost.setAttribute('data-toc-theme', mql.matches ? 'dark' : 'light');
-        }
-      };
-      mql.addEventListener('change', _systemThemeListener);
+  const watcher = watchSystemDarkTheme((next) => {
+    if (_shadowHost && (_currentTheme === 'system' || _currentTheme === 'auto')) {
+      _shadowHost.setAttribute('data-toc-theme', next);
     }
-  } catch (e) {
-    debug('[toc] matchMedia theme listener failed:', e);
-  }
+  });
+  host.setAttribute('data-toc-theme', watcher.current);
+  _disposeThemeWatcher = watcher.dispose;
 }
 
 /** Apply theme preference to the shadow host (safe before or after getTocShadowRoot). */

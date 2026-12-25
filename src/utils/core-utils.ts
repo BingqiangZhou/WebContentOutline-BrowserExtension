@@ -22,6 +22,43 @@ export function msg(key: string, substitutions?: string | string[]): string {
   }
 }
 
+/** Get i18n message with an explicit fallback when the key is missing. */
+export function msgOr(key: string, fallback: string, substitutions?: string | string[]): string {
+  const val = msg(key, substitutions);
+  return val && val !== key ? val : fallback;
+}
+
+/**
+ * Resolve the current OS color scheme and subscribe to live `prefers-color-scheme: dark`
+ * updates. Shared by the in-page shadow host and the options page.
+ */
+export function watchSystemDarkTheme(
+  onChange: (theme: 'light' | 'dark') => void
+): { current: 'light' | 'dark'; dispose: () => void } {
+  const mql = safe(
+    () =>
+      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-color-scheme: dark)')
+        : null,
+    null
+  );
+  const current: 'light' | 'dark' = mql?.matches ? 'dark' : 'light';
+  let listener: (() => void) | null = null;
+  if (mql && typeof mql.addEventListener === 'function') {
+    listener = () => onChange(mql.matches ? 'dark' : 'light');
+    safe(() => mql.addEventListener('change', listener!));
+  }
+  return {
+    current,
+    dispose() {
+      if (mql && listener) {
+        safe(() => mql.removeEventListener('change', listener!));
+      }
+      listener = null;
+    },
+  };
+}
+
 /** Verbose diagnostics, gated behind globalThis.__TOC_DEBUG = true. */
 export function debug(...args: unknown[]): void {
   try {
