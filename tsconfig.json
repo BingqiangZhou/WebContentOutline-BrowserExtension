@@ -4,7 +4,8 @@
     "allowJs": false,
     "checkJs": false,
     "strict": true,
-    "types": ["node", "vitest/globals", "chrome"]
+    "noUncheckedIndexedAccess": false,
+    "types": ["node", "chrome"]
   },
   "include": [
     ".wxt/types/**/*.d.ts",

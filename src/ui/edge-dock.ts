@@ -4,7 +4,7 @@
 import { msgOr, normalizeSide, safe } from '../utils/core-utils.js';
 import { getBadgePosByHost, setBadgePosByHost, type BadgePos } from '../utils/storage.js';
 import { cleanupOwnedElements } from '../utils/dom-utils.js';
-import { createDragController, DragState } from '../utils/drag-helper.js';
+import { createDragController, type DragState } from '../utils/drag-helper.js';
 import { EXTENSION_OWNER } from '../utils/constants.js';
 import type { TocItem } from '../utils/toc-builder.js';
 import { getTocShadowRootSync } from './shadow-root.js';
