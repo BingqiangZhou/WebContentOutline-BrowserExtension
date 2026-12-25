@@ -1,4 +1,4 @@
-import { collectBySelector, uniqueInDocumentOrder } from './dom-utils.js';
+import { collectBySelector, uniqueInDocumentOrder, sortItemsByDocumentOrder } from './dom-utils.js';
 import { detectContentRegion } from './content-region.js';
 import { TOC_TEXT_MAX_LEN, TOC_MAX_ITEMS, TOC_MAX_CANDIDATES } from './constants.js';
 import { dedupeMirrorItems, debug, safe } from './core-utils.js';
@@ -655,18 +655,11 @@ async function mergeSubHeadings(
     headingItems.push(hItem);
   }
 
-  let merged = customItems.concat(headingItems);
-  merged.sort((a, b) => {
-    if (a.el === b.el) return a.source === 'custom' ? -1 : 1;
-    try {
-      if (a.el && typeof a.el.compareDocumentPosition === 'function') {
-        const pos = a.el.compareDocumentPosition(b.el);
-        if (pos & 4) return -1;
-        if (pos & 2) return 1;
-      }
-    } catch { /* nodes may come from disconnected/cross-shadow trees */ }
-    return 0;
-  });
+  let merged = sortItemsByDocumentOrder(
+    customItems.concat(headingItems),
+    (it) => it.el,
+    (a, b) => (a.source === 'custom' ? -1 : b.source === 'custom' ? 1 : 0)
+  );
 
   let mergedTruncated = !!(customMeta.truncated || headingRes.meta.truncated);
   if (merged.length > TOC_MAX_ITEMS) {

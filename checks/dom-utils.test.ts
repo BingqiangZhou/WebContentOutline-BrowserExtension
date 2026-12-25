@@ -1,5 +1,10 @@
 import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
-import { gatherOpenShadowRoots, invalidateShadowRootScanMemo } from '../src/utils/dom-utils.js';
+import {
+  gatherOpenShadowRoots,
+  invalidateShadowRootScanMemo,
+  uniqueInDocumentOrder,
+  sortItemsByDocumentOrder,
+} from '../src/utils/dom-utils.js';
 import { installDomEnv, FakeElement, FakeDocument } from './test-env.js';
 
 describe('gatherOpenShadowRoots scan memo', () => {
@@ -86,5 +91,69 @@ describe('gatherOpenShadowRoots scan memo', () => {
     }
     expect(gatherOpenShadowRoots(docEl(), { ...opts, maxRoots: 3 })).toHaveLength(3);
     expect(gatherOpenShadowRoots(docEl(), { ...opts, maxDepth: 0 })).toHaveLength(1);
+  });
+});
+
+describe('cross-root total ordering (uniqueInDocumentOrder & sortItemsByDocumentOrder)', () => {
+  test('groups light DOM, multiple open shadow roots, and iframes in encounter order and sorts within each tree', () => {
+    const env = installDomEnv('https://example.com/');
+
+    const light1 = new FakeElement('h2', env.doc);
+    const light2 = new FakeElement('h2', env.doc);
+    const hostA = new FakeElement('card-a', env.doc);
+    const srA = hostA.attachShadow({ mode: 'open' });
+    const shA1 = new FakeElement('h2', env.doc);
+    const shA2 = new FakeElement('h2', env.doc);
+    srA.append(shA1, shA2);
+
+    const hostB = new FakeElement('card-b', env.doc);
+    const srB = hostB.attachShadow({ mode: 'open' });
+    const shB1 = new FakeElement('h2', env.doc);
+    const shB2 = new FakeElement('h2', env.doc);
+    srB.append(shB1, shB2);
+
+    const frameDoc = new FakeDocument();
+    const f1 = new FakeElement('h2', frameDoc);
+    const f2 = new FakeElement('h2', frameDoc);
+    frameDoc.body.append(f1, f2);
+
+    env.doc.body.append(light1, hostA, hostB, light2);
+
+    // Interleaved cross-tree input in reversed within-tree order (plus duplicate shA1)
+    const interleaved = [shA2, light2, shB2, f2, shA1, light1, shA1, shB1, f1] as unknown as Element[];
+    // Encounter order of roots: srA -> doc -> srB -> frameDoc; each sorted internally in document order
+    expect(uniqueInDocumentOrder(interleaved)).toEqual([
+      shA1,
+      shA2,
+      light1,
+      light2,
+      shB1,
+      shB2,
+      f1,
+      f2,
+    ]);
+  });
+
+  test('sortItemsByDocumentOrder applies tieBreak for identical elements within the same tree', () => {
+    const env = installDomEnv('https://example.com/');
+    const h1 = new FakeElement('h2', env.doc);
+    const h2 = new FakeElement('h2', env.doc);
+    env.doc.body.append(h1, h2);
+
+    const items = [
+      { el: h2 as unknown as Element, source: 'custom-heading' },
+      { el: h1 as unknown as Element, source: 'custom-heading' },
+      { el: h1 as unknown as Element, source: 'custom' },
+    ];
+    const sorted = sortItemsByDocumentOrder(
+      items,
+      (it) => it.el,
+      (a, b) => (a.source === 'custom' ? -1 : b.source === 'custom' ? 1 : 0)
+    );
+    expect(sorted).toEqual([
+      { el: h1, source: 'custom' },
+      { el: h1, source: 'custom-heading' },
+      { el: h2, source: 'custom-heading' },
+    ]);
   });
 });

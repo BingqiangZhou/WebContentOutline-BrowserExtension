@@ -158,6 +158,28 @@ describe('background service worker', () => {
     });
   });
 
+  test('IMPORT_DATA validates backup version and sanitizes tocBadgePosMap', async () => {
+    const optionsSender = { id: 'ext-test-id', url: 'chrome-extension://ext-test-id/options.html' } as any;
+    const send = (data: any) =>
+      new Promise<any>((resolve) => bg.handleMessage({ type: TOC_MESSAGE.IMPORT_DATA, data } as any, optionsSender, resolve));
+
+    expect(await send({ version: 2, tocPrefs: { theme: 'dark' } })).toEqual({ ok: false, reason: 'unsupported-version' });
+    expect(await send({ version: '1', tocPrefs: { theme: 'dark' } })).toEqual({ ok: false, reason: 'unsupported-version' });
+
+    const okRes = await send({
+      version: 1,
+      tocBadgePosMap: {
+        'docs.example.com': { x: 1200, y: 240, anchorX: 'right', pinned: true, listHidden: false },
+        'bad host with spaces': { x: 10, y: 20 },
+        'nan.example.com': { x: 'bad', y: 10 },
+      },
+    });
+    expect(okRes.ok).toBe(true);
+    expect(mock.store.tocBadgePosMap).toEqual({
+      'docs.example.com': { x: 1200, y: 240, anchorX: 'right', pinned: true, listHidden: false },
+    });
+  });
+
   test('MUTATE_UI_STATE only accepts the sender host as key; MUTATE_PREFS clamps values', async () => {
     const contentSender = { id: 'ext-test-id', tab: { id: 1, url: 'https://site-a.test/p' } } as any;
     const send = (msg: any, sender: any) => new Promise<any>((resolve) => { bg.handleMessage(msg, sender, resolve); });

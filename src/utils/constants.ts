@@ -41,6 +41,10 @@ export const TOC_MAX_CANDIDATES = 1200;
 /** Maximum entries per storage map before pruning. */
 export const MAP_MAX_KEYS = 400;
 
+/** Backup export/import schema version and file size cap (1 MB). */
+export const BACKUP_SCHEMA_VERSION = 1;
+export const BACKUP_MAX_BYTES = 1024 * 1024;
+
 /** Maximum depth when generating a CSS path selector. */
 export const CSS_PATH_MAX_DEPTH = 20;
 

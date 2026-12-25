@@ -1,4 +1,6 @@
 import { TOC_MESSAGE, type TocRequest } from './shared/messages.js';
+import { isPlainObject, isSupportedBackupVersion } from './shared/primitives.js';
+import { BACKUP_SCHEMA_VERSION, BACKUP_MAX_BYTES } from './utils/constants.js';
 
 interface StoredConfig {
   urlPattern?: string;
@@ -421,12 +423,20 @@ export function initOptionsPage() {
 
     exportBtn.addEventListener('click', async () => {
       try {
-        const [tocSiteEnabledMap, tocConfigs, tocPrefs] = await Promise.all([
+        const [tocSiteEnabledMap, tocConfigs, tocPrefs, tocBadgePosMap] = await Promise.all([
           readStorage<Record<string, boolean>>('tocSiteEnabledMap', {}),
           readStorage<StoredConfig[]>('tocConfigs', []),
           readStorage<StoredPrefs>('tocPrefs', {}),
+          readStorage<Record<string, unknown>>('tocBadgePosMap', {}),
         ]);
-        const payload = { version: 1, exportedAt: new Date().toISOString(), tocSiteEnabledMap, tocConfigs, tocPrefs };
+        const payload = {
+          version: BACKUP_SCHEMA_VERSION,
+          exportedAt: new Date().toISOString(),
+          tocSiteEnabledMap,
+          tocConfigs,
+          tocPrefs,
+          tocBadgePosMap,
+        };
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -450,15 +460,28 @@ export function initOptionsPage() {
       const file = fileInput.files?.[0];
       if (!file) return;
       const section = importBtn.closest?.('section') ?? null;
+      if (typeof file.size === 'number' && file.size > BACKUP_MAX_BYTES) {
+        showMessage(section, msg('optionsImportInvalid'));
+        return;
+      }
       try {
-        const parsed = JSON.parse(await file.text());
-        if (!parsed || typeof parsed !== 'object') {
+        const parsed: unknown = JSON.parse(await file.text());
+        if (!isPlainObject(parsed) || !isSupportedBackupVersion(parsed.version)) {
+          showMessage(section, msg('optionsImportInvalid'));
+          return;
+        }
+        const hasKnownSection =
+          'tocSiteEnabledMap' in parsed ||
+          'tocConfigs' in parsed ||
+          'tocPrefs' in parsed ||
+          'tocBadgePosMap' in parsed;
+        if (!hasKnownSection) {
           showMessage(section, msg('optionsImportInvalid'));
           return;
         }
         const ok = await sendRequest({
           type: TOC_MESSAGE.IMPORT_DATA,
-          data: parsed as Record<string, unknown>,
+          data: parsed,
         });
         if (!ok) {
           showMessage(section, msg('optionsSaveFailed'));

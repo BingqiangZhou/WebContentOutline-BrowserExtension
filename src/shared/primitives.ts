@@ -1,6 +1,12 @@
 // Shared primitives for storage, config, and UI state mutations.
 
-import { SELECTOR_EXPR_MAX_LENGTH, DEFAULT_PREFS, PANEL_WIDTH_MIN, PANEL_WIDTH_MAX } from '../utils/constants.js';
+import {
+  SELECTOR_EXPR_MAX_LENGTH,
+  DEFAULT_PREFS,
+  PANEL_WIDTH_MIN,
+  PANEL_WIDTH_MAX,
+  BACKUP_SCHEMA_VERSION,
+} from '../utils/constants.js';
 
 // --- Storage primitives ---
 
@@ -61,11 +67,16 @@ function positiveLimit(value: number | undefined, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.max(1, Math.floor(value)) : fallback;
 }
 
+// Matches bare `*` or any chain of bare tag names / `:root` / `*` ending in `*`
+// (e.g. `html *`, `body *`, `:root *`, `div *`, `div > *`, `body > div *`, `* *`).
+// Selectors anchored by an ID, class, or attribute (e.g. `#chat > *`, `.list *`) remain allowed.
+const BROAD_TAG_UNIVERSAL_RE = /^(?:(?:[a-z][a-z0-9-]*|:root|\*)(?:\s*>\s*|\s+))+\*$/;
+
 export function isHighRiskBroadCssSelector(expr: string): boolean {
   if (typeof expr !== 'string') return false;
   for (const part of expr.split(',')) {
     const normalized = part.trim().replace(/\s+/g, ' ').toLowerCase();
-    if (normalized === '*' || normalized === 'html *' || normalized === 'body *' || normalized === ':root *') {
+    if (normalized === '*' || BROAD_TAG_UNIVERSAL_RE.test(normalized)) {
       return true;
     }
   }
@@ -318,6 +329,27 @@ function normalizePosition(value: unknown): NormalizedPosition | null {
   if (typeof value.pinned === 'boolean') result.pinned = value.pinned;
   if (typeof value.listHidden === 'boolean') result.listHidden = value.listHidden;
   return result;
+}
+
+export function normalizeBadgePosMap(
+  raw: unknown,
+  maxKeys: number
+): Record<string, NormalizedPosition> {
+  const out: Record<string, NormalizedPosition> = {};
+  if (!isPlainObject(raw)) return out;
+  for (const [rawKey, rawVal] of Object.entries(raw)) {
+    const key = String(rawKey || '').trim();
+    if (!key || key.length > 2048 || /\s/.test(key)) continue;
+    const pos = normalizePosition(rawVal);
+    if (!pos) continue;
+    out[key] = pos;
+  }
+  pruneObjectToLimit(out, maxKeys);
+  return out;
+}
+
+export function isSupportedBackupVersion(version: unknown): boolean {
+  return version === undefined || version === BACKUP_SCHEMA_VERSION;
 }
 
 export function normalizePrefs(value: unknown) {

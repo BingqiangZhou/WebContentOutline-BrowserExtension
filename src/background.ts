@@ -13,6 +13,8 @@ import {
   isPlainObject,
   normalizeConfigs,
   normalizePrefs,
+  normalizeBadgePosMap,
+  isSupportedBackupVersion,
   isSameOriginPattern,
 } from './shared/primitives.js';
 import { STORAGE_KEYS, MAP_MAX_KEYS } from './utils/constants.js';
@@ -190,6 +192,7 @@ export function createBackgroundService() {
 
   async function importBackupData(data: Record<string, unknown>): Promise<{ ok: boolean; reason?: string }> {
     if (!isPlainObject(data)) return { ok: false, reason: 'invalid-data' };
+    if (!isSupportedBackupVersion(data.version)) return { ok: false, reason: 'unsupported-version' };
     try {
       if (!chrome?.storage?.local) return { ok: false, reason: 'storage-unavailable' };
       if (isPlainObject(data.tocSiteEnabledMap)) {
@@ -218,6 +221,12 @@ export function createBackgroundService() {
         const cleanPrefs = normalizePrefs(data.tocPrefs);
         await serializedWrite(STORAGE_KEYS.TOC_PREFS, async () => {
           await chrome.storage.local.set({ [STORAGE_KEYS.TOC_PREFS]: cleanPrefs });
+        });
+      }
+      if (isPlainObject(data.tocBadgePosMap)) {
+        const cleanBadgeMap = normalizeBadgePosMap(data.tocBadgePosMap, MAP_MAX_KEYS);
+        await serializedWrite(STORAGE_KEYS.BADGE_POS_MAP, async () => {
+          await chrome.storage.local.set({ [STORAGE_KEYS.BADGE_POS_MAP]: cleanBadgeMap });
         });
       }
       return { ok: true };

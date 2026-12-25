@@ -200,30 +200,78 @@ export function collectBySelector(
   }
 }
 
-/** Deduplicate elements and sort them in deterministic document order. */
+function getTreeRoot(el: Element, fallbackRoot: object): object {
+  try {
+    if (typeof el.getRootNode === 'function') {
+      const r = el.getRootNode();
+      if (r) return r;
+    }
+  } catch { /* detached or exotic host node */ }
+  return el.ownerDocument || fallbackRoot;
+}
+
+/**
+ * Sort items in a strict total order across light DOM, open shadow roots, and
+ * same-origin iframes: items are grouped by root tree in encounter order, and
+ * each group is sorted by `compareDocumentPosition` (with optional `tieBreak`
+ * for equal elements and collection-order fallback for disconnected nodes).
+ */
+export function sortItemsByDocumentOrder<T>(
+  list: T[],
+  getEl: (item: T) => Element,
+  tieBreak?: (a: T, b: T) => number
+): T[] {
+  if (list.length <= 1) return list.slice();
+  const fallbackRoot: object = {};
+  const groups = new Map<object, Array<{ item: T; el: Element; idx: number }>>();
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i];
+    const el = getEl(item);
+    const root = el ? getTreeRoot(el, fallbackRoot) : fallbackRoot;
+    let bucket = groups.get(root);
+    if (!bucket) {
+      bucket = [];
+      groups.set(root, bucket);
+    }
+    bucket.push({ item, el, idx: i });
+  }
+
+  const ordered: T[] = [];
+  for (const bucket of groups.values()) {
+    if (bucket.length > 1) {
+      bucket.sort((a, b) => {
+        if (a.el === b.el) {
+          const tb = tieBreak ? tieBreak(a.item, b.item) : 0;
+          return tb !== 0 ? tb : a.idx - b.idx;
+        }
+        try {
+          if (a.el && b.el && typeof a.el.compareDocumentPosition === 'function') {
+            const pos = a.el.compareDocumentPosition(b.el);
+            if (!(pos & 1)) {
+              if (pos & 2) return 1;
+              if (pos & 4) return -1;
+            }
+          }
+        } catch { /* disconnected or cross-root nodes fall back to collection order */ }
+        return a.idx - b.idx;
+      });
+    }
+    for (let i = 0; i < bucket.length; i++) ordered.push(bucket[i].item);
+  }
+  return ordered;
+}
+
+/** Deduplicate elements and sort them in deterministic total order across root trees. */
 export function uniqueInDocumentOrder(list: Element[]): Element[] {
   const seen = new Set<Element>();
-  const result: Element[] = [];
+  const unique: Element[] = [];
   for (const el of list) {
     if (el && !seen.has(el)) {
       seen.add(el);
-      result.push(el);
+      unique.push(el);
     }
   }
-  const srcOrder = new WeakMap<Element, number>();
-  result.forEach((el, idx) => srcOrder.set(el, idx));
-  result.sort((a, b) => {
-    if (a === b) return 0;
-    try {
-      const pos = a.compareDocumentPosition(b);
-      if (!(pos & 1)) {
-        if (pos & 2) return 1;
-        if (pos & 4) return -1;
-      }
-    } catch { /* disconnected or cross-root nodes fall back to collection order */ }
-    return (srcOrder.get(a) || 0) - (srcOrder.get(b) || 0);
-  });
-  return result;
+  return sortItemsByDocumentOrder(unique, (el) => el);
 }
 
 let _cachedHeaderHeight = 0;

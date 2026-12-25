@@ -1,6 +1,7 @@
-import { describe, test, expect, beforeEach } from 'vitest';
+import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { initOptionsPage } from '../src/options.js';
 import { TOC_MESSAGE } from '../src/shared/messages.js';
+import { BACKUP_SCHEMA_VERSION, BACKUP_MAX_BYTES } from '../src/utils/constants.js';
 import { installDomEnv, installChromeMock, FakeElement } from './test-env.js';
 
 function buildOptionsDom(env: ReturnType<typeof installDomEnv>) {
@@ -52,6 +53,9 @@ describe('options page', () => {
           updatedAt: 1,
         },
       ],
+      tocBadgePosMap: {
+        'alpha.test': { x: 1280, y: 260, anchorX: 'right', pinned: true, listHidden: false },
+      },
     });
   });
 
@@ -110,6 +114,75 @@ describe('options page', () => {
       type: TOC_MESSAGE.PERSIST_ACTIVE_STATE,
       enabled: false,
       origin: 'https://alpha.test',
+    });
+
+    page.destroy();
+  });
+
+  test('backup export includes tocBadgePosMap and version; import validates size, schema version, and structure', async () => {
+    const page = initOptionsPage();
+    await page.ready;
+
+    // 1. Export captures full backup including tocBadgePosMap
+    let exportedBlob: Blob | null = null;
+    const createSpy = vi.spyOn(URL, 'createObjectURL').mockImplementation((b: Blob | MediaSource) => {
+      exportedBlob = b as Blob;
+      return 'blob:test-export';
+    });
+    const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    try {
+      (env.doc.getElementById('btn-export') as FakeElement).click();
+      await new Promise((r) => setTimeout(r, 15));
+      expect(exportedBlob).not.toBeNull();
+      const parsed = JSON.parse(await exportedBlob!.text());
+      expect(parsed.version).toBe(BACKUP_SCHEMA_VERSION);
+      expect(parsed.tocBadgePosMap).toEqual({
+        'alpha.test': { x: 1280, y: 260, anchorX: 'right', pinned: true, listHidden: false },
+      });
+      expect(parsed.tocSiteEnabledMap).toEqual({ 'https://alpha.test': true, 'https://beta.test': false });
+    } finally {
+      createSpy.mockRestore();
+      revokeSpy.mockRestore();
+    }
+
+    const fileInput = env.doc.getElementById('import-file') as any;
+    const importCount = () => chromeMock.runtimeMessages.filter((m) => m.type === TOC_MESSAGE.IMPORT_DATA).length;
+
+    // 2. Oversized file (> 1 MB) is rejected before reading text
+    const readTextSpy = vi.fn(async () => '{}');
+    fileInput.files = [{ size: BACKUP_MAX_BYTES + 1, text: readTextSpy }];
+    fileInput.dispatchEvent({ type: 'change' });
+    await new Promise((r) => setTimeout(r, 10));
+    expect(readTextSpy).not.toHaveBeenCalled();
+    expect(importCount()).toBe(0);
+
+    // 3. Unsupported version, JSON array, and unrecognized object are rejected
+    for (const badJson of [
+      JSON.stringify({ version: 99, tocPrefs: {} }),
+      JSON.stringify([]),
+      JSON.stringify({ version: 1, unrelated: true }),
+    ]) {
+      fileInput.files = [{ size: badJson.length, text: async () => badJson }];
+      fileInput.dispatchEvent({ type: 'change' });
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    expect(importCount()).toBe(0);
+
+    // 4. Valid backup JSON sends IMPORT_DATA with tocBadgePosMap
+    const validJson = JSON.stringify({
+      version: BACKUP_SCHEMA_VERSION,
+      tocBadgePosMap: { 'alpha.test': { x: 0, y: 120, anchorX: 'left' } },
+    });
+    fileInput.files = [{ size: validJson.length, text: async () => validJson }];
+    fileInput.dispatchEvent({ type: 'change' });
+    await new Promise((r) => setTimeout(r, 15));
+    expect(importCount()).toBe(1);
+    expect(chromeMock.runtimeMessages.at(-1)).toEqual({
+      type: TOC_MESSAGE.IMPORT_DATA,
+      data: {
+        version: BACKUP_SCHEMA_VERSION,
+        tocBadgePosMap: { 'alpha.test': { x: 0, y: 120, anchorX: 'left' } },
+      },
     });
 
     page.destroy();
