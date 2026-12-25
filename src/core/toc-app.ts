@@ -21,15 +21,10 @@ import {
 } from '../utils/core-utils.js';
 import { EXTENSION_OWNER, DEFAULT_PREFS, type TocPrefs } from '../utils/constants.js';
 import { TOC_MESSAGE, type TocRequest } from '../shared/messages.js';
+import type { SiteConfig } from '../shared/primitives.js';
 import { getTocShadowRootSync } from '../ui/shadow-root.js';
 
-export interface TocAppConfig {
-  urlPattern?: string;
-  selectors?: Array<{ type: string; expr: string }>;
-  scopeSelector?: string;
-  maxHeadingLevel?: number;
-  __markConfigDirty?: () => void;
-}
+export type TocAppConfig = SiteConfig;
 
 export interface TocAppOptions {
   prefs?: Partial<TocPrefs>;
@@ -47,7 +42,6 @@ const DEFAULT_DOCK_SIDE = 'right';
 
 export function initForConfig(cfg: TocAppConfig, options: TocAppOptions = {}) {
   let currentPrefs: TocPrefs = { ...DEFAULT_PREFS, ...(options.prefs || {}) };
-  cfg.maxHeadingLevel = currentPrefs.maxHeadingLevel;
 
   const persistPrefPatch = (patch: Partial<TocPrefs>) => {
     currentPrefs = { ...currentPrefs, ...patch };
@@ -75,7 +69,10 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions = {}) {
     const ac = new AbortController();
     buildAbort = ac;
     try {
-      const res = await buildTocItems(cfg, ac.signal);
+      const res = await buildTocItems(cfg, {
+        maxHeadingLevel: currentPrefs.maxHeadingLevel,
+        signal: ac.signal,
+      });
       if ('aborted' in res) return { aborted: true };
       return res;
     } catch (e) {
@@ -108,7 +105,7 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions = {}) {
   });
 
   let configDirty = true;
-  cfg.__markConfigDirty = () => { configDirty = true; };
+  const markConfigDirty = () => { configDirty = true; };
 
   let justEnabledByUser = !!options.justEnabledByUser;
   let autoPeekedOnEmpty = false;
@@ -305,7 +302,7 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions = {}) {
             scopeCands,
             async (scopeSel, onDone) => {
               try {
-                const ok = await saveScopeSelector(scopeSel, cfg);
+                const ok = await saveScopeSelector(scopeSel, cfg, { onDirty: markConfigDirty });
                 if (ok) {
                   justEnabledByUser = false;
                   onDone?.();
@@ -357,7 +354,7 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions = {}) {
           session.selector,
           async (selector, onDone, pickOpts) => {
             try {
-              const success = await saveSelector(selector, cfg, pickOpts);
+              const success = await saveSelector(selector, cfg, { ...pickOpts, onDirty: markConfigDirty });
               if (success) {
                 justEnabledByUser = false;
                 onDone?.();
@@ -460,6 +457,7 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions = {}) {
       },
       onSiteConfig() {
         return siteConfig(cfg, {
+          onDirty: markConfigDirty,
           onPick() {
             if (dockInstance?.getMode() === 'peek') dockInstance.collapse();
             startPick();
@@ -579,7 +577,6 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions = {}) {
       if (destroyed || !nextPrefs) return;
       const prevMaxLevel = currentPrefs.maxHeadingLevel;
       currentPrefs = { ...currentPrefs, ...nextPrefs };
-      cfg.maxHeadingLevel = currentPrefs.maxHeadingLevel;
       dockInstance?.setPromptsOnly(currentPrefs.promptsOnly);
       if (panelInstance) {
         if (typeof currentPrefs.panelWidth === 'number') panelInstance.setPanelWidth(currentPrefs.panelWidth);

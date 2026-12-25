@@ -5,19 +5,12 @@ import { findMatchingConfig } from '../utils/dom-utils.js';
 import { msg, isValidCssSelector, buildSitePattern } from '../utils/core-utils.js';
 import { EXTENSION_OWNER } from '../utils/constants.js';
 import { TOC_MESSAGE } from '../shared/messages.js';
+import type { SiteConfig } from '../shared/primitives.js';
 
 interface StoredConfig {
   urlPattern?: string;
   selectors?: Array<{ type: 'css'; expr: string }>;
   scopeSelector?: string;
-}
-
-interface SiteConfigInput {
-  urlPattern?: string;
-  selectors?: Array<{ type: string; expr: string }>;
-  scopeSelector?: string;
-  maxHeadingLevel?: number;
-  __markConfigDirty?: () => void;
 }
 
 function labelOr(key: string, fallback: string, subs?: string | string[]): string {
@@ -60,8 +53,8 @@ function selectorsFromMutationResult(result: { ok: boolean; config?: StoredConfi
  *   3. Conversation / content area scope (Pick area / Re-pick area / Clear)
  */
 export async function siteConfig(
-  cfg: SiteConfigInput,
-  opts?: { onPick?: () => void; onPickScope?: () => void }
+  cfg: SiteConfig,
+  opts?: { onPick?: () => void; onPickScope?: () => void; onDirty?: () => void }
 ) {
   let dlg: ReturnType<typeof createOverlayDialog> | undefined;
   let clearConfirmTimer: ReturnType<typeof setTimeout> | null = null;
@@ -226,7 +219,7 @@ export async function siteConfig(
           if (!res.ok) { showToast(msg('errorOperationFailed'), { type: 'error' }); return; }
           list = [];
           cfg.selectors = [];
-          cfg.__markConfigDirty?.();
+          opts?.onDirty?.();
           syncView();
           notifyConfigChanged();
           return;
@@ -240,7 +233,7 @@ export async function siteConfig(
           if (!res.ok) { showToast(msg('errorOperationFailed'), { type: 'error' }); return; }
           currentScope = '';
           cfg.scopeSelector = undefined;
-          cfg.__markConfigDirty?.();
+          opts?.onDirty?.();
           syncView();
           notifyConfigChanged();
           return;
@@ -259,7 +252,7 @@ export async function siteConfig(
           currentScope = '';
           cfg.selectors = [];
           cfg.scopeSelector = undefined;
-          cfg.__markConfigDirty?.();
+          opts?.onDirty?.();
           syncView();
           notifyConfigChanged();
           close();
@@ -281,8 +274,8 @@ export async function siteConfig(
 
 export async function saveSelector(
   selector: string,
-  cfg: SiteConfigInput,
-  opts?: { scopeSelector?: string | null }
+  cfg: SiteConfig,
+  opts?: { scopeSelector?: string | null; onDirty?: () => void }
 ): Promise<boolean> {
   try {
     if (!cfg) {
@@ -326,7 +319,7 @@ export async function saveSelector(
       } else if (typeof scopeExpr === 'string') {
         cfg.scopeSelector = scopeExpr;
       }
-      cfg.__markConfigDirty?.();
+      opts?.onDirty?.();
     }
     return !!result.ok;
   } catch (e) {
@@ -335,7 +328,11 @@ export async function saveSelector(
   }
 }
 
-export async function saveScopeSelector(scopeSelector: string | null, cfg: SiteConfigInput): Promise<boolean> {
+export async function saveScopeSelector(
+  scopeSelector: string | null,
+  cfg: SiteConfig,
+  opts?: { onDirty?: () => void }
+): Promise<boolean> {
   try {
     if (!cfg) {
       showToast(msg('errorOperationFailed') || 'No config found', { type: 'error' });
@@ -354,7 +351,7 @@ export async function saveScopeSelector(scopeSelector: string | null, cfg: SiteC
     });
     if (result.ok) {
       cfg.scopeSelector = trimmed || undefined;
-      cfg.__markConfigDirty?.();
+      opts?.onDirty?.();
     }
     return !!result.ok;
   } catch (e) {
@@ -363,7 +360,7 @@ export async function saveScopeSelector(scopeSelector: string | null, cfg: SiteC
   }
 }
 
-export async function updateConfigFromStorage(cfg: SiteConfigInput): Promise<void> {
+export async function updateConfigFromStorage(cfg: SiteConfig): Promise<void> {
   try {
     const configs = (await getConfigs()) as StoredConfig[];
     const urlPattern = buildSitePattern();

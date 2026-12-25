@@ -72,6 +72,17 @@ export function isHighRiskBroadCssSelector(expr: string): boolean {
   return false;
 }
 
+export interface SiteSelector {
+  type: string;
+  expr: string;
+}
+
+export interface SiteConfig {
+  urlPattern?: string;
+  selectors?: SiteSelector[];
+  scopeSelector?: string;
+}
+
 export interface NormalizedSelector {
   type: 'css';
   expr: string;

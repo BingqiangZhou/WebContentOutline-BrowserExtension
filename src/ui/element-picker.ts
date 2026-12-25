@@ -307,9 +307,11 @@ export function showPickerResult(
         {
           selectors: [{ type: 'css', expr }],
           scopeSelector: scopeExpr || undefined,
-          maxHeadingLevel: opts?.maxHeadingLevel,
         },
-        ac.signal
+        {
+          maxHeadingLevel: opts?.maxHeadingLevel,
+          signal: ac.signal,
+        }
       )
     )
       .then((res: TocBuildResult) => {
@@ -438,9 +440,11 @@ export function showScopePickerResult(
         {
           selectors: Array.isArray(opts?.existingSelectors) ? opts!.existingSelectors : [],
           scopeSelector: scopeExpr,
-          maxHeadingLevel: opts?.maxHeadingLevel,
         },
-        ac.signal
+        {
+          maxHeadingLevel: opts?.maxHeadingLevel,
+          signal: ac.signal,
+        }
       )
     )
       .then((res: TocBuildResult) => {

@@ -161,8 +161,9 @@ function scanOpenShadowRoots(
 
 /** Collect nodes matching a CSS selector across light DOM, open shadow roots, and rendered same-origin iframes. */
 export function collectBySelector(
-  selector: { type?: string; expr: string; _root?: Element | Document },
-  maxCandidates?: number
+  selector: { type?: string; expr: string },
+  maxCandidates?: number,
+  root?: Element | Document
 ): Element[] {
   if (!selector || !selector.expr) return [];
   if (selector.type && selector.type !== 'css') return [];
@@ -170,7 +171,7 @@ export function collectBySelector(
   if (typeof maxCandidates === 'number' && Number.isFinite(maxCandidates) && maxCandidates > 0) {
     limit = Math.min(limit, Math.floor(maxCandidates));
   }
-  const queryRoot: Element | Document = selector._root || document;
+  const queryRoot: Element | Document = root || document;
   try {
     if (isHighRiskBroadCssSelector(selector.expr)) {
       debug('[toc] selector rejected as too broad:', selector.expr);
