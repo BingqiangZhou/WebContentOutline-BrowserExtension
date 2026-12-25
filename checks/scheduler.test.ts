@@ -4,7 +4,7 @@ import { createDomWatcher } from '../src/core/dom-watcher.js';
 import { createUrlMonitor } from '../src/core/url-monitor.js';
 import { createRebuildScheduler } from '../src/core/rebuild-scheduler.js';
 import { hasChatUiSignals, isStreaming, resetStreamingState } from '../src/utils/chat-signals.js';
-import { installDomEnv, FakeElement } from './test-env.js';
+import { installDomEnv, FakeElement, FakeTextNode } from './test-env.js';
 
 describe('nav-lock', () => {
   beforeEach(() => vi.useFakeTimers());
@@ -56,10 +56,81 @@ describe('dom-watcher', () => {
     lastCallback!([{ type: 'childList', target: div, addedNodes: [h2], removedNodes: [] }]);
     expect(calls).toBe(1);
 
-    // Adding a custom selector switches to broad mode live without restart
+    // Adding a custom selector switches to custom mode live without restart:
+    // a mutation that does not touch it is now ignored, one that does triggers.
     selectors.push({ type: 'css', expr: '.prompt' });
     lastCallback!([{ type: 'childList', target: div, addedNodes: [div], removedNodes: [] }]);
+    expect(calls).toBe(1);
+    const prompt = new FakeElement('div');
+    prompt.className = 'prompt';
+    lastCallback!([{ type: 'childList', target: div, addedNodes: [prompt], removedNodes: [] }]);
     expect(calls).toBe(2);
+    watcher.stop();
+  });
+
+  test('custom mode: reacts only to changes touching custom items, headings, or the scope container', () => {
+    let calls = 0;
+    let scope = '';
+    const watcher = createDomWatcher(() => { calls++; }, {
+      getSelectors: () => [{ type: 'css', expr: '.prompt' }],
+      getScopeSelector: () => scope,
+    });
+    watcher.start();
+
+    const log = new FakeElement('div'); // wrapper of a conversation
+    const prompt = new FakeElement('div'); prompt.className = 'prompt';
+    const promptInner = new FakeElement('span');
+    prompt.appendChild(promptInner);
+    log.appendChild(prompt);
+    const answer = new FakeElement('div'); answer.className = 'answer';
+    const answerText = new FakeElement('p');
+    answer.appendChild(answerText);
+    log.appendChild(answer);
+    const sidebar = new FakeElement('aside');
+    const run = (rec: any) => { lastCallback!([rec]); };
+
+    // Streaming text / attribute churn inside an assistant answer is ignored
+    run({ type: 'characterData', target: answerText });
+    run({ type: 'attributes', attributeName: 'class', target: answerText });
+    run({ type: 'childList', target: answer, addedNodes: [new FakeElement('p')], removedNodes: [] });
+    run({ type: 'attributes', attributeName: 'style', target: sidebar });
+    expect(calls).toBe(0);
+
+    // A new/removed prompt, a heading appearing inside an answer, or edits inside a prompt count
+    const newPrompt = new FakeElement('div'); newPrompt.className = 'prompt';
+    run({ type: 'childList', target: log, addedNodes: [newPrompt], removedNodes: [] });
+    expect(calls).toBe(1);
+    run({ type: 'childList', target: answer, addedNodes: [new FakeElement('h3')], removedNodes: [] });
+    expect(calls).toBe(2);
+    run({ type: 'attributes', attributeName: 'class', target: promptInner });
+    expect(calls).toBe(3);
+    run({ type: 'characterData', target: new FakeTextNode('x', promptInner) });
+    expect(calls).toBe(4);
+    // A wrapper that contains a prompt toggling visibility matters (items may appear/disappear)
+    run({ type: 'attributes', attributeName: 'hidden', target: log });
+    expect(calls).toBe(5);
+
+    // A scope container appearing is relevant once a scope is configured, and not before
+    const scopeEl = new FakeElement('div'); scopeEl.id = 'chat';
+    run({ type: 'childList', target: sidebar, addedNodes: [scopeEl], removedNodes: [] });
+    expect(calls).toBe(5);
+    scope = '#chat';
+    run({ type: 'childList', target: sidebar, addedNodes: [scopeEl], removedNodes: [] });
+    expect(calls).toBe(6);
+    watcher.stop();
+  });
+
+  test('fails open when the combined relevance selector cannot be evaluated', () => {
+    let calls = 0;
+    const watcher = createDomWatcher(() => { calls++; }, { getSelectors: () => [{ type: 'css', expr: '.prompt' }] });
+    watcher.start();
+    const exploding: any = {
+      nodeType: 1,
+      closest() { throw new SyntaxError('bad selector'); },
+      querySelector() { throw new SyntaxError('bad selector'); },
+    };
+    lastCallback!([{ type: 'attributes', attributeName: 'class', target: exploding }]);
+    expect(calls).toBe(1);
     watcher.stop();
   });
 

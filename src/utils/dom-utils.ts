@@ -52,6 +52,42 @@ const SHADOW_ROOT_MAX_ROOTS = 50;
 
 export type QueryableRoot = Element | Document | DocumentFragment | ShadowRoot;
 
+// Discovery of shadow hosts / iframes requires touching every descendant, and one
+// rebuild calls it several times for the same root (custom items, merged headings,
+// optional unscoped retry). A very short memo, validated against the live element
+// count of the starting root, collapses those repeats into a single scan without
+// risking stale results across real DOM changes.
+const SCAN_MEMO_TTL_MS = 400;
+interface ScanMemoEntry { at: number; count: number; roots: QueryableRoot[] }
+const _scanMemo = new WeakMap<object, Map<string, ScanMemoEntry>>();
+
+function liveElementCount(root: QueryableRoot): number {
+  try {
+    const g = (root as any).getElementsByTagName;
+    if (typeof g === 'function') return g.call(root, '*').length;
+  } catch {}
+  return -1; // unsupported (e.g. ShadowRoot): memo disabled
+}
+
+function isMemoReusable(roots: QueryableRoot[], start: QueryableRoot): boolean {
+  for (const r of roots) {
+    if (r === start) continue;
+    // Iframe documents can be replaced on in-frame navigation; never reuse them.
+    if ((r as any).nodeType === 9) return false;
+    // A shadow root whose host was removed is stale.
+    const host = (r as any).host;
+    if (host && host.isConnected === false) return false;
+  }
+  return true;
+}
+
+/** Drop memoized root discovery (tests / explicit invalidation). */
+let _memoEpoch = 0;
+export function invalidateShadowRootScanMemo(): void {
+  // WeakMap has no clear(); bumping the epoch changes every memo key instead.
+  _memoEpoch++;
+}
+
 /**
  * Bounded BFS over queryable roots: `root` itself plus descendant open shadow
  * roots (and, when `includeIframes` is set, rendered same-origin iframe documents).
@@ -60,11 +96,37 @@ export function gatherOpenShadowRoots(
   root: QueryableRoot | null,
   opts: { maxDepth: number; maxRoots: number; includeIframes: boolean }
 ): QueryableRoot[] {
+  if (!root) return [];
+  const memoKey = `${_memoEpoch}:${opts.maxDepth}:${opts.maxRoots}:${opts.includeIframes ? 1 : 0}`;
+  const now = Date.now();
+  const count = liveElementCount(root);
+  if (count >= 0) {
+    const hit = _scanMemo.get(root)?.get(memoKey);
+    if (hit && hit.count === count && now - hit.at < SCAN_MEMO_TTL_MS && isMemoReusable(hit.roots, root)) {
+      return hit.roots.slice();
+    }
+  }
+  const roots = scanOpenShadowRoots(root, opts);
+  if (count >= 0 && isMemoReusable(roots, root)) {
+    let perRoot = _scanMemo.get(root);
+    if (!perRoot) {
+      perRoot = new Map();
+      _scanMemo.set(root, perRoot);
+    }
+    perRoot.clear();
+    perRoot.set(memoKey, { at: now, count, roots: roots.slice() });
+  }
+  return roots;
+}
+
+function scanOpenShadowRoots(
+  root: QueryableRoot,
+  opts: { maxDepth: number; maxRoots: number; includeIframes: boolean }
+): QueryableRoot[] {
   const roots: QueryableRoot[] = [];
-  if (!root) return roots;
   const queue: Array<{ node: QueryableRoot; depth: number }> = [{ node: root, depth: 0 }];
-  while (queue.length && roots.length < opts.maxRoots) {
-    const item = queue.shift();
+  for (let head = 0; head < queue.length && roots.length < opts.maxRoots; head++) {
+    const item = queue[head];
     if (!item) continue;
     const { node, depth } = item;
     roots.push(node);

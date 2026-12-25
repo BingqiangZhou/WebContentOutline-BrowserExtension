@@ -39,6 +39,16 @@ type QueryRoot = Element | Document | DocumentFragment | ShadowRoot;
 
 var _cachedResult: ContentRegionResult | null = null;
 var _cachedUrl = '';
+var _cachedAt = 0;
+
+/**
+ * A full-page `fallback` result is only provisional: an SPA often renders its
+ * shell first and the real content region (main/article/…) a moment later on
+ * the SAME URL. Cache it briefly (to avoid re-running all three layers on
+ * every rebuild of a genuinely region-less page) but let it expire so a late
+ * region is picked up without waiting for a URL change.
+ */
+var FALLBACK_CACHE_TTL_MS = 2000;
 
 // ---------------------------------------------------------------------------
 // Pattern tables
@@ -569,12 +579,16 @@ export function detectContentRegion(): ContentRegionResult {
 
   // Cache hit (same URL)
   if (url === _cachedUrl && _cachedResult) {
-    // Verify cached root is still in the DOM (handles SPA full replacement)
-    if (_cachedResult.root && !_cachedResult.root.isConnected) {
-      _cachedResult = null;
-      _cachedUrl = '';
-    } else {
+    if (_cachedResult.root) {
+      // Verify cached root is still in the DOM (handles SPA full replacement)
+      if (_cachedResult.root.isConnected) return _cachedResult;
+      invalidateContentRegionCache();
+    } else if (Date.now() - _cachedAt < FALLBACK_CACHE_TTL_MS) {
+      // Provisional full-page fallback still fresh.
       return _cachedResult;
+    } else {
+      // Fallback expired: re-run detection, the page may have rendered its content since.
+      invalidateContentRegionCache();
     }
   }
 
@@ -587,31 +601,15 @@ export function detectContentRegion(): ContentRegionResult {
 
   // Layer 1: Semantic landmarks
   var result = detectByLandmark(docRoots);
-  if (result) {
-    _cachedResult = { root: result.root, source: result.source };
-    _cachedUrl = url;
-    return _cachedResult;
-  }
+  if (!result) result = detectByClassHeuristic(docRoots);
+  if (!result) result = detectByAncestorScoring(docRoots);
 
-  // Layer 2: Class/ID heuristics
-  result = detectByClassHeuristic(docRoots);
-  if (result) {
-    _cachedResult = { root: result.root, source: result.source };
-    _cachedUrl = url;
-    return _cachedResult;
-  }
-
-  // Layer 3: Ancestor scoring
-  result = detectByAncestorScoring(docRoots);
-  if (result) {
-    _cachedResult = { root: result.root, source: result.source };
-    _cachedUrl = url;
-    return _cachedResult;
-  }
-
-  // Layer 4: Full-page fallback
-  _cachedResult = { root: null, source: 'fallback' };
+  // Layers 1–3 found a region; Layer 4 is the (short-lived) full-page fallback.
+  _cachedResult = result
+    ? { root: result.root, source: result.source }
+    : { root: null, source: 'fallback' };
   _cachedUrl = url;
+  _cachedAt = Date.now();
   return _cachedResult;
 }
 
@@ -622,4 +620,5 @@ export function detectContentRegion(): ContentRegionResult {
 export function invalidateContentRegionCache() {
   _cachedResult = null;
   _cachedUrl = '';
+  _cachedAt = 0;
 }

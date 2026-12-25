@@ -203,6 +203,7 @@ export function createRebuildScheduler(
 
     domWatcher = createDomWatcher(() => scheduleRebuild(false), {
       getSelectors: () => (Array.isArray(cfg.selectors) ? cfg.selectors : []),
+      getScopeSelector: () => cfg.scopeSelector,
     });
     domWatcher.start();
 

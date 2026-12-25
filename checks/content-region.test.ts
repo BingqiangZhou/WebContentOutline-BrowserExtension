@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeEach } from 'vitest';
+import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
 import { detectContentRegion, invalidateContentRegionCache } from '../src/utils/content-region.js';
 import { installDomEnv, FakeElement } from './test-env.js';
 
@@ -93,5 +93,47 @@ describe('content-region detection', () => {
     const res = detectContentRegion();
     expect(res.source).toBe('landmark');
     expect(res.root).toBe(article);
+  });
+
+  test('does not lock a provisional full-page fallback: re-detects after TTL when content renders later on the same URL', () => {
+    vi.useFakeTimers();
+    try {
+      // SPA shell first: no headings yet -> fallback
+      expect(detectContentRegion()).toEqual({ root: null, source: 'fallback' });
+
+      // Real content renders on the SAME URL
+      const main = new FakeElement('main', env.doc);
+      addH(main, 'h2', 'Late Section');
+      env.doc.body.appendChild(main);
+
+      // Within the short TTL the provisional fallback is reused (no re-scan per rebuild)
+      vi.advanceTimersByTime(1000);
+      expect(detectContentRegion().source).toBe('fallback');
+
+      // After the TTL the region is picked up without any URL change
+      vi.advanceTimersByTime(1100);
+      const res = detectContentRegion();
+      expect(res.source).toBe('landmark');
+      expect(res.root).toBe(main);
+
+      // A real region stays cached (no TTL) while it is connected
+      vi.advanceTimersByTime(60_000);
+      expect(detectContentRegion().root).toBe(main);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('re-detects when the cached region root is detached from the document', () => {
+    const first = new FakeElement('main', env.doc);
+    addH(first, 'h2', 'One');
+    env.doc.body.appendChild(first);
+    expect(detectContentRegion().root).toBe(first);
+
+    first.remove();
+    const second = new FakeElement('main', env.doc);
+    addH(second, 'h2', 'Two');
+    env.doc.body.appendChild(second);
+    expect(detectContentRegion().root).toBe(second);
   });
 });

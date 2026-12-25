@@ -14,15 +14,19 @@ const DEFAULT_HEADING_SELECTOR = 'h1, h2, h3, h4, h5, h6';
 const ARIA_HEADING_SELECTOR = '[role="heading"]';
 
 /**
- * MutationObserver-based DOM watcher that detects meaningful changes in the host
- * document. With no custom selectors, only heading-touching mutations count;
- * `getSelectors` is read live so config updates take effect immediately.
+ * MutationObserver-based DOM watcher that reports only mutations which can change
+ * the TOC. A mutation is relevant when it adds/removes/changes an element that is,
+ * contains, or lives inside a heading, a user-picked custom item, or the scope
+ * container. `getSelectors` / `getScopeSelector` are read live, so config updates
+ * take effect immediately. If the combined selector cannot be evaluated the watcher
+ * fails open (treats the mutation as relevant).
  */
 export function createDomWatcher(
   onMutation: () => void,
   cfg?: {
     selectors?: Array<{ type: string; expr: string }>;
     getSelectors?: () => Array<{ type: string; expr: string }>;
+    getScopeSelector?: () => string | undefined | null;
   }
 ) {
   let observerRef: MutationObserver | null = null;
@@ -38,29 +42,44 @@ export function createDomWatcher(
     return cfg && Array.isArray(cfg.selectors) ? cfg.selectors : [];
   }
 
-  function touchesDefaultHeading(node: Node, scanDescendants: boolean): boolean {
+  function currentScopeSelector(): string {
     try {
-      const element: Element | null = node && node.nodeType === 3 ? (node as Text).parentElement : (node as Element);
-      if (!element) return false;
-      if (element.closest && (element.closest(DEFAULT_HEADING_SELECTOR) || element.closest(ARIA_HEADING_SELECTOR))) {
-        return true;
-      }
-      return !!(
-        scanDescendants &&
-        element.querySelector &&
-        (element.querySelector(DEFAULT_HEADING_SELECTOR) || element.querySelector(ARIA_HEADING_SELECTOR))
-      );
+      const raw = cfg?.getScopeSelector?.();
+      return typeof raw === 'string' ? raw.trim() : '';
     } catch {
-      return false;
+      return '';
     }
   }
 
-  function childListTouchesDefaultHeading(mutation: MutationRecord): boolean {
-    if (touchesDefaultHeading(mutation.target, false)) return true;
+  /** Union of everything whose change can alter the TOC (computed once per batch). */
+  function relevanceSelector(): string {
+    const parts: string[] = [];
+    for (const s of currentSelectors()) {
+      if (s && s.expr) parts.push(s.expr);
+    }
+    const scope = currentScopeSelector();
+    if (scope) parts.push(scope);
+    parts.push(DEFAULT_HEADING_SELECTOR, ARIA_HEADING_SELECTOR);
+    return parts.join(', ');
+  }
+
+  function touchesRelevant(node: Node, scanDescendants: boolean, selector: string): boolean {
+    try {
+      const element: Element | null = node && node.nodeType === 3 ? (node as Text).parentElement : (node as Element);
+      if (!element) return false;
+      if (element.closest && element.closest(selector)) return true;
+      return !!(scanDescendants && element.querySelector && element.querySelector(selector));
+    } catch {
+      return true; // fail open: an unevaluable selector must never hide a real change
+    }
+  }
+
+  function childListTouchesRelevant(mutation: MutationRecord, selector: string): boolean {
+    if (touchesRelevant(mutation.target, false, selector)) return true;
     for (const nodes of [mutation.addedNodes, mutation.removedNodes]) {
       if (!nodes) continue;
       for (let i = 0; i < nodes.length; i++) {
-        if (touchesDefaultHeading(nodes[i], true)) return true;
+        if (touchesRelevant(nodes[i], true, selector)) return true;
       }
     }
     return false;
@@ -68,19 +87,17 @@ export function createDomWatcher(
 
   function hasMeaningfulChange(mutations: MutationRecord[]): boolean {
     const scanLimit = Math.min(mutations.length, RECORD_SCAN_CAP);
-    const defaultHeadingMode = currentSelectors().length === 0;
+    const selector = relevanceSelector();
     for (let i = 0; i < scanLimit; i++) {
       const m = mutations[i];
       if (m.type === 'childList') {
         const hasNodes = (m.addedNodes && m.addedNodes.length) || (m.removedNodes && m.removedNodes.length);
-        if (hasNodes && (!defaultHeadingMode || childListTouchesDefaultHeading(m))) return true;
+        if (hasNodes && childListTouchesRelevant(m, selector)) return true;
       } else if (m.type === 'attributes') {
         const name = m.attributeName || '';
-        if (OBSERVED_ATTR_SET.has(name) && (!defaultHeadingMode || touchesDefaultHeading(m.target, true))) {
-          return true;
-        }
+        if (OBSERVED_ATTR_SET.has(name) && touchesRelevant(m.target, true, selector)) return true;
       } else if (m.type === 'characterData') {
-        if (!defaultHeadingMode || touchesDefaultHeading(m.target, false)) return true;
+        if (touchesRelevant(m.target, false, selector)) return true;
       }
     }
     return false;

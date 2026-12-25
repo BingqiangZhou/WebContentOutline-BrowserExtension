@@ -118,4 +118,61 @@ describe('background service worker', () => {
     const unknown = await send({ type: 'toc:nonexistent' }, contentSender);
     expect(unknown).toEqual({ ok: false, reason: 'unknown-type' });
   });
+
+  test('IMPORT_DATA sanitizes untrusted backup content before it reaches storage', async () => {
+    const optionsSender = { id: 'ext-test-id', url: 'chrome-extension://ext-test-id/options.html' } as any;
+    const res = await new Promise<any>((resolve) => bg.handleMessage({
+      type: TOC_MESSAGE.IMPORT_DATA,
+      data: {
+        tocSiteEnabledMap: { 'https://a.test/some/path': true, 'not a url': true, 'https://b.test': 'yes' },
+        tocConfigs: [
+          // all selectors unusable: broad wildcard + non-CSS type; broad scope
+          { urlPattern: 'https://a.test/*', selectors: [{ type: 'css', expr: '*' }, { type: 'xpath', expr: '//h1' }], scopeSelector: 'body *' },
+          // more selectors than allowed per site; valid scope
+          { urlPattern: 'https://c.test/*', selectors: [{ type: 'css', expr: '.p' }, { type: 'css', expr: '.q' }], scopeSelector: 'main' },
+          // junk entries
+          null, 'x', { selectors: [] },
+        ],
+        tocPrefs: { theme: 'neon', defaultSide: 'up', maxHeadingLevel: 99, panelWidth: 10, promptsOnly: 'yes' },
+      },
+    } as any, optionsSender, resolve));
+    expect(res.ok).toBe(true);
+
+    expect(mock.store.tocSiteEnabledMap).toEqual({ 'https://a.test': true, 'https://b.test': false });
+
+    const configs: any[] = mock.store.tocConfigs;
+    expect(configs).toHaveLength(2);
+    const a = configs.find((c) => c.urlPattern === 'https://a.test/*');
+    expect(a.selectors).toEqual([]);
+    expect(a.scopeSelector).toBeUndefined();
+    const c = configs.find((cfg) => cfg.urlPattern === 'https://c.test/*');
+    expect(c.selectors).toEqual([{ type: 'css', expr: '.p' }]);
+    expect(c.scopeSelector).toBe('main');
+
+    expect(mock.store.tocPrefs).toMatchObject({
+      theme: 'system',
+      defaultSide: 'right',
+      maxHeadingLevel: 6,
+      panelWidth: 220,
+      promptsOnly: false,
+    });
+  });
+
+  test('MUTATE_UI_STATE only accepts the sender host as key; MUTATE_PREFS clamps values', async () => {
+    const contentSender = { id: 'ext-test-id', tab: { id: 1, url: 'https://site-a.test/p' } } as any;
+    const send = (msg: any, sender: any) => new Promise<any>((resolve) => { bg.handleMessage(msg, sender, resolve); });
+    const pos = { x: 10, y: 20, anchorX: 'right' };
+
+    const bad = await send({ type: TOC_MESSAGE.MUTATE_UI_STATE, operation: 'set-badge-position', key: 'evil.test', value: pos }, contentSender);
+    expect(bad.ok).toBe(false);
+    expect(bad.reason).toBe('bad-site');
+    const good = await send({ type: TOC_MESSAGE.MUTATE_UI_STATE, operation: 'set-badge-position', key: 'site-a.test', value: pos }, contentSender);
+    expect(good.ok).toBe(true);
+    expect(mock.store.tocBadgePosMap['site-a.test']).toMatchObject({ x: 10, y: 20, anchorX: 'right' });
+
+    const prefs = await send({ type: TOC_MESSAGE.MUTATE_PREFS, patch: { panelWidth: 99999, maxHeadingLevel: 0 } }, contentSender);
+    expect(prefs.ok).toBe(true);
+    expect(prefs.prefs.panelWidth).toBe(520);
+    expect(prefs.prefs.maxHeadingLevel).toBe(1);
+  });
 });

@@ -351,6 +351,20 @@ export class FakeElement {
     return this.querySelectorAll(selector)[0] || null;
   }
 
+  /** Live-count helper: walks children directly (never via querySelectorAll, so spies on it stay accurate). */
+  getElementsByTagName(tag: string): FakeElement[] {
+    const out: FakeElement[] = [];
+    const want = String(tag).toLowerCase();
+    const walk = (node: FakeElement) => {
+      for (const child of node.children) {
+        if (want === '*' || child.tagName.toLowerCase() === want) out.push(child);
+        walk(child);
+      }
+    };
+    walk(this);
+    return out;
+  }
+
   compareDocumentPosition(other: FakeElement): number {
     if (this === other) return 0;
     const rootA = this.getRootNode();
@@ -509,6 +523,7 @@ export function matchesSelector(el: FakeElement, selectorList: string): boolean 
 }
 
 export class FakeDocument {
+  nodeType = 9;
   documentElement: FakeElement;
   body: FakeElement;
   hidden = false;
@@ -542,6 +557,11 @@ export class FakeDocument {
   }
   querySelectorAll(sel: string): FakeElement[] {
     return this.documentElement.querySelectorAll(sel);
+  }
+  getElementsByTagName(tag: string): FakeElement[] {
+    const all = [this.documentElement, ...this.documentElement.getElementsByTagName(tag)];
+    const want = String(tag).toLowerCase();
+    return want === '*' ? all : all.filter((e) => e.tagName.toLowerCase() === want);
   }
   contains(el: any): boolean {
     return this.documentElement.contains(el);
