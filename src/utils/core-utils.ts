@@ -26,7 +26,24 @@ export function msg(key: string, substitutions?: string | string[]): string {
 export function debug(...args: unknown[]): void {
   try {
     if ((globalThis as { __TOC_DEBUG?: boolean }).__TOC_DEBUG) console.debug(...args);
-  } catch {}
+  } catch {
+    // console/globalThis may be unavailable in restricted sandboxes
+  }
+}
+
+/**
+ * Run a fallible host-DOM or browser-API operation, returning `fallback` if it throws.
+ * Logs the error via `debug()` when `globalThis.__TOC_DEBUG` is enabled.
+ */
+export function safe<T>(fn: () => T, fallback: T): T;
+export function safe<T>(fn: () => T): T | undefined;
+export function safe<T>(fn: () => T, fallback?: T): T | undefined {
+  try {
+    return fn();
+  } catch (err) {
+    debug('[toc] safe call failed:', err);
+    return fallback;
+  }
 }
 
 export function isContextInvalidatedError(e: unknown): boolean {

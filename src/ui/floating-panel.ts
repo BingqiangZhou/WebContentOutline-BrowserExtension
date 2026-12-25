@@ -1,7 +1,7 @@
 
-'use strict';
 
-import { msg, isTocContentIdentical, normalizeSide } from '../utils/core-utils.js';
+
+import { msg, isTocContentIdentical, normalizeSide, safe } from '../utils/core-utils.js';
 import { scrollToElement, cleanupOwnedElements } from '../utils/dom-utils.js';
 import { EXTENSION_OWNER, PANEL_WIDTH_MIN, PANEL_WIDTH_MAX } from '../utils/constants.js';
 import { NAV_LOCK_MS } from '../core/nav-lock.js';
@@ -13,7 +13,7 @@ import { getTocShadowRootSync } from './shadow-root.js';
     el.replaceChildren();
   }
 
-  var CFG = {
+  const CFG = {
     UNLOCK_AFTER_MS: 800,
     SCROLL_STOP_MS: 500,
     EXPAND_ANIM_MS: 300,
@@ -72,95 +72,91 @@ interface FloatingPanelOpts {
   /** Mark the blank top-bar area as a vertical-drag zone (dragging is owned by edge-dock). */
   draggable?: boolean;
   navLock?: { lock: (durationMs?: number) => void; unlock: () => void; isLocked: () => boolean };
-  [key: string]: any;
 }
 
 export function renderFloatingPanel(opts: FloatingPanelOpts) {
-    var items: TocItem[] = opts.items || [];
-    var side: string | undefined = opts.side;
-    var onCollapse: (() => void) | undefined = opts.onCollapse;
-    var mountTarget: HTMLElement | undefined = opts.mountTarget;
-    var getPendingRebuild: (() => boolean) | undefined = opts.getPendingRebuild;
-    var setPendingRebuild: ((v: boolean) => void) | undefined = opts.setPendingRebuild;
-    var tocMeta: TocMeta | null | undefined = opts.tocMeta;
-    var skipAnimation: boolean | undefined = opts.skipAnimation;
-    var activeIndex: number = typeof opts.activeIndex === 'number' && Number.isFinite(opts.activeIndex) ? opts.activeIndex : -1;
-    var onNavigate: ((item: TocItem, index: number) => void) | undefined = opts.onNavigate;
-    var focusOnOpen = !!opts.focusOnOpen;
-    var navLock = opts.navLock;
-    var isPinned = !!opts.pinned;
-    var onTogglePin: (() => void) | undefined = typeof opts.onTogglePin === 'function' ? opts.onTogglePin : undefined;
-    var onPick: (() => void) | undefined = typeof opts.onPick === 'function' ? opts.onPick : undefined;
-    var onSiteConfig: (() => void) | undefined = typeof opts.onSiteConfig === 'function' ? opts.onSiteConfig : undefined;
-    var onToggleSide: (() => void) | undefined = typeof opts.onToggleSide === 'function' ? opts.onToggleSide : undefined;
-    var listHidden = !!opts.listHidden;
-    var onToggleListHidden: (() => void) | undefined = typeof opts.onToggleListHidden === 'function' ? opts.onToggleListHidden : undefined;
-    var onResizeWidth: ((width: number) => void) | undefined = typeof opts.onResizeWidth === 'function' ? opts.onResizeWidth : undefined;
-    var promptsOnly = !!opts.promptsOnly;
-    var onTogglePromptsOnly: ((next: boolean) => void) | undefined = typeof opts.onTogglePromptsOnly === 'function' ? opts.onTogglePromptsOnly : undefined;
-    var currentSide = normalizeSide(side);
-    var pointerInList = false;
+    let items: TocItem[] = opts.items || [];
+    const side: string | undefined = opts.side;
+    const onCollapse: (() => void) | undefined = opts.onCollapse;
+    const mountTarget: HTMLElement | undefined = opts.mountTarget;
+    const getPendingRebuild: (() => boolean) | undefined = opts.getPendingRebuild;
+    const setPendingRebuild: ((v: boolean) => void) | undefined = opts.setPendingRebuild;
+    const tocMeta: TocMeta | null | undefined = opts.tocMeta;
+    const skipAnimation: boolean | undefined = opts.skipAnimation;
+    let activeIndex: number = typeof opts.activeIndex === 'number' && Number.isFinite(opts.activeIndex) ? opts.activeIndex : -1;
+    const onNavigate: ((item: TocItem, index: number) => void) | undefined = opts.onNavigate;
+    const focusOnOpen = !!opts.focusOnOpen;
+    const navLock = opts.navLock;
+    let isPinned = !!opts.pinned;
+    const onTogglePin: (() => void) | undefined = typeof opts.onTogglePin === 'function' ? opts.onTogglePin : undefined;
+    const onPick: (() => void) | undefined = typeof opts.onPick === 'function' ? opts.onPick : undefined;
+    const onSiteConfig: (() => void) | undefined = typeof opts.onSiteConfig === 'function' ? opts.onSiteConfig : undefined;
+    const onToggleSide: (() => void) | undefined = typeof opts.onToggleSide === 'function' ? opts.onToggleSide : undefined;
+    let listHidden = !!opts.listHidden;
+    const onToggleListHidden: (() => void) | undefined = typeof opts.onToggleListHidden === 'function' ? opts.onToggleListHidden : undefined;
+    const onResizeWidth: ((width: number) => void) | undefined = typeof opts.onResizeWidth === 'function' ? opts.onResizeWidth : undefined;
+    let promptsOnly = !!opts.promptsOnly;
+    const onTogglePromptsOnly: ((next: boolean) => void) | undefined = typeof opts.onTogglePromptsOnly === 'function' ? opts.onTogglePromptsOnly : undefined;
+    let currentSide = normalizeSide(side);
+    let pointerInList = false;
     // Track collapsed parent sections by underlying heading element so state survives streaming rebuilds.
-    var collapsedParents = new WeakSet<Element>();
+    const collapsedParents = new WeakSet<Element>();
 
     // Remove any existing panel to prevent duplicates
     cleanupOwnedElements('.toc-floating[data-toc-owner="' + EXTENSION_OWNER + '"]');
 
-    var panel = document.createElement('div');
-    var listenersController = new AbortController();
+    const panel = document.createElement('div');
+    const listenersController = new AbortController();
 
     // Simple timer IDs for cleanup
-    var unlockTimer: ReturnType<typeof setTimeout> | null = null;
-    var scrollStopTimer: ReturnType<typeof setTimeout> | null = null;
-    var pendingRebuildTimer: ReturnType<typeof setTimeout> | null = null;
-    var expandAnimTimer: ReturnType<typeof setTimeout> | null = null;
+    let unlockTimer: ReturnType<typeof setTimeout> | null = null;
+    let scrollStopTimer: ReturnType<typeof setTimeout> | null = null;
+    let pendingRebuildTimer: ReturnType<typeof setTimeout> | null = null;
+    let expandAnimTimer: ReturnType<typeof setTimeout> | null = null;
 
-    var showRaf: number | null = null;
-    var cleanedUp = false;
-    var onPanelKeydown: ((e: KeyboardEvent) => void) | null = null;
-    var onListClick: ((e: MouseEvent) => void) | null = null;
-    var onListKeydown: ((e: KeyboardEvent) => void) | null = null;
+    let showRaf: number | null = null;
+    let cleanedUp = false;
 
     panel.style.setProperty('visibility', 'hidden', 'important');
     if (typeof opts.panelWidth === 'number' && Number.isFinite(opts.panelWidth)) {
-      var minW = typeof PANEL_WIDTH_MIN === 'number' ? PANEL_WIDTH_MIN : 220;
-      var maxW = typeof PANEL_WIDTH_MAX === 'number' ? PANEL_WIDTH_MAX : 520;
-      var clampedW = Math.max(minW, Math.min(maxW, Math.round(opts.panelWidth)));
+      const minW = typeof PANEL_WIDTH_MIN === 'number' ? PANEL_WIDTH_MIN : 220;
+      const maxW = typeof PANEL_WIDTH_MAX === 'number' ? PANEL_WIDTH_MAX : 520;
+      const clampedW = Math.max(minW, Math.min(maxW, Math.round(opts.panelWidth)));
       panel.style.setProperty('width', clampedW + 'px', 'important');
     }
-    var SCROLL_LISTENER_OPTS: { passive: boolean; capture?: boolean } = { passive: true };
+    const SCROLL_LISTENER_OPTS: { passive: boolean; capture?: boolean } = { passive: true };
 
-    var unlockLater = function() {
+    const unlockLater = function() {
       if (unlockTimer) clearTimeout(unlockTimer);
       unlockTimer = setTimeout(function() {
         unlockTimer = null;
-        navLock && navLock.unlock();
+        navLock?.unlock();
 
         if (getPendingRebuild && getPendingRebuild()) {
           if (pendingRebuildTimer) clearTimeout(pendingRebuildTimer);
           pendingRebuildTimer = setTimeout(function() {
             pendingRebuildTimer = null;
             if (getPendingRebuild && getPendingRebuild()) {
-              setPendingRebuild && setPendingRebuild(true);
+              setPendingRebuild?.(true);
             }
           }, CFG.PENDING_REBUILD_RECHECK_MS);
         }
       }, CFG.UNLOCK_AFTER_MS);
     };
 
-    var onScroll = function() {
+    const onScroll = function() {
       if (!navLock || !navLock.isLocked()) return;
       if (scrollStopTimer) clearTimeout(scrollStopTimer);
       scrollStopTimer = setTimeout(function() {
         scrollStopTimer = null;
-        navLock && navLock.unlock();
+        navLock?.unlock();
       }, CFG.SCROLL_STOP_MS);
     };
 
     // Set up scroll listener (capture on document catches internal scroll containers too)
     window.addEventListener('scroll', onScroll, { ...SCROLL_LISTENER_OPTS, signal: listenersController.signal });
 
-    var cleanupLock = function() {
+    const cleanupLock = function() {
       if (navLock) navLock.unlock();
       if (unlockTimer) { clearTimeout(unlockTimer); unlockTimer = null; }
       if (scrollStopTimer) { clearTimeout(scrollStopTimer); scrollStopTimer = null; }
@@ -172,32 +168,32 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-modal', 'false');
     panel.setAttribute('aria-label', msg('tocTitle'));
-    onPanelKeydown = function(e: KeyboardEvent) {
+    const onPanelKeydown = function(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onCollapse && onCollapse();
+        onCollapse?.();
       }
     };
     panel.addEventListener('keydown', onPanelKeydown, { capture: true, signal: listenersController.signal });
 
     function setBtnSvgPaths(btn: HTMLButtonElement, paths: string[]): void {
-      try {
-        var svgNs = 'http://www.w3.org/2000/svg';
-        var svg = document.createElementNS(svgNs, 'svg');
+      safe(() => {
+        const svgNs = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNs, 'svg');
         svg.setAttribute('viewBox', '0 0 24 24');
         svg.setAttribute('aria-hidden', 'true');
         svg.setAttribute('focusable', 'false');
-        for (var i = 0; i < paths.length; i++) {
-          var p = document.createElementNS(svgNs, 'path');
+        for (let i = 0; i < paths.length; i++) {
+          const p = document.createElementNS(svgNs, 'path');
           p.setAttribute('d', paths[i]);
           svg.appendChild(p);
         }
         btn.replaceChildren(svg);
-      } catch (_) {}
+      });
     }
 
     function makeToolbarIconBtn(className: string, paths: string[]): HTMLButtonElement {
-      var btn = document.createElement('button');
+      const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = className;
       setBtnSvgPaths(btn, paths);
@@ -205,18 +201,18 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     }
 
     function labelWithFallback(key: string, fallback: string): string {
-      var text = msg(key);
+      const text = msg(key);
       return (text && text !== key) ? text : fallback;
     }
 
     // --- Selected-only toggle button (shown when custom items have merged H1–H6 sub-headings) ---
-    var promptsBtn: HTMLButtonElement | null = null;
+    let promptsBtn: HTMLButtonElement | null = null;
     function syncPromptsButton(): void {
       if (!promptsBtn) return;
-      var labelKey = promptsOnly ? 'showCustomHeadings' : 'customOnlyMode';
-      var fallback = promptsOnly ? 'Show H1–H6 sub-headings' : 'Selected items only';
-      var text = msg(labelKey);
-      var label = (text && text !== labelKey) ? text : fallback;
+      const labelKey = promptsOnly ? 'showCustomHeadings' : 'customOnlyMode';
+      const fallback = promptsOnly ? 'Show H1–H6 sub-headings' : 'Selected items only';
+      const text = msg(labelKey);
+      const label = (text && text !== labelKey) ? text : fallback;
       promptsBtn.setAttribute('aria-pressed', promptsOnly ? 'true' : 'false');
       promptsBtn.setAttribute('aria-label', label);
       promptsBtn.title = label;
@@ -233,12 +229,12 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
         promptsOnly = !promptsOnly;
         syncPromptsButton();
         applyFilter();
-        onTogglePromptsOnly && onTogglePromptsOnly(promptsOnly);
+        onTogglePromptsOnly?.(promptsOnly);
       }, { signal: listenersController.signal });
     }
 
     // --- Direct action icon buttons in the panel top bar ---
-    var pickBtn: HTMLButtonElement | null = null;
+    let pickBtn: HTMLButtonElement | null = null;
     if (onPick) {
       pickBtn = makeToolbarIconBtn('toc-tool-btn toc-pick-btn', [
         'M12 2v4',
@@ -247,17 +243,17 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
         'M18 12h4',
         'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z'
       ]);
-      var pickLabel = labelWithFallback('buttonPickElement', 'Pick Element');
+      const pickLabel = labelWithFallback('buttonPickElement', 'Pick Element');
       pickBtn.title = pickLabel;
       pickBtn.setAttribute('aria-label', pickLabel);
       pickBtn.addEventListener('click', function(e: MouseEvent) {
         e.preventDefault();
         e.stopPropagation();
-        onPick && onPick();
+        onPick?.();
       }, { signal: listenersController.signal });
     }
 
-    var configBtn: HTMLButtonElement | null = null;
+    let configBtn: HTMLButtonElement | null = null;
     if (onSiteConfig) {
       configBtn = makeToolbarIconBtn('toc-tool-btn toc-config-btn', [
         'M4 6h16',
@@ -267,21 +263,21 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
         'M15 10v4',
         'M11 16v4'
       ]);
-      var configLabel = labelWithFallback('buttonSiteConfig', 'Site Config');
+      const configLabel = labelWithFallback('buttonSiteConfig', 'Site Config');
       configBtn.title = configLabel;
       configBtn.setAttribute('aria-label', configLabel);
       configBtn.addEventListener('click', function(e: MouseEvent) {
         e.preventDefault();
         e.stopPropagation();
-        onSiteConfig && onSiteConfig();
+        onSiteConfig?.();
       }, { signal: listenersController.signal });
     }
 
-    var sideBtn: HTMLButtonElement | null = null;
+    let sideBtn: HTMLButtonElement | null = null;
     function syncSideButton(): void {
       if (!sideBtn) return;
-      var moveRight = currentSide === 'left';
-      var sideLabel = moveRight
+      const moveRight = currentSide === 'left';
+      const sideLabel = moveRight
         ? labelWithFallback('dockMoveToRight', 'Move to right side')
         : labelWithFallback('dockMoveToLeft', 'Move to left side');
       sideBtn.title = sideLabel;
@@ -297,14 +293,14 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       sideBtn.addEventListener('click', function(e: MouseEvent) {
         e.preventDefault();
         e.stopPropagation();
-        onToggleSide && onToggleSide();
+        onToggleSide?.();
       }, { signal: listenersController.signal });
     }
 
-    var listToggleBtn: HTMLButtonElement | null = null;
+    let listToggleBtn: HTMLButtonElement | null = null;
     function syncListToggleButton(): void {
       if (!listToggleBtn) return;
-      var label = listHidden
+      const label = listHidden
         ? labelWithFallback('showList', 'Show outline list')
         : labelWithFallback('hideList', 'Hide outline list');
       listToggleBtn.setAttribute('aria-pressed', listHidden ? 'true' : 'false');
@@ -330,18 +326,18 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       listToggleBtn.addEventListener('click', function(e: MouseEvent) {
         e.preventDefault();
         e.stopPropagation();
-        onToggleListHidden && onToggleListHidden();
+        onToggleListHidden?.();
       }, { signal: listenersController.signal });
     }
 
     // --- Pin toggle button (top-right when right-docked, top-left when left-docked) ---
-    var pinBtn: HTMLButtonElement | null = null;
+    let pinBtn: HTMLButtonElement | null = null;
     function syncPinButton(): void {
       if (!pinBtn) return;
-      var labelKey = isPinned ? 'unpinPanel' : 'pinPanel';
-      var fallback = isPinned ? 'Unpin outline' : 'Pin outline open';
-      var text = msg(labelKey);
-      var label = (text && text !== labelKey) ? text : fallback;
+      const labelKey = isPinned ? 'unpinPanel' : 'pinPanel';
+      const fallback = isPinned ? 'Unpin outline' : 'Pin outline open';
+      const text = msg(labelKey);
+      const label = (text && text !== labelKey) ? text : fallback;
       pinBtn.setAttribute('aria-pressed', isPinned ? 'true' : 'false');
       pinBtn.setAttribute('aria-label', label);
       pinBtn.title = label;
@@ -356,37 +352,37 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       pinBtn.addEventListener('click', function(e: MouseEvent) {
         e.preventDefault();
         e.stopPropagation();
-        onTogglePin && onTogglePin();
+        onTogglePin?.();
       }, { signal: listenersController.signal });
     }
 
-    var setPinned = function(nextPinned: boolean): void {
+    const setPinned = function(nextPinned: boolean): void {
       isPinned = !!nextPinned;
       syncPinButton();
     };
 
-    var setListHidden = function(nextHidden: boolean): void {
+    const setListHidden = function(nextHidden: boolean): void {
       listHidden = !!nextHidden;
       syncListToggleButton();
       applyFilter();
     };
 
-    var setPromptsOnly = function(nextVal: boolean): void {
+    const setPromptsOnly = function(nextVal: boolean): void {
       promptsOnly = !!nextVal;
       syncPromptsButton();
       applyFilter();
     };
 
-    var setPanelWidth = function(nextWidth: number): void {
+    const setPanelWidth = function(nextWidth: number): void {
       if (!Number.isFinite(nextWidth)) return;
-      var minW = typeof PANEL_WIDTH_MIN === 'number' ? PANEL_WIDTH_MIN : 220;
-      var maxW = typeof PANEL_WIDTH_MAX === 'number' ? PANEL_WIDTH_MAX : 520;
-      var clamped = Math.max(minW, Math.min(maxW, Math.round(nextWidth)));
+      const minW = typeof PANEL_WIDTH_MIN === 'number' ? PANEL_WIDTH_MIN : 220;
+      const maxW = typeof PANEL_WIDTH_MAX === 'number' ? PANEL_WIDTH_MAX : 520;
+      const clamped = Math.max(minW, Math.min(maxW, Math.round(nextWidth)));
       panel.style.setProperty('width', clamped + 'px', 'important');
     };
 
-    var setSide = function(nextSide: string): void {
-      var normalized = normalizeSide(nextSide);
+    const setSide = function(nextSide: string): void {
+      const normalized = normalizeSide(nextSide);
       if (normalized === currentSide) return;
       panel.classList.remove('toc-floating-' + currentSide);
       currentSide = normalized;
@@ -395,45 +391,45 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     };
 
     // --- Inner-edge width resize handle ---
-    var resizeHandle: HTMLDivElement | null = null;
+    let resizeHandle: HTMLDivElement | null = null;
     if (onResizeWidth) {
       resizeHandle = document.createElement('div');
       resizeHandle.className = 'toc-resize-handle';
       resizeHandle.setAttribute('aria-hidden', 'true');
-      var draggingWidth = false;
-      var startX = 0;
-      var startWidth = 320;
-      var lastWidth = 320;
+      let draggingWidth = false;
+      let startX = 0;
+      let startWidth = 320;
+      let lastWidth = 320;
       resizeHandle.addEventListener('pointerdown', function(e: PointerEvent) {
         e.preventDefault();
         e.stopPropagation();
         draggingWidth = true;
         startX = e.clientX;
-        var rect = panel.getBoundingClientRect ? panel.getBoundingClientRect() : null;
+        const rect = panel.getBoundingClientRect ? panel.getBoundingClientRect() : null;
         startWidth = (rect && rect.width) || 320;
         lastWidth = startWidth;
         panel.classList.add('toc-resizing');
-        try { resizeHandle && resizeHandle.setPointerCapture && resizeHandle.setPointerCapture(e.pointerId); } catch (_) {}
+        safe(() => resizeHandle?.setPointerCapture?.(e.pointerId));
       }, { signal: listenersController.signal });
       resizeHandle.addEventListener('pointermove', function(e: PointerEvent) {
         if (!draggingWidth) return;
-        var delta = currentSide === 'right' ? (startX - e.clientX) : (e.clientX - startX);
-        var minW = typeof PANEL_WIDTH_MIN === 'number' ? PANEL_WIDTH_MIN : 220;
-        var maxW = typeof PANEL_WIDTH_MAX === 'number' ? PANEL_WIDTH_MAX : 520;
+        const delta = currentSide === 'right' ? (startX - e.clientX) : (e.clientX - startX);
+        const minW = typeof PANEL_WIDTH_MIN === 'number' ? PANEL_WIDTH_MIN : 220;
+        const maxW = typeof PANEL_WIDTH_MAX === 'number' ? PANEL_WIDTH_MAX : 520;
         lastWidth = Math.max(minW, Math.min(maxW, Math.round(startWidth + delta)));
         panel.style.setProperty('width', lastWidth + 'px', 'important');
       }, { signal: listenersController.signal });
-      var endResize = function() {
+      const endResize = function() {
         if (!draggingWidth) return;
         draggingWidth = false;
         panel.classList.remove('toc-resizing');
-        onResizeWidth && onResizeWidth(lastWidth);
+        onResizeWidth?.(lastWidth);
       };
       resizeHandle.addEventListener('pointerup', endResize, { signal: listenersController.signal });
       resizeHandle.addEventListener('pointercancel', endResize, { signal: listenersController.signal });
     }
 
-    var list = document.createElement('div');
+    const list = document.createElement('div');
     list.className = 'toc-list';
     list.setAttribute('role', 'listbox');
     list.setAttribute('aria-orientation', 'vertical');
@@ -441,20 +437,20 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     list.addEventListener('pointerenter', function() { pointerInList = true; }, { signal: listenersController.signal });
     list.addEventListener('pointerleave', function() { pointerInList = false; }, { signal: listenersController.signal });
 
-    var panelTop = document.createElement('div');
+    const panelTop = document.createElement('div');
     panelTop.className = 'toc-panel-top';
 
     function itemHasChildren(index: number): boolean {
       if (index < 0 || index + 1 >= items.length) return false;
-      var curLvl = items[index].level || 2;
-      var nextLvl = items[index + 1].level || 2;
+      const curLvl = items[index].level || 2;
+      const nextLvl = items[index + 1].level || 2;
       return nextLvl > curLvl;
     }
 
     function itemHasVisibleChildren(index: number): boolean {
       if (index < 0 || index >= items.length) return false;
-      var curLvl = items[index].level || 2;
-      for (var j = index + 1; j < items.length; j++) {
+      const curLvl = items[index].level || 2;
+      for (let j = index + 1; j < items.length; j++) {
         if (promptsOnly && items[j].source === 'custom-heading') continue;
         return (items[j].level || 2) > curLvl;
       }
@@ -462,10 +458,10 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     }
 
     function isHiddenByCollapse(index: number): boolean {
-      var curLvl = items[index].level || 2;
-      var minLvl = curLvl;
-      for (var i = index - 1; i >= 0; i--) {
-        var lvl = items[i].level || 2;
+      const curLvl = items[index].level || 2;
+      let minLvl = curLvl;
+      for (let i = index - 1; i >= 0; i--) {
+        const lvl = items[i].level || 2;
         if (lvl < minLvl) {
           minLvl = lvl;
           if (items[i].el && collapsedParents.has(items[i].el)) return true;
@@ -476,7 +472,7 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     }
 
     function hasCustomSubHeadings(): boolean {
-      for (var i = 0; i < items.length; i++) {
+      for (let i = 0; i < items.length; i++) {
         if (items[i].source === 'custom-heading') return true;
       }
       return false;
@@ -489,26 +485,26 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     }
 
     function applyFilter(): void {
-      for (var i = 0; i < items.length; i++) {
-        var node = items[i]._node;
-        var hit = isItemShown(items[i], i);
+      for (let i = 0; i < items.length; i++) {
+        const node = items[i]._node;
+        const hit = isItemShown(items[i], i);
         if (node) {
           node.hidden = !hit;
-          var hasChild = itemHasVisibleChildren(i);
-          var foldEl = node.querySelector ? node.querySelector('.toc-item-fold') as HTMLElement | null : null;
+          const hasChild = itemHasVisibleChildren(i);
+          const foldEl = node.querySelector ? node.querySelector('.toc-item-fold') as HTMLElement | null : null;
           if (foldEl) foldEl.hidden = !hasChild;
           node.classList.toggle('toc-item-has-children', hasChild);
           node.classList.toggle('toc-item-collapsed', hasChild && !!items[i].el && collapsedParents.has(items[i].el));
         }
       }
-      var hasSubToggle = !listHidden && hasCustomSubHeadings();
+      const hasSubToggle = !listHidden && hasCustomSubHeadings();
       if (promptsBtn) {
         promptsBtn.hidden = !hasSubToggle;
         if (hasSubToggle) syncPromptsButton();
       }
       list.hidden = listHidden;
       panel.classList.toggle('toc-list-hidden', listHidden);
-      var hasVisibleTools = !!(
+      const hasVisibleTools = !!(
         pickBtn ||
         configBtn ||
         sideBtn ||
@@ -521,51 +517,51 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
 
     // Next visible index from `from` in direction `dir` (-1/+1); -1 when none.
     function nextVisibleIndex(from: number, dir: number): number {
-      for (var i = from + dir; i >= 0 && i < items.length; i += dir) {
+      for (let i = from + dir; i >= 0 && i < items.length; i += dir) {
         if (isItemShown(items[i], i)) return i;
       }
       return -1;
     }
 
     // --- Incremental update helpers ---
-    var currentTocMeta = tocMeta || null;
+    let currentTocMeta = tocMeta || null;
 
-    var renderListItems = function(): void {
+    const renderListItems = function(): void {
       clearChildren(list);
 
       if (currentTocMeta && currentTocMeta.truncated) {
-        var note = document.createElement('div');
+        const note = document.createElement('div');
         note.className = 'toc-empty';
         note.setAttribute('role', 'note');
         note.setAttribute('aria-live', 'polite');
-        var max = currentTocMeta.maxItems || 400;
-        var msgWithMax = msg('truncatedNoticeWithMax', String(max));
+        const max = currentTocMeta.maxItems || 400;
+        const msgWithMax = msg('truncatedNoticeWithMax', String(max));
         if (msgWithMax && msgWithMax !== 'truncatedNoticeWithMax') {
           note.textContent = msgWithMax;
         } else {
-          var msgText = msg('truncatedNotice');
+          const msgText = msg('truncatedNotice');
           note.textContent = (msgText && msgText !== 'truncatedNotice') ? msgText : '';
         }
         if (note.textContent) list.appendChild(note);
       }
 
       if (!items.length) {
-        var empty = document.createElement('div');
+        const empty = document.createElement('div');
         empty.className = 'toc-empty';
         empty.setAttribute('role', 'status');
-        var emptyText = document.createElement('div');
+        const emptyText = document.createElement('div');
         emptyText.className = 'toc-empty-text';
         emptyText.textContent = msg('emptyTocMessage');
         empty.appendChild(emptyText);
         if (onPick) {
-          var emptyPickBtn = document.createElement('button');
+          const emptyPickBtn = document.createElement('button');
           emptyPickBtn.type = 'button';
           emptyPickBtn.className = 'toc-btn toc-btn-primary toc-empty-pick-btn';
           emptyPickBtn.textContent = labelWithFallback('emptyPickAction', 'Pick elements for TOC');
           emptyPickBtn.addEventListener('click', function(ev) {
             ev.preventDefault();
             ev.stopPropagation();
-            onPick && onPick();
+            onPick?.();
           });
           empty.appendChild(emptyPickBtn);
         }
@@ -574,17 +570,18 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       applyFilter();
     };
 
-    var syncFoldMarkers = function(): void {
-      for (var i = 0; i < items.length; i++) {
-        var node = items[i]._node;
+    const syncFoldMarkers = function(): void {
+      for (let i = 0; i < items.length; i++) {
+        const node = items[i]._node;
         if (!node) continue;
-        var hasChild = itemHasChildren(i);
-        var existingFold = node.querySelector ? node.querySelector('.toc-item-fold') : null;
+        const hasChild = itemHasChildren(i);
+        const existingFold = node.querySelector ? node.querySelector('.toc-item-fold') : null;
         if (hasChild && !existingFold) {
-          var fold = document.createElement('span');
+          const fold = document.createElement('span');
           fold.className = 'toc-item-fold';
           fold.setAttribute('aria-hidden', 'true');
-          node.insertBefore ? node.insertBefore(fold, node.firstChild) : node.appendChild(fold);
+          if (node.insertBefore) node.insertBefore(fold, node.firstChild);
+          else node.appendChild(fold);
           node.classList.add('toc-item-has-children');
         } else if (!hasChild && existingFold) {
           existingFold.remove();
@@ -593,11 +590,11 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       }
     };
 
-    var renderItemButtonsFrom = function(startIndex: number): void {
-      var frag = document.createDocumentFragment();
+    const renderItemButtonsFrom = function(startIndex: number): void {
+      const frag = document.createDocumentFragment();
       items.forEach(function(item: TocItem, index: number) {
         if (index < startIndex) return;
-        var btn = document.createElement('button');
+        const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'toc-item';
         btn.setAttribute('role', 'option');
@@ -618,24 +615,24 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       applyFilter();
     };
 
-    var renderItemButtons = function(): void {
+    const renderItemButtons = function(): void {
       renderItemButtonsFrom(0);
     };
 
     function applyActiveNode(index: number, makeActive: boolean): void {
-      var item = items[index];
+      const item = items[index];
       if (!item || !item._node) return;
-      var node = item._node;
+      const node = item._node;
       node.classList.toggle('active', makeActive);
       if (makeActive) node.setAttribute('aria-selected', 'true');
       else node.removeAttribute('aria-selected');
       node.tabIndex = makeActive || (activeIndex < 0 && index === 0) ? 0 : -1;
     }
 
-    var setActiveIndex = function(nextIndex: number): void {
-      var normalized = Number.isFinite(nextIndex) ? nextIndex : -1;
+    const setActiveIndex = function(nextIndex: number): void {
+      const normalized = Number.isFinite(nextIndex) ? nextIndex : -1;
       if (normalized === activeIndex) return;
-      var prev = activeIndex;
+      const prev = activeIndex;
       activeIndex = normalized;
       if (prev >= 0 && prev < items.length) applyActiveNode(prev, false);
       if (prev < 0 && items.length > 0 && activeIndex >= 0) applyActiveNode(0, false);
@@ -643,40 +640,40 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
         applyActiveNode(activeIndex, true);
         // Keep the active item visible inside the scrollable outline list when
         // pinned open (skip while pointer is hovering the list to avoid fighting user scroll).
-        var activeNode = items[activeIndex] && items[activeIndex]._node;
+        const activeNode = items[activeIndex] && items[activeIndex]._node;
         if (activeNode && !activeNode.hidden && !pointerInList && typeof activeNode.scrollIntoView === 'function') {
-          try { activeNode.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (_) {}
+          safe(() => activeNode.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
         }
       } else {
         applyActiveNode(0, false);
       }
     };
 
-    var focusActive = function(): void {
+    const focusActive = function(): void {
       if (listHidden) {
         if (listToggleBtn && typeof listToggleBtn.focus === 'function') {
-          try { listToggleBtn.focus({ preventScroll: true }); } catch (_) {}
+          safe(() => listToggleBtn!.focus({ preventScroll: true }));
         }
         return;
       }
       if (!items.length) return;
-      var targetIdx = activeIndex >= 0 && activeIndex < items.length ? activeIndex : 0;
-      var target = items[targetIdx];
+      const targetIdx = activeIndex >= 0 && activeIndex < items.length ? activeIndex : 0;
+      const target = items[targetIdx];
       if (target && target._node) {
-        try { (target._node as HTMLElement).focus({ preventScroll: false }); } catch (_) {}
+        safe(() => (target._node as HTMLElement).focus({ preventScroll: false }));
       }
     };
 
-    var handleItemClick = function(item: TocItem, node: HTMLElement, index: number, e: MouseEvent | KeyboardEvent) {
+    const handleItemClick = function(item: TocItem, node: HTMLElement, index: number, e: MouseEvent | KeyboardEvent) {
       e.preventDefault();
-      navLock && navLock.lock(NAV_LOCK_MS);
+      navLock?.lock(NAV_LOCK_MS);
       setActiveIndex(index);
-      onNavigate && onNavigate(item, index);
+      onNavigate?.(item, index);
 
       try {
         scrollToElement(item.el);
-      } catch (_) {
-        try { item.el.scrollIntoView({ behavior: 'auto', block: 'start' }); } catch (_2) {}
+      } catch {
+        safe(() => item.el.scrollIntoView({ behavior: 'auto', block: 'start' }));
       }
       unlockLater();
     };
@@ -686,14 +683,14 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       renderItemButtons();
     }
 
-    onListClick = function(e: MouseEvent) {
-      var target = e && e.target as HTMLElement | null;
+    const onListClick = function(e: MouseEvent) {
+      const target = e && e.target as HTMLElement | null;
       // Clicking the fold chevron toggles collapsing children without navigating
-      var foldEl = target && target.closest ? target.closest('.toc-item-fold') as HTMLElement | null : null;
-      var node: HTMLElement | null = target && target.closest ? target.closest('.toc-item') as HTMLElement | null : null;
+      const foldEl = target && target.closest ? target.closest('.toc-item-fold') as HTMLElement | null : null;
+      const node: HTMLElement | null = target && target.closest ? target.closest('.toc-item') as HTMLElement | null : null;
       if (!node || !list.contains(node)) return;
-      var idx = parseInt(node.dataset.index || '0', 10);
-      var item = items[idx];
+      const idx = parseInt(node.dataset.index || '0', 10);
+      const item = items[idx];
       if (!item) return;
       if (foldEl && item.el && itemHasVisibleChildren(idx)) {
         e.preventDefault();
@@ -707,16 +704,16 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     };
     list.addEventListener('click', onListClick, { signal: listenersController.signal });
 
-    onListKeydown = function(e: KeyboardEvent) {
-      var key = e.key;
-      var node = e.target && (e.target as HTMLElement).closest ? (e.target as HTMLElement).closest('.toc-item') as HTMLElement | null : null;
-      var currentIndex = node ? parseInt(node.dataset.index || '0', 10) : -1;
+    const onListKeydown = function(e: KeyboardEvent) {
+      const key = e.key;
+      const node = e.target && (e.target as HTMLElement).closest ? (e.target as HTMLElement).closest('.toc-item') as HTMLElement | null : null;
+      const currentIndex = node ? parseInt(node.dataset.index || '0', 10) : -1;
 
       if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Home' || key === 'End') {
         if (!items.length) return;
         e.preventDefault();
-        var nextIndex = currentIndex >= 0 ? currentIndex : 0;
-        var step = -1;
+        let nextIndex = currentIndex >= 0 ? currentIndex : 0;
+        let step: number;
         if (key === 'ArrowDown') step = nextVisibleIndex(nextIndex, 1);
         else if (key === 'ArrowUp') step = nextVisibleIndex(nextIndex, -1);
         else if (key === 'Home') step = isItemShown(items[0], 0) ? 0 : nextVisibleIndex(0, 1);
@@ -724,7 +721,7 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
         if (step < 0) return;
         nextIndex = step;
         setActiveIndex(nextIndex);
-        var nextItem = items[nextIndex];
+        const nextItem = items[nextIndex];
         if (nextItem && nextItem._node) {
           (nextItem._node as HTMLElement).focus({ preventScroll: false });
         }
@@ -733,19 +730,19 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
 
       if (key !== 'Enter' && key !== ' ') return;
       if (!node || !list.contains(node)) return;
-      var idx = parseInt(node.dataset.index || '0', 10);
-      var item = items[idx];
+      const idx = parseInt(node.dataset.index || '0', 10);
+      const item = items[idx];
       if (!item) return;
       e.preventDefault();
       handleItemClick(item, node, idx, e);
     };
     list.addEventListener('keydown', onListKeydown, { signal: listenersController.signal });
 
-    var panelSpacer = document.createElement('span');
+    const panelSpacer = document.createElement('span');
     panelSpacer.className = 'toc-panel-spacer';
     panelSpacer.setAttribute('aria-hidden', 'true');
     if (opts.draggable) {
-      var dragTitle = labelWithFallback('dockDragTitle', 'Drag to reposition');
+      const dragTitle = labelWithFallback('dockDragTitle', 'Drag to reposition');
       panelTop.title = dragTitle;
       panelSpacer.title = dragTitle;
     }
@@ -784,9 +781,9 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
       }
     });
 
-    var origRemove = panel.remove.bind(panel);
+    const origRemove = panel.remove.bind(panel);
 
-    var cleanup = function() {
+    const cleanup = function() {
       if (cleanedUp) return;
       cleanedUp = true;
       listenersController.abort();
@@ -811,13 +808,13 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     function tryAppendUpdate(newItems: TocItem[], newTocMeta: TocMeta | null): boolean {
       if (items.length === 0 || newItems.length <= items.length) return false;
       if (!sameNoticeState(currentTocMeta, newTocMeta)) return false;
-      for (var i = 0; i < items.length; i++) {
-        var prev = items[i];
-        var next = newItems[i];
+      for (let i = 0; i < items.length; i++) {
+        const prev = items[i];
+        const next = newItems[i];
         if (!next || next.el !== prev.el || next.text !== prev.text || next.level !== prev.level) return false;
       }
-      var prevLen = items.length;
-      for (var c = 0; c < prevLen; c++) {
+      const prevLen = items.length;
+      for (let c = 0; c < prevLen; c++) {
         (newItems[c] as TocItem)._node = items[c]._node;
       }
       items = newItems;
@@ -828,18 +825,20 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
 
     function getFocusedListItem(): { el: Element | null; text: string; index: number } | null {
       try {
-        var rootNode = panel.getRootNode ? (panel.getRootNode() as ShadowRoot | Document) : document;
-        var activeEl = (rootNode && (rootNode as any).activeElement) || document.activeElement;
+        const rootNode = panel.getRootNode ? (panel.getRootNode() as ShadowRoot | Document) : document;
+        const activeEl =
+          (rootNode && 'activeElement' in rootNode ? rootNode.activeElement : null) ||
+          document.activeElement;
         if (!activeEl || !list.contains || !list.contains(activeEl as Node)) return null;
-        var idx = parseInt(((activeEl as HTMLElement).dataset && (activeEl as HTMLElement).dataset.index) || '-1', 10);
-        var cur = idx >= 0 && idx < items.length ? items[idx] : null;
+        const idx = parseInt(((activeEl as HTMLElement).dataset && (activeEl as HTMLElement).dataset.index) || '-1', 10);
+        const cur = idx >= 0 && idx < items.length ? items[idx] : null;
         return { el: (cur && cur.el) || null, text: (cur && cur.text) || '', index: idx };
       } catch (_) {
         return null;
       }
     }
 
-    var updateItems = function(newItems: TocItem[], newTocMeta: TocMeta | null): boolean {
+    const updateItems = function(newItems: TocItem[], newTocMeta: TocMeta | null): boolean {
       if (cleanedUp) return false;
       if (!panel || !panel.isConnected) return false;
 
@@ -853,8 +852,8 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
 
       if (tryAppendUpdate(newItems, newTocMeta || null)) return true;
 
-      var focusedBefore = getFocusedListItem();
-      var prevScrollTop = typeof list.scrollTop === 'number' ? list.scrollTop : 0;
+      const focusedBefore = getFocusedListItem();
+      const prevScrollTop = typeof list.scrollTop === 'number' ? list.scrollTop : 0;
 
       items = newItems;
       currentTocMeta = newTocMeta || null;
@@ -864,10 +863,10 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
         renderItemButtons();
       }
       if (prevScrollTop > 0) {
-        try { list.scrollTop = prevScrollTop; } catch (_) {}
+        safe(() => { list.scrollTop = prevScrollTop; });
       }
       if (focusedBefore && items.length > 0) {
-        var restoreIdx = -1;
+        let restoreIdx = -1;
         if (focusedBefore.el) {
           restoreIdx = items.findIndex(function(it) { return it.el === focusedBefore!.el; });
         }
@@ -880,9 +879,9 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
         if (restoreIdx < 0 && focusedBefore.index >= 0) {
           restoreIdx = Math.min(focusedBefore.index, items.length - 1);
         }
-        var restoreNode = restoreIdx >= 0 ? items[restoreIdx] && items[restoreIdx]._node : null;
+        const restoreNode = restoreIdx >= 0 ? items[restoreIdx] && items[restoreIdx]._node : null;
         if (restoreNode && !restoreNode.hidden && typeof restoreNode.focus === 'function') {
-          try { restoreNode.focus({ preventScroll: true }); } catch (_) {}
+          safe(() => restoreNode.focus({ preventScroll: true }));
         }
       }
 

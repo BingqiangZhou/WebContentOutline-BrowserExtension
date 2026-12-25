@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { detectContentRegion, invalidateContentRegionCache } from '../src/utils/content-region.js';
 import { installDomEnv, FakeElement } from './test-env.js';
 

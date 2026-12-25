@@ -230,17 +230,23 @@ export function createBackgroundService() {
   async function setTabIcon(tabId: number, enabled: boolean, url?: string): Promise<void> {
     try {
       await chrome.action.setIcon({ tabId, path: getIconPathMap(enabled) });
-    } catch (_) {}
+    } catch (e) {
+      bgWarn(e);
+    }
     try {
       const title = enabled
         ? (chrome.i18n.getMessage('titleEnabled') || 'Web TOC: Enabled (click to disable)')
         : (chrome.i18n.getMessage('titleDisabled') || 'Web TOC: Disabled (click to enable)');
       await chrome.action.setTitle({ tabId, title });
-    } catch (_) {}
+    } catch (e) {
+      bgWarn(e);
+    }
     if (enabled || url !== undefined) {
       try {
         await chrome.action.setBadgeText({ tabId, text: '' });
-      } catch (_) {}
+      } catch (e) {
+        bgWarn(e);
+      }
     }
   }
 
@@ -251,10 +257,12 @@ export function createBackgroundService() {
       try {
         const t = await chrome.tabs.get(tabId);
         finalUrl = t?.url || '';
-      } catch (_) {}
+      } catch (e) {
+        bgWarn(e);
+      }
     }
     if (!finalUrl || !isHttpUrl(finalUrl)) {
-      try { await setTabIcon(tabId, false); } catch (_) {}
+      try { await setTabIcon(tabId, false); } catch (e) { bgWarn(e); }
       return;
     }
     try {
@@ -265,7 +273,7 @@ export function createBackgroundService() {
     }
   }
 
-  async function sendTabMessage(tabId: number, msg: TocRequest): Promise<any> {
+  async function sendTabMessage(tabId: number, msg: TocRequest): Promise<unknown> {
     try {
       return await chrome.tabs.sendMessage(tabId, msg);
     } catch {
@@ -275,7 +283,7 @@ export function createBackgroundService() {
 
   async function pingContentScript(tabId: number): Promise<boolean> {
     const res = await sendTabMessage(tabId, { type: TOC_MESSAGE.PING });
-    return !!(res && res.ok);
+    return !!(res && typeof res === 'object' && 'ok' in res && (res as { ok?: unknown }).ok);
   }
 
   async function injectIntoTab(tabId: number): Promise<boolean> {
@@ -331,7 +339,9 @@ export function createBackgroundService() {
             if (enabled && t.url) await ensureContentScript(t.id, t.url);
             await sendTabMessage(t.id, { type: TOC_MESSAGE.UPDATE_ENABLED, enabled });
             await setTabIcon(t.id, enabled, t.url);
-          } catch (_) {}
+          } catch (e) {
+            bgWarn(e);
+          }
         })
       );
     } catch (e) {
@@ -340,7 +350,7 @@ export function createBackgroundService() {
   }
 
   async function flashUnsupportedTabBadge(tabId: number): Promise<void> {
-    try { await chrome.action.setBadgeBackgroundColor({ tabId, color: '#5f6368' }); } catch (_) {}
+    try { await chrome.action.setBadgeBackgroundColor({ tabId, color: '#5f6368' }); } catch (e) { bgWarn(e); }
     try { await chrome.action.setBadgeText({ tabId, text: '!' }); } catch { return; }
     setTimeout(() => {
       chrome.action.setBadgeText({ tabId, text: '' }).catch(() => {});
@@ -349,7 +359,7 @@ export function createBackgroundService() {
 
   async function handleActionClick(tab: chrome.tabs.Tab): Promise<void> {
     if (!tab?.id) return;
-    try { chrome.action.setBadgeText({ tabId: tab.id, text: '' }).catch(() => {}); } catch (_) {}
+    try { chrome.action.setBadgeText({ tabId: tab.id, text: '' }).catch(() => {}); } catch (e) { bgWarn(e); }
     if (!isHttpUrl(tab.url)) {
       await flashUnsupportedTabBadge(tab.id);
       return;
@@ -405,7 +415,7 @@ export function createBackgroundService() {
   function handleMessage(
     msg: TocRequest,
     sender: chrome.runtime.MessageSender,
-    sendResponse: (response?: any) => void
+    sendResponse: (response?: unknown) => void
   ): boolean | void {
     try {
       if (!msg?.type) {
@@ -599,7 +609,9 @@ export function createBackgroundService() {
         if (tab?.id && tab.url && isHttpUrl(tab.url)) {
           await maybeAutoInject(tab.id, tab.url);
         }
-      } catch (_) {}
+      } catch (e) {
+        bgWarn(e);
+      }
     });
 
     chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {

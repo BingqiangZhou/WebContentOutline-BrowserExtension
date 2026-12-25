@@ -1,4 +1,4 @@
-import { msg, debug, isContextInvalidatedError, buildSitePattern } from './utils/core-utils.js';
+import { msg, debug, safe, isContextInvalidatedError, buildSitePattern } from './utils/core-utils.js';
 import { getConfigs, getPrefs } from './utils/storage.js';
 import { findMatchingConfig, getSiteEnabledByOrigin, cleanupOwnedElements } from './utils/dom-utils.js';
 import { STORAGE_KEYS, type TocPrefs } from './utils/constants.js';
@@ -18,7 +18,7 @@ export function startTocContent(ctx?: unknown) {
 
   if (window.__TOC_ASSISTANT_LOADED__) {
     if (typeof window.__TOC_ASSISTANT_CLEANUP__ === 'function') {
-      try { window.__TOC_ASSISTANT_CLEANUP__({ reason: 'reinjected' }); } catch {}
+      safe(() => window.__TOC_ASSISTANT_CLEANUP__?.({ reason: 'reinjected' }));
       if (window.__TOC_ASSISTANT_LOADED__) return;
     } else {
       window.__TOC_ASSISTANT_LOADED__ = false;
@@ -34,7 +34,11 @@ export function startTocContent(ctx?: unknown) {
   let stateNotices = 0;
 
   let messageListener:
-    | ((msgObj: TocRequest, sender: any, sendResponse: (response?: any) => void) => boolean | void)
+    | ((
+        msgObj: TocRequest,
+        sender: chrome.runtime.MessageSender,
+        sendResponse: (response?: unknown) => void
+      ) => boolean | void)
     | null = null;
   let storageListener:
     | ((changes: { [key: string]: chrome.storage.StorageChange }, areaName: string) => void)
@@ -43,12 +47,12 @@ export function startTocContent(ctx?: unknown) {
   function detachListeners() {
     if (!listenersAttached) return;
     listenersAttached = false;
-    try {
+    safe(() => {
       if (messageListener) chrome.runtime?.onMessage?.removeListener(messageListener);
-    } catch {}
-    try {
+    });
+    safe(() => {
       if (storageListener) chrome.storage?.onChanged?.removeListener(storageListener);
-    } catch {}
+    });
     messageListener = null;
     storageListener = null;
   }
@@ -88,11 +92,11 @@ export function startTocContent(ctx?: unknown) {
       debug(`${msg('logPrefix')} ${cfg.selectors.length ? msg('logConfigMatched') : msg('logNoConfigFound')}`, cfg.urlPattern);
 
       let prefs: Partial<TocPrefs> = {};
-      try { prefs = await getPrefs(); } catch {}
+      try { prefs = await getPrefs(); } catch (e) { debug('[toc] getPrefs failed:', e); }
       if (disposed || !currentEnabled || gen !== enabledGeneration) return;
 
       if (prefs.theme) {
-        try { setTocTheme(prefs.theme); } catch {}
+        safe(() => setTocTheme(prefs.theme!));
       }
       await getTocShadowRoot();
       if (disposed || !currentEnabled || gen !== enabledGeneration) return;
@@ -128,7 +132,9 @@ export function startTocContent(ctx?: unknown) {
     try {
       try {
         await chrome.runtime.sendMessage({ type: TOC_MESSAGE.ENSURE_ICON } satisfies TocRequest);
-      } catch {}
+      } catch (e) {
+        debug('[toc] ENSURE_ICON failed:', e);
+      }
       const enabled = await getSiteEnabledByOrigin();
       if (disposed || noticesAtStart !== stateNotices) return;
       if (enabled) {
@@ -152,10 +158,10 @@ export function startTocContent(ctx?: unknown) {
     try {
       messageListener = (msgObj, sender, sendResponse) => {
         let responded = false;
-        const respondOnce = (payload: any) => {
+        const respondOnce = (payload: Record<string, unknown>) => {
           if (responded) return;
           responded = true;
-          try { sendResponse(payload); } catch {}
+          safe(() => sendResponse(payload));
         };
         try {
           if (!msgObj?.type) return;
@@ -194,7 +200,9 @@ export function startTocContent(ctx?: unknown) {
         }
       };
       chrome.runtime?.onMessage?.addListener(messageListener);
-    } catch {}
+    } catch (e) {
+      debug('[toc] attach onMessage listener failed:', e);
+    }
 
     try {
       storageListener = (changes, areaName) => {
@@ -210,23 +218,25 @@ export function startTocContent(ctx?: unknown) {
               : null;
           if (nextPrefs) {
             if (nextPrefs.theme) {
-              try { setTocTheme(nextPrefs.theme); } catch {}
+              safe(() => setTocTheme(nextPrefs.theme!));
             }
             appInstance?.applyPrefs?.(nextPrefs);
           }
         }
       };
       chrome.storage?.onChanged?.addListener(storageListener);
-    } catch {}
+    } catch (e) {
+      debug('[toc] attach storage listener failed:', e);
+    }
   }
 
   try {
     attachListeners();
   } catch (e) {
-    try {
+    safe(() => {
       if (isContextInvalidatedError(e)) { dispose({ reason: 'context-invalidated' }); return; }
       console.warn(`${msg('logPrefix')} ${msg('logInitFailed')}`, e);
-    } catch {}
+    });
   }
 
   async function initWhenStable() {
@@ -244,9 +254,9 @@ export function startTocContent(ctx?: unknown) {
   }
 
   initWhenStable().catch((e) => {
-    try {
+    safe(() => {
       if (isContextInvalidatedError(e)) { dispose({ reason: 'context-invalidated' }); return; }
       console.warn(`${msg('logPrefix')} ${msg('logInitFailed')}`, e);
-    } catch {}
+    });
   });
 }

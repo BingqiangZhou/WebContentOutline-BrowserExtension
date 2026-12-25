@@ -1,3 +1,5 @@
+import { debug } from '../utils/core-utils.js';
+
 const OBSERVED_ATTRIBUTES = [
   'hidden',
   'style',
@@ -37,7 +39,9 @@ export function createDomWatcher(
       try {
         const live = cfg.getSelectors();
         if (Array.isArray(live)) return live;
-      } catch {}
+      } catch (e) {
+        debug('[toc] dom-watcher getSelectors failed:', e);
+      }
     }
     return cfg && Array.isArray(cfg.selectors) ? cfg.selectors : [];
   }
@@ -116,7 +120,9 @@ export function createDomWatcher(
       if (records?.length && hasMeaningfulChange(records)) {
         onMutation();
       }
-    } catch {}
+    } catch (e) {
+      debug('[toc] dom-watcher takeRecords failed:', e);
+    }
   }
 
   function start(): boolean {

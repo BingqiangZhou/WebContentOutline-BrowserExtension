@@ -1,3 +1,14 @@
+import { debug, safe } from '../utils/core-utils.js';
+
+interface NavigationEventTarget {
+  addEventListener?: (type: string, listener: () => void) => void;
+  removeEventListener?: (type: string, listener: () => void) => void;
+}
+
+function getNavigationApi(): NavigationEventTarget | undefined {
+  return (globalThis as { navigation?: NavigationEventTarget }).navigation;
+}
+
 /**
  * URL change monitor for Chromium 102+ (Navigation API `navigatesuccess` +
  * visibility-aware 3s polling fallback that also runs `checkAndReconnect`).
@@ -59,9 +70,7 @@ export function createUrlMonitor(opts?: { checkAndReconnect?: () => void }) {
 
   function teardownUrlHooks() {
     if (navApiListener) {
-      try {
-        (globalThis as any).navigation?.removeEventListener?.('navigatesuccess', navApiListener);
-      } catch (_) {}
+      safe(() => getNavigationApi()?.removeEventListener?.('navigatesuccess', navApiListener!));
       navApiListener = null;
     }
     if (urlChangeTimer) {
@@ -74,10 +83,10 @@ export function createUrlMonitor(opts?: { checkAndReconnect?: () => void }) {
     teardownUrlHooks();
     try {
       lastKnownUrl = location.href;
-      const navApi = (globalThis as any).navigation;
+      const navApi = getNavigationApi();
       if (navApi && typeof navApi.addEventListener === 'function') {
         navApiListener = () => {
-          try { onUrlChange(); } catch (_) {}
+          try { onUrlChange(); } catch (e) { debug('[toc] onUrlChange failed:', e); }
         };
         navApi.addEventListener('navigatesuccess', navApiListener);
       }

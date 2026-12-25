@@ -135,7 +135,7 @@ export function initOptionsPage() {
     const root = typeof document !== 'undefined' ? document.documentElement : null;
     if (!root || typeof root.setAttribute !== 'function') return;
     if (systemThemeMql && systemThemeListener) {
-      try { systemThemeMql.removeEventListener('change', systemThemeListener); } catch {}
+      try { systemThemeMql.removeEventListener('change', systemThemeListener); } catch { /* already detached */ }
       systemThemeMql = null;
       systemThemeListener = null;
     }
@@ -178,7 +178,7 @@ export function initOptionsPage() {
   }
 
   async function persistPrefPatch(patch: Record<string, unknown>, sectionParent: Element | null): Promise<void> {
-    let ok = false;
+    let ok: boolean;
     try {
       const res = (await chrome.runtime.sendMessage({
         type: TOC_MESSAGE.MUTATE_PREFS,
@@ -491,9 +491,9 @@ export function initOptionsPage() {
     renderConfigs,
     renderPrefs,
     destroy() {
-      try { chrome.storage.onChanged.removeListener(storageListener); } catch {}
+      try { chrome.storage.onChanged.removeListener(storageListener); } catch { /* listener may already be detached */ }
       if (systemThemeMql && systemThemeListener) {
-        try { systemThemeMql.removeEventListener('change', systemThemeListener); } catch {}
+        try { systemThemeMql.removeEventListener('change', systemThemeListener); } catch { /* listener may already be detached */ }
       }
     },
   };

@@ -1,3 +1,5 @@
+import { safe } from '../utils/core-utils.js';
+
 export interface TrackableTocItem {
   el: Element;
   text: string;
@@ -40,7 +42,9 @@ export function selectActiveByPosition(items: TrackableTocItem[]): TrackableTocI
       }
       if (!firstMeasurable) firstMeasurable = it;
       if (rect.top <= threshold) best = it;
-    } catch {}
+    } catch {
+      // Host node may throw on layout measurement (e.g. detached/exotic element)
+    }
   }
   return best || firstMeasurable;
 }
@@ -102,21 +106,21 @@ export function createActiveItemTracker(options?: {
   function attachListeners(): void {
     if (destroyed || listenersAttached) return;
     listenersAttached = true;
-    try { document?.addEventListener?.('scroll', onAnyScroll, { capture: true, passive: true }); } catch {}
-    try {
+    safe(() => document?.addEventListener?.('scroll', onAnyScroll, { capture: true, passive: true }));
+    safe(() => {
       window?.addEventListener?.('scroll', onAnyScroll, { passive: true });
       window?.addEventListener?.('resize', onAnyScroll, { passive: true });
-    } catch {}
+    });
   }
 
   function detachListeners(): void {
     if (!listenersAttached) return;
     listenersAttached = false;
-    try { document?.removeEventListener?.('scroll', onAnyScroll, { capture: true }); } catch {}
-    try {
+    safe(() => document?.removeEventListener?.('scroll', onAnyScroll, { capture: true }));
+    safe(() => {
       window?.removeEventListener?.('scroll', onAnyScroll);
       window?.removeEventListener?.('resize', onAnyScroll);
-    } catch {}
+    });
   }
 
   function setItems(nextItems: TrackableTocItem[]): void {

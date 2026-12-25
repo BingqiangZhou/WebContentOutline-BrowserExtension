@@ -1,6 +1,7 @@
 // Single shared closed Shadow DOM root for all injected UI + runtime CSS loading + theme resolution.
 
 import { EXTENSION_OWNER, MAX_Z_INDEX } from '../utils/constants.js';
+import { debug, safe } from '../utils/core-utils.js';
 
 const TOC_CSS_PATH = 'content-scripts/toc.css';
 
@@ -25,7 +26,7 @@ function parseCssRgb(color: string): [number, number, number, number] | null {
 }
 
 function detectHostPageTheme(): 'light' | 'dark' | null {
-  try {
+  return safe(() => {
     for (const el of [document.body, document.documentElement]) {
       if (!el) continue;
       const rgba = parseCssRgb(window.getComputedStyle(el).backgroundColor);
@@ -33,8 +34,8 @@ function detectHostPageTheme(): 'light' | 'dark' | null {
       const lum = (0.2126 * rgba[0] + 0.7152 * rgba[1] + 0.0722 * rgba[2]) / 255;
       return lum < 0.45 ? 'dark' : 'light';
     }
-  } catch {}
-  return null;
+    return null;
+  }, null);
 }
 
 function resolveSystemTheme(): 'light' | 'dark' {
@@ -47,7 +48,7 @@ function resolveSystemTheme(): 'light' | 'dark' {
 
 function detachSystemThemeListener(): void {
   if (_systemThemeMql && _systemThemeListener) {
-    try { _systemThemeMql.removeEventListener('change', _systemThemeListener); } catch {}
+    safe(() => _systemThemeMql!.removeEventListener('change', _systemThemeListener!));
   }
   _systemThemeMql = null;
   _systemThemeListener = null;
@@ -80,7 +81,9 @@ function applyThemeToHost(host: HTMLElement | null, theme: TocThemePref): void {
       };
       mql.addEventListener('change', _systemThemeListener);
     }
-  } catch {}
+  } catch (e) {
+    debug('[toc] matchMedia theme listener failed:', e);
+  }
 }
 
 /** Apply theme preference to the shadow host (safe before or after getTocShadowRoot). */
@@ -99,14 +102,14 @@ export function isTocShadowRootTornDown(): boolean {
 
 export function getDeepActiveElement(): Element | null {
   let el: Element | null = null;
-  try {
+  safe(() => {
     el = document.activeElement;
     for (let guard = 0; el && guard < 10; guard++) {
-      const root: any = el === _shadowHost && _shadowRoot ? _shadowRoot : (el as any).shadowRoot;
+      const root: ShadowRoot | null = el === _shadowHost && _shadowRoot ? _shadowRoot : el.shadowRoot;
       if (!root?.activeElement) break;
       el = root.activeElement;
     }
-  } catch {}
+  });
   return el;
 }
 
@@ -115,7 +118,7 @@ export function disposeTocShadowRoot(): void {
   _tornDown = true;
   detachSystemThemeListener();
   if (_shadowHost?.isConnected) {
-    try { _shadowHost.remove(); } catch {}
+    safe(() => _shadowHost?.remove());
   }
   _shadowHost = null;
   _shadowRoot = null;
@@ -172,12 +175,16 @@ async function injectStylesheet(root: ShadowRoot): Promise<void> {
   try {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(cssText);
-    (root as any).adoptedStyleSheets = [sheet];
+    root.adoptedStyleSheets = [sheet];
     return;
-  } catch {}
+  } catch {
+    // Fall back to inline <style> when Constructable Stylesheets are unavailable
+  }
   try {
     const style = document.createElement('style');
     style.textContent = cssText;
     root.appendChild(style);
-  } catch {}
+  } catch (e) {
+    debug('[toc] shadow <style> fallback failed:', e);
+  }
 }

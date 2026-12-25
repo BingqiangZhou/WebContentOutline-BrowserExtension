@@ -1,5 +1,5 @@
 import { STORAGE_KEYS, MAP_MAX_KEYS, DEFAULT_PREFS, type TocPrefs } from './constants.js';
-import { isPlainObject, isExtensionContextInvalidated, isValidCssSelector } from './core-utils.js';
+import { isPlainObject, isExtensionContextInvalidated, isValidCssSelector, debug } from './core-utils.js';
 import {
   pruneObjectToLimit,
   normalizeConfigs,
@@ -100,6 +100,8 @@ export async function setBadgePosByHost(
       } satisfies TocRequest)) as { ok?: boolean; value?: BadgePos } | undefined;
       return response?.ok ? (response.value ?? null) : null;
     }
-  } catch {}
+  } catch (e) {
+    debug('[toc] setBadgePosByHost failed:', e);
+  }
   return null;
 }

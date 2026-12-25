@@ -9,6 +9,8 @@ export interface FakeRect {
   bottom: number;
 }
 
+type Listener = (...args: any[]) => unknown;
+
 export class FakeElement {
   nodeType = 1;
   tagName: string;
@@ -39,7 +41,7 @@ export class FakeElement {
   childNodes: Array<FakeElement | FakeTextNode> = [];
   dataset: Record<string, string> = {};
   attrs = new Map<string, string>();
-  listeners = new Map<string, Set<Function>>();
+  listeners = new Map<string, Set<Listener>>();
   styleMap = new Map<string, string>();
   _text = '';
   _rect: FakeRect = { left: 0, top: 0, width: 120, height: 28, right: 120, bottom: 28 };
@@ -68,9 +70,12 @@ export class FakeElement {
 
   get isConnected(): boolean {
     if (!this._connected) return false;
-    let cur: FakeElement | null = this;
-    while (cur.parentElement) cur = cur.parentElement;
-    return cur._connected;
+    let cur = this.parentElement;
+    while (cur) {
+      if (!cur._connected) return false;
+      cur = cur.parentElement;
+    }
+    return true;
   }
 
   set isConnected(v: boolean) {
@@ -97,20 +102,19 @@ export class FakeElement {
   }
 
   get classList() {
-    const self = this;
-    const tokens = () => self.className.split(/\s+/).filter(Boolean);
+    const tokens = () => this.className.split(/\s+/).filter(Boolean);
     return {
       get length() { return tokens().length; },
       [Symbol.iterator]() { return tokens()[Symbol.iterator](); },
-      contains(c: string) { return tokens().includes(c); },
-      add(...cs: string[]) {
+      contains: (c: string) => tokens().includes(c),
+      add: (...cs: string[]) => {
         const set = new Set(tokens());
         cs.forEach((c) => { if (c) set.add(c); });
-        self.className = Array.from(set).join(' ');
+        this.className = Array.from(set).join(' ');
       },
-      remove(...cs: string[]) {
+      remove: (...cs: string[]) => {
         const drop = new Set(cs);
-        self.className = tokens().filter((t) => !drop.has(t)).join(' ');
+        this.className = tokens().filter((t) => !drop.has(t)).join(' ');
       },
       toggle(c: string, force?: boolean) {
         const has = tokens().includes(c);
@@ -123,20 +127,20 @@ export class FakeElement {
   }
 
   get style(): Record<string, any> {
-    const self = this;
+    const styleMap = this.styleMap;
     return new Proxy(
       {
-        setProperty(k: string, v: string) { self.styleMap.set(k, String(v)); },
-        removeProperty(k: string) { self.styleMap.delete(k); },
-        getPropertyValue(k: string) { return self.styleMap.get(k) || ''; },
+        setProperty(k: string, v: string) { styleMap.set(k, String(v)); },
+        removeProperty(k: string) { styleMap.delete(k); },
+        getPropertyValue(k: string) { return styleMap.get(k) || ''; },
       } as Record<string, any>,
       {
         get(target, prop: string) {
           if (prop in target) return target[prop];
-          return self.styleMap.get(prop) || '';
+          return styleMap.get(prop) || '';
         },
         set(_target, prop: string, val: string) {
-          self.styleMap.set(prop, String(val));
+          styleMap.set(prop, String(val));
           return true;
         },
       }
@@ -237,7 +241,8 @@ export class FakeElement {
 
   getRootNode(): FakeElement | FakeDocument {
     if (this._rootNode) return this._rootNode;
-    let cur: FakeElement = this;
+    let cur = this.parentElement;
+    if (!cur) return this.ownerDocument || this;
     while (cur.parentElement) cur = cur.parentElement;
     return cur._rootNode || this.ownerDocument || cur;
   }
@@ -276,7 +281,7 @@ export class FakeElement {
   setPointerCapture(): void {}
   releasePointerCapture(): void {}
 
-  addEventListener(type: string, fn: Function, opts?: any): void {
+  addEventListener(type: string, fn: Listener, opts?: any): void {
     if (!this.listeners.has(type)) this.listeners.set(type, new Set());
     this.listeners.get(type)!.add(fn);
     if (opts?.signal) {
@@ -284,7 +289,7 @@ export class FakeElement {
     }
   }
 
-  removeEventListener(type: string, fn: Function): void {
+  removeEventListener(type: string, fn: Listener): void {
     this.listeners.get(type)?.delete(fn);
   }
 
@@ -305,14 +310,18 @@ export class FakeElement {
       },
       ...ev,
     };
-    let cur: FakeElement | null = this;
-    while (cur && !stopped) {
-      event.currentTarget = cur;
-      const handlers = Array.from(cur.listeners.get(event.type) || []);
+    const fire = (node: FakeElement) => {
+      event.currentTarget = node;
+      const handlers = Array.from(node.listeners.get(event.type) || []);
       for (const fn of handlers) {
-        fn.call(cur, event);
+        fn.call(node, event);
         if (stopped) break;
       }
+    };
+    fire(this);
+    let cur = this.parentElement;
+    while (cur && !stopped) {
+      fire(cur);
       cur = cur.parentElement;
     }
     return true;
@@ -327,7 +336,8 @@ export class FakeElement {
   }
 
   closest(selector: string): FakeElement | null {
-    let cur: FakeElement | null = this;
+    if (matchesSelector(this, selector)) return this;
+    let cur = this.parentElement;
     while (cur) {
       if (matchesSelector(cur, selector)) return cur;
       cur = cur.parentElement;
@@ -403,7 +413,7 @@ export class FakeDocumentFragment extends FakeElement {
   }
   override querySelector(selector: string): FakeElement | null {
     // Syntax check only when called on empty fragment by isValidCssSelector
-    if (/^[>+~]|[\[\(]$|\s{0,}\.\d|invalid!!|\[\[/.test(selector)) {
+    if (/^[>+~]|[[(]$|\s{0,}\.\d|invalid!!|\[\[/.test(selector)) {
       throw new SyntaxError(`Invalid selector: ${selector}`);
     }
     return super.querySelector(selector);
@@ -529,7 +539,7 @@ export class FakeDocument {
   hidden = false;
   readyState = 'complete';
   activeElement: FakeElement | null = null;
-  listeners = new Map<string, Set<Function>>();
+  listeners = new Map<string, Set<Listener>>();
 
   constructor() {
     this.documentElement = new FakeElement('html', this);
@@ -569,14 +579,14 @@ export class FakeDocument {
   elementsFromPoint(): FakeElement[] {
     return [];
   }
-  addEventListener(type: string, fn: Function, opts?: any): void {
+  addEventListener(type: string, fn: Listener, opts?: any): void {
     if (!this.listeners.has(type)) this.listeners.set(type, new Set());
     this.listeners.get(type)!.add(fn);
     if (opts?.signal) {
       opts.signal.addEventListener('abort', () => this.removeEventListener(type, fn), { once: true });
     }
   }
-  removeEventListener(type: string, fn: Function): void {
+  removeEventListener(type: string, fn: Listener): void {
     this.listeners.get(type)?.delete(fn);
   }
   dispatchEvent(ev: any): void {
@@ -586,7 +596,7 @@ export class FakeDocument {
 
 export function installDomEnv(url = 'https://example.com/article') {
   const doc = new FakeDocument();
-  const winListeners = new Map<string, Set<Function>>();
+  const winListeners = new Map<string, Set<Listener>>();
   const parsed = new URL(url);
   const loc = {
     href: parsed.href,
@@ -625,14 +635,14 @@ export function installDomEnv(url = 'https://example.com/article') {
       if (opts && typeof opts.top === 'number') win.scrollY = opts.top;
     },
     getSelection: () => ({ isCollapsed: true }),
-    addEventListener(type: string, fn: Function, opts?: any) {
+    addEventListener(type: string, fn: Listener, opts?: any) {
       if (!winListeners.has(type)) winListeners.set(type, new Set());
       winListeners.get(type)!.add(fn);
       if (opts?.signal) {
         opts.signal.addEventListener('abort', () => win.removeEventListener(type, fn), { once: true });
       }
     },
-    removeEventListener(type: string, fn: Function) {
+    removeEventListener(type: string, fn: Listener) {
       winListeners.get(type)?.delete(fn);
     },
     dispatchEvent(ev: any) {

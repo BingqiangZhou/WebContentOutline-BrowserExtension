@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeEach } from 'vitest';
+import { describe, test, expect, beforeEach, vi } from 'vitest';
 import { buildTocItems, getBoundedText } from '../src/utils/toc-builder.js';
 import { invalidateContentRegionCache } from '../src/utils/content-region.js';
 import {
@@ -9,7 +9,7 @@ import {
   scrollToElement,
   invalidateScrollCaches,
 } from '../src/utils/dom-utils.js';
-import { isValidCssSelector, isTocContentIdentical, dedupeMirrorItems } from '../src/utils/core-utils.js';
+import { isValidCssSelector, isTocContentIdentical, dedupeMirrorItems, safe } from '../src/utils/core-utils.js';
 import { installDomEnv, FakeElement, FakeDocument } from './test-env.js';
 
 describe('toc-builder & dom-utils', () => {
@@ -170,5 +170,25 @@ describe('toc-builder & dom-utils', () => {
     scrollToElement(target as unknown as Element);
     // targetTop = 100 + (350 - 50) - 8 (SCROLL_TOP_PADDING) = 392
     expect(scroller.scrollTop).toBe(392);
+  });
+
+  test('safe() returns value on success, fallback on error, and logs only when __TOC_DEBUG is set', () => {
+    expect(safe(() => 42, 0)).toBe(42);
+    expect(safe(() => { throw new Error('boom'); }, 'fallback')).toBe('fallback');
+    expect(safe(() => { throw new Error('boom'); })).toBeUndefined();
+
+    const debugSpy = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    try {
+      (globalThis as { __TOC_DEBUG?: boolean }).__TOC_DEBUG = false;
+      safe(() => { throw new Error('quiet'); });
+      expect(debugSpy).not.toHaveBeenCalled();
+
+      (globalThis as { __TOC_DEBUG?: boolean }).__TOC_DEBUG = true;
+      safe(() => { throw new Error('loud'); });
+      expect(debugSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      delete (globalThis as { __TOC_DEBUG?: boolean }).__TOC_DEBUG;
+      debugSpy.mockRestore();
+    }
   });
 });

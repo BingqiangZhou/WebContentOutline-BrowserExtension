@@ -1,4 +1,4 @@
-import { buildTocItems } from '../utils/toc-builder.js';
+import { buildTocItems, type TocItem, type TocMeta } from '../utils/toc-builder.js';
 import { renderEdgeDock } from '../ui/edge-dock.js';
 import { createElementPicker, showPickerResult, showScopePickerResult } from '../ui/element-picker.js';
 import { renderFloatingPanel } from '../ui/floating-panel.js';
@@ -17,25 +17,11 @@ import {
   isExtensionContextInvalidated,
   isTocContentIdentical,
   debug,
+  safe,
 } from '../utils/core-utils.js';
 import { EXTENSION_OWNER, DEFAULT_PREFS, type TocPrefs } from '../utils/constants.js';
 import { TOC_MESSAGE, type TocRequest } from '../shared/messages.js';
 import { getTocShadowRootSync } from '../ui/shadow-root.js';
-
-interface TocItem {
-  id: string;
-  el: Element;
-  text: string;
-  level: number;
-  source?: string;
-  _userSelected?: boolean;
-}
-
-interface TocMeta {
-  truncated: boolean;
-  maxItems: number;
-  totalCandidates: number;
-}
 
 export interface TocAppConfig {
   urlPattern?: string;
@@ -53,7 +39,7 @@ export interface TocAppOptions {
 const liveRebuilds = new Set<() => unknown>();
 setOnConfigChanged(() => {
   liveRebuilds.forEach((fn) => {
-    try { fn(); } catch {}
+    try { fn(); } catch (e) { debug('[toc] liveRebuild listener failed:', e); }
   });
 });
 
@@ -70,7 +56,9 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions = {}) {
         type: TOC_MESSAGE.MUTATE_PREFS,
         patch: patch as Record<string, unknown>,
       } satisfies TocRequest)?.catch?.(() => {});
-    } catch {}
+    } catch (e) {
+      debug('[toc] persistPrefPatch failed:', e);
+    }
   };
 
   cleanupOwnedElements(`.toc-edge-dock[data-toc-owner="${EXTENSION_OWNER}"], .toc-floating[data-toc-owner="${EXTENSION_OWNER}"]`);
@@ -81,15 +69,15 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions = {}) {
   let buildAbort: AbortController | null = null;
   const buildNow = async (): Promise<{ items: TocItem[]; meta: TocMeta | null } | { aborted: true }> => {
     if (buildAbort) {
-      try { buildAbort.abort(); } catch {}
+      const prev = buildAbort;
+      safe(() => prev.abort());
     }
     const ac = new AbortController();
     buildAbort = ac;
     try {
       const res = await buildTocItems(cfg, ac.signal);
-      if (res && (res as any).aborted) return { aborted: true };
-      if (res && Array.isArray((res as any).items)) return res as { items: TocItem[]; meta: TocMeta | null };
-      if (Array.isArray(res)) return { items: res as TocItem[], meta: null };
+      if ('aborted' in res) return { aborted: true };
+      return res;
     } catch (e) {
       console.warn('[toc] buildTocItems error:', e);
     } finally {
@@ -180,7 +168,9 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions = {}) {
           const panelEl = rootScope.querySelector(`.toc-floating[data-toc-owner="${EXTENSION_OWNER}"]`);
           const listEl = panelEl?.querySelector('.toc-list');
           if (listEl?.parentNode) listEl.parentNode.insertBefore(noticeEl, listEl);
-        } catch {}
+        } catch (e) {
+          debug('[toc] insert ctx invalidated notice failed:', e);
+        }
       }
       return 'halt';
     }
@@ -220,13 +210,14 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions = {}) {
       }
 
       if (!incrementalDone) {
-        let hadFocusInPanel = false;
-        try {
+        const hadFocusInPanel = safe(() => {
           const host = dockInstance?.getPanelHost() || null;
           const rootNode = host?.getRootNode?.() as ShadowRoot | Document | null;
-          const activeEl = (rootNode as any)?.activeElement || document.activeElement;
-          hadFocusInPanel = !!(host && activeEl && host.contains(activeEl as Node));
-        } catch {}
+          const activeEl =
+            (rootNode && 'activeElement' in rootNode ? rootNode.activeElement : null) ||
+            document.activeElement;
+          return !!(host && activeEl && host.contains(activeEl as Node));
+        }, false);
         panelInstance.remove();
         panelInstance = null;
         renderPanelCard({ skipAnimation: true, focusOnOpen: hadFocusInPanel });
@@ -522,7 +513,8 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions = {}) {
   const destroy = () => {
     destroyed = true;
     if (buildAbort) {
-      try { buildAbort.abort(); } catch {}
+      const prev = buildAbort;
+      safe(() => prev.abort());
       buildAbort = null;
     }
     items = [];

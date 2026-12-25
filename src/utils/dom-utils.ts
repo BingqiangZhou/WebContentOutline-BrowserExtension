@@ -1,5 +1,5 @@
 import { getEnabledMap } from './storage.js';
-import { isHighRiskBroadCssSelector, debug } from './core-utils.js';
+import { isHighRiskBroadCssSelector, debug, safe } from './core-utils.js';
 import { TOC_MAX_CANDIDATES, SCROLL_TOP_PADDING, HEADER_CACHE_TTL, EXTENSION_OWNER } from './constants.js';
 import { getTocShadowRootSync } from '../ui/shadow-root.js';
 
@@ -62,10 +62,9 @@ interface ScanMemoEntry { at: number; count: number; roots: QueryableRoot[] }
 const _scanMemo = new WeakMap<object, Map<string, ScanMemoEntry>>();
 
 function liveElementCount(root: QueryableRoot): number {
-  try {
-    const g = (root as any).getElementsByTagName;
-    if (typeof g === 'function') return g.call(root, '*').length;
-  } catch {}
+  if ('getElementsByTagName' in root && typeof root.getElementsByTagName === 'function') {
+    return safe(() => root.getElementsByTagName('*').length, -1);
+  }
   return -1; // unsupported (e.g. ShadowRoot): memo disabled
 }
 
@@ -73,9 +72,9 @@ function isMemoReusable(roots: QueryableRoot[], start: QueryableRoot): boolean {
   for (const r of roots) {
     if (r === start) continue;
     // Iframe documents can be replaced on in-frame navigation; never reuse them.
-    if ((r as any).nodeType === 9) return false;
+    if (r.nodeType === 9) return false;
     // A shadow root whose host was removed is stale.
-    const host = (r as any).host;
+    const host = 'host' in r ? r.host : null;
     if (host && host.isConnected === false) return false;
   }
   return true;
@@ -133,25 +132,26 @@ function scanOpenShadowRoots(
     if (depth >= opts.maxDepth) continue;
     let descendants: NodeListOf<Element> | null = null;
     try {
-      const qa = (node as any).querySelectorAll;
-      if (typeof qa === 'function') descendants = qa.call(node, '*');
-    } catch {}
+      if (typeof node.querySelectorAll === 'function') descendants = node.querySelectorAll('*');
+    } catch { /* host root querySelectorAll may throw on locked/exotic nodes */ }
     if (!descendants) continue;
     for (let i = 0; i < descendants.length && roots.length < opts.maxRoots; i++) {
-      const el = descendants[i] as any;
+      const el = descendants[i];
       try {
         if (el.shadowRoot) queue.push({ node: el.shadowRoot, depth: depth + 1 });
-      } catch {}
+      } catch { /* closed or restricted shadow root */ }
       if (opts.includeIframes && el.tagName === 'IFRAME') {
         let iframeRendered = true;
         try {
+          const htmlEl = el as HTMLElement;
           if (el.getAttribute?.('aria-hidden') === 'true') iframeRendered = false;
-          else if (el.offsetWidth === 0 || el.offsetHeight === 0) iframeRendered = false;
-        } catch {}
+          else if (htmlEl.offsetWidth === 0 || htmlEl.offsetHeight === 0) iframeRendered = false;
+        } catch { /* host iframe geometry probe may fail */ }
         if (iframeRendered) {
           try {
-            if (el.contentDocument) queue.push({ node: el.contentDocument, depth: depth + 1 });
-          } catch {}
+            const iframeDoc = (el as HTMLIFrameElement).contentDocument;
+            if (iframeDoc) queue.push({ node: iframeDoc, depth: depth + 1 });
+          } catch { /* cross-origin iframe throws SecurityError */ }
         }
       }
     }
@@ -185,8 +185,8 @@ export function collectBySelector(
     for (let ri = 0; ri < roots.length && result.length < limit; ri++) {
       let nodeList: NodeListOf<Element> | null = null;
       try {
-        const qa = (roots[ri] as any).querySelectorAll;
-        if (typeof qa === 'function') nodeList = qa.call(roots[ri], selector.expr);
+        const curRoot = roots[ri];
+        if (typeof curRoot.querySelectorAll === 'function') nodeList = curRoot.querySelectorAll(selector.expr);
       } catch { continue; }
       if (!nodeList) continue;
       for (let j = 0; j < nodeList.length && result.length < limit; j++) {
@@ -219,7 +219,7 @@ export function uniqueInDocumentOrder(list: Element[]): Element[] {
         if (pos & 2) return 1;
         if (pos & 4) return -1;
       }
-    } catch {}
+    } catch { /* disconnected or cross-root nodes fall back to collection order */ }
     return (srcOrder.get(a) || 0) - (srcOrder.get(b) || 0);
   });
   return result;
@@ -243,7 +243,7 @@ function findScrollableAncestor(el: Element): HTMLElement | null {
       if (style && (style.overflowY === 'auto' || style.overflowY === 'scroll')) {
         if (node.scrollHeight > node.clientHeight + 1) return node;
       }
-    } catch {}
+    } catch { /* host ancestor style/layout probe may fail */ }
     node = node.parentElement;
   }
   return null;
@@ -262,7 +262,9 @@ function detectFixedHeaderHeight(): number {
       if (rect.top > 10) continue;
       if (rect.bottom > maxHeight) maxHeight = rect.bottom;
     }
-  } catch {}
+  } catch (e) {
+    debug('[toc] detectFixedHeaderHeight failed:', e);
+  }
   _cachedHeaderHeight = maxHeight;
   _cachedHeaderTime = now;
   return maxHeight;
@@ -323,7 +325,7 @@ export function scrollToElement(el: Element): void {
       window.scrollTo({ top: targetY, behavior });
     }
   } catch {
-    try { el.scrollIntoView(true); } catch {}
+    safe(() => el.scrollIntoView(true));
   }
 }
 
@@ -338,12 +340,12 @@ export function cleanupOwnedElements(selectorFallback?: string): void {
       if (!scope?.querySelectorAll) continue;
       const matches = scope.querySelectorAll(selector);
       for (const el of matches) {
-        try {
-          const cleanup = (el as any).__TOC_CLEANUP__;
-          if (typeof cleanup === 'function') cleanup();
-        } catch {}
-        try { el.remove(); } catch {}
+        const cleanup = (el as HTMLElement).__TOC_CLEANUP__;
+        if (typeof cleanup === 'function') safe(() => cleanup());
+        safe(() => el.remove());
       }
     }
-  } catch {}
+  } catch (e) {
+    debug('[toc] cleanupOwnedElements failed:', e);
+  }
 }

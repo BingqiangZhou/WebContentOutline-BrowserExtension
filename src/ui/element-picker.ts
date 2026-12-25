@@ -1,5 +1,5 @@
-import { msg, isValidCssSelector } from '../utils/core-utils.js';
-import { buildTocItems } from '../utils/toc-builder.js';
+import { msg, isValidCssSelector, safe } from '../utils/core-utils.js';
+import { buildTocItems, type TocBuildResult } from '../utils/toc-builder.js';
 import { EXTENSION_OWNER, MAX_Z_INDEX } from '../utils/constants.js';
 import { createOverlayDialog } from './overlay-dialog.js';
 
@@ -66,7 +66,9 @@ function drawOverlayBoxes(
         `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;box-sizing:border-box;`;
       document.documentElement.appendChild(boxEl);
       previewOverlays.push(boxEl);
-    } catch {}
+    } catch {
+      // Skip host elements whose geometry cannot be measured
+    }
   }
 }
 
@@ -94,11 +96,12 @@ function createPickerPreviewDialog(title: string, saveLabel: string) {
 
   function clearPreviewHighlights() {
     if (previewAbort) {
-      try { previewAbort.abort(); } catch {}
+      const prev = previewAbort;
+      safe(() => prev.abort());
       previewAbort = null;
     }
     for (const overlay of previewOverlays) {
-      try { overlay.remove(); } catch {}
+      safe(() => overlay.remove());
     }
     previewOverlays = [];
   }
@@ -309,14 +312,12 @@ export function showPickerResult(
         ac.signal
       )
     )
-      .then((res: any) => {
-        if (!ui.isCurrentRun(ac) || !res || res.aborted) return;
-        const matchedItems: Array<{ el: Element; text: string; source?: string }> = Array.isArray(res.items)
-          ? res.items
-          : [];
+      .then((res: TocBuildResult) => {
+        if (!ui.isCurrentRun(ac) || !res || 'aborted' in res) return;
+        const matchedItems = res.items;
         const pickedItems = matchedItems.filter((it) => it && it.source !== 'custom-heading');
 
-        if (typeof res.meta?.customCount === 'number') {
+        if (typeof res.meta.customCount === 'number') {
           const cCount = String(res.meta.customCount);
           const hCount = String(res.meta.headingCount || 0);
           ui.matchCountEl.textContent = labelOr(
@@ -428,7 +429,7 @@ export function showScopePickerResult(
     }
     ui.clearInvalid();
 
-    let scopeEl: Element | null = null;
+    let scopeEl: Element | null;
     try { scopeEl = document.querySelector(scopeExpr); } catch { scopeEl = null; }
     if (scopeEl) ui.highlight([scopeEl], 1, '#0d9488', 'rgba(13,148,136,0.09)');
 
@@ -442,10 +443,10 @@ export function showScopePickerResult(
         ac.signal
       )
     )
-      .then((res: any) => {
-        if (!ui.isCurrentRun(ac) || !res || res.aborted) return;
-        const matchedItems: Array<{ el: Element; text: string }> = Array.isArray(res.items) ? res.items : [];
-        if (typeof res.meta?.customCount === 'number') {
+      .then((res: TocBuildResult) => {
+        if (!ui.isCurrentRun(ac) || !res || 'aborted' in res) return;
+        const matchedItems = res.items;
+        if (typeof res.meta.customCount === 'number') {
           ui.matchCountEl.textContent = labelOr(
             'pickerMatchCountWithHeadings',
             `Matched ${res.meta.customCount} selected + ${res.meta.headingCount || 0} headings`,
@@ -576,7 +577,7 @@ export function createElementPicker(
 
   function resolveNonUiElement(el: HTMLElement | null, x: number, y: number): HTMLElement | null {
     if (!isUiElement(el)) return el;
-    try {
+    return safe(() => {
       const stack = typeof document.elementsFromPoint === 'function'
         ? document.elementsFromPoint(x, y)
         : [document.elementFromPoint(x, y)];
@@ -584,8 +585,8 @@ export function createElementPicker(
         const node = getElementNode(raw as Node);
         if (node && !isUiElement(node) && node !== highlight && node !== banner) return node;
       }
-    } catch {}
-    return null;
+      return null;
+    }, null);
   }
 
   function box(el: HTMLElement): void {

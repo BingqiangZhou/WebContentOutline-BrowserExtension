@@ -20,7 +20,8 @@ Web TOC Assistant (网页目录助手) is a Chromium Manifest V3 browser extensi
 **Do not develop directly on `main`.** Use the `dev` branch for ongoing development, or create feature branches from `dev`. The `main` branch is reserved for releases only.
 
 **Build & packaging**:
-- `npm run build` — runs `tsc --noEmit`, Vitest unit tests, and WXT Chromium MV3 build (`.output/chrome-mv3`).
+- `npm run lint` — runs ESLint (`eslint.config.mjs`) across `src/`, `entrypoints/`, and `checks/`.
+- `npm run build` — runs `npm run lint`, `tsc --noEmit`, Vitest unit tests, and WXT Chromium MV3 build (`.output/chrome-mv3`).
 - `npm run release:build` — runs `npm run build` and zips `.output/webtoc-assistant-v<version>[-branch].zip`.
 - Load `.output/chrome-mv3` in Developer Mode (`chrome://extensions/` or `edge://extensions/`).
 
