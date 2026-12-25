@@ -70,8 +70,9 @@ function drawOverlayBoxes(
 function renderSampleRows(container: HTMLElement, items: Array<{ text: string }>): void {
   container.replaceChildren();
   let shown = 0;
-  for (let s = 0; s < items.length && shown < CFG.PREVIEW_SAMPLES_MAX; s++) {
-    const txt = String(items[s].text || '').trim();
+  for (const item of items) {
+    if (shown >= CFG.PREVIEW_SAMPLES_MAX) break;
+    const txt = String(item.text || '').trim();
     if (!txt) continue;
     const row = document.createElement('div');
     row.className = 'toc-picker-sample';
@@ -344,7 +345,7 @@ export function showPickerResult(
     if (act === 'close') { ui.close(); return; }
     if (act === 'cycle-candidate' && candidateList.length > 1) {
       candidateIndex = (candidateIndex + 1) % candidateList.length;
-      currentSelector = candidateList[candidateIndex].selector;
+      currentSelector = candidateList[candidateIndex]?.selector || '';
       updatePreview();
       return;
     }

@@ -5,7 +5,7 @@ import { BACKUP_SCHEMA_VERSION, BACKUP_MAX_BYTES } from '../src/utils/constants.
 import { installDomEnv, installChromeMock, FakeElement } from './test-env.js';
 
 function buildOptionsDom(env: ReturnType<typeof installDomEnv>) {
-  const ids = [
+  const ids: Array<[string, string]> = [
     ['h1', 'app-title'],
     ['h2', 'howto-heading'],
     ['ol', 'howto-steps'],
@@ -74,8 +74,8 @@ describe('options page', () => {
 
     const configRows = (env.doc.getElementById('configs-list') as FakeElement).children;
     expect(configRows.length).toBe(1);
-    expect(configRows[0].querySelectorAll('.config-badge').length).toBe(2);
-    expect(configRows[0].querySelectorAll('.config-selector-row').length).toBe(2);
+    expect(configRows[0]?.querySelectorAll('.config-badge').length).toBe(2);
+    expect(configRows[0]?.querySelectorAll('.config-selector-row').length).toBe(2);
 
     page.destroy();
   });

@@ -66,7 +66,7 @@ describe('Chromium MV3 configuration & repository hygiene', () => {
     // Every $PLACEHOLDER$ in message text must have a matching entry in placeholders
     for (const [locale, data] of [['en', en], ['zh_CN', zh]] as const) {
       for (const [key, entry] of Object.entries<any>(data)) {
-        const used = [...String(entry.message || '').matchAll(/\$([A-Za-z0-9_]+)\$/g)].map((m) => m[1].toLowerCase());
+        const used = [...String(entry.message || '').matchAll(/\$([A-Za-z0-9_]+)\$/g)].map((m) => (m[1] ?? '').toLowerCase());
         const declared = Object.keys(entry.placeholders || {}).map((k) => k.toLowerCase());
         for (const ph of used) {
           expect(declared, `${locale}.${key} missing placeholder ${ph}`).toContain(ph);

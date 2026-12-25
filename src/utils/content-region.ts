@@ -156,21 +156,17 @@ function evaluatePatterns(el: Element): number {
   // "thread" / "read" / "shadow".
   const raw = ((el.getAttribute('class') || '') + ' ' + (el.id || '')).toLowerCase();
   const tokens = raw.split(/[^a-z0-9]+/);
-  const tokenSet: Set<string> = new Set();
-  for (let t = 0; t < tokens.length; t++) {
-    if (tokens[t]) tokenSet.add(tokens[t]);
+  const tokenSet = new Set<string>();
+  for (const tok of tokens) {
+    if (tok) tokenSet.add(tok);
   }
 
-  for (let i = 0; i < POSITIVE_WORDS.length; i++) {
-    if (tokenSet.has(POSITIVE_WORDS[i])) {
-      return 150;
-    }
+  for (const word of POSITIVE_WORDS) {
+    if (tokenSet.has(word)) return 150;
   }
 
-  for (let j = 0; j < NEGATIVE_WORDS.length; j++) {
-    if (tokenSet.has(NEGATIVE_WORDS[j])) {
-      return -300;
-    }
+  for (const word of NEGATIVE_WORDS) {
+    if (tokenSet.has(word)) return -300;
   }
 
   return 0;
@@ -196,8 +192,8 @@ function countHeadings(el: Element): { h2: number; h3: number; h4: number } {
   const counts = { h2: 0, h3: 0, h4: 0 };
   try {
     const headings = el.querySelectorAll('h2, h3, h4, [role="heading"]');
-    for (let i = 0; i < headings.length; i++) {
-      const tag = headingLevelTag(headings[i]);
+    for (const h of Array.from(headings)) {
+      const tag = headingLevelTag(h);
       if (tag === 'H2') counts.h2++;
       else if (tag === 'H3') counts.h3++;
       else if (tag === 'H4') counts.h4++;
@@ -234,9 +230,8 @@ function gatherRegionRoots(root: Element | Document | null): QueryableRoot[] {
 
 /** querySelector across gathered roots (light first, then shadow). */
 function queryFirstAcrossRoots(roots: QueryableRoot[], sel: string): Element | null {
-  for (let i = 0; i < roots.length; i++) {
+  for (const root of roots) {
     try {
-      const root = roots[i];
       if (typeof root.querySelector === 'function') {
         const m = root.querySelector(sel);
         if (m) return m;
@@ -250,12 +245,10 @@ function queryFirstAcrossRoots(roots: QueryableRoot[], sel: string): Element | n
  *  preserved within each root). */
 function queryAcrossRoots(roots: QueryableRoot[], sel: string): Element[] {
   const result: Element[] = [];
-  for (let i = 0; i < roots.length; i++) {
+  for (const root of roots) {
     try {
-      const root = roots[i];
       if (typeof root.querySelectorAll === 'function') {
-        const list = root.querySelectorAll(sel);
-        for (let j = 0; j < list.length; j++) result.push(list[j]);
+        for (const el of Array.from(root.querySelectorAll(sel))) result.push(el);
       }
     } catch { /* selector or root may be unsupported on host shadow tree */ }
   }
@@ -277,8 +270,7 @@ function drillToPrimaryContent(container: Element): Element {
   if (!children || children.length === 0) return container;
 
   const candidates: CandidateEntry[] = [];
-  for (let i = 0; i < children.length; i++) {
-    const child = children[i];
+  for (const child of Array.from(children)) {
     if (!child.isConnected || !isVisibleElement(child)) continue;
 
     const tag = child.tagName;
@@ -294,18 +286,20 @@ function drillToPrimaryContent(container: Element): Element {
     const counts = countHeadings(child);
     const score = counts.h2 * 3 + counts.h3 * 2 + counts.h4;
     if (score > 0) {
-      candidates.push({ el: child, score: score });
+      candidates.push({ el: child, score });
     }
   }
 
   if (candidates.length === 0) return container;
 
   // Sort by score descending
-  candidates.sort(function(a, b) { return b.score - a.score; });
+  candidates.sort((a, b) => b.score - a.score);
 
   // If one candidate dominates (score >= 2x the second best), use it
-  if (candidates.length === 1 || candidates[0].score >= candidates[1].score * 2) {
-    return candidates[0].el;
+  const top = candidates[0]!;
+  const second = candidates[1];
+  if (!second || top.score >= second.score * 2) {
+    return top.el;
   }
 
   // No clear winner — keep the broad container
@@ -313,12 +307,12 @@ function drillToPrimaryContent(container: Element): Element {
 }
 
 function detectByLandmark(roots: QueryableRoot[]): ContentRegionResult | null {
-  for (let i = 0; i < LANDMARK_SELECTORS.length; i++) {
+  for (const sel of LANDMARK_SELECTORS) {
     try {
-      const el = queryFirstAcrossRoots(roots, LANDMARK_SELECTORS[i]);
+      const el = queryFirstAcrossRoots(roots, sel);
       if (el && el.isConnected && containsHeading(el) && isVisibleElement(el)) {
         // For <main> and [role="main"], drill down to find the primary content child
-        if (LANDMARK_SELECTORS[i] === 'main' || LANDMARK_SELECTORS[i] === '[role="main"]') {
+        if (sel === 'main' || sel === '[role="main"]') {
           const primary = drillToPrimaryContent(el);
           if (primary !== el) {
             return { root: primary, source: 'landmark' };
@@ -328,8 +322,8 @@ function detectByLandmark(roots: QueryableRoot[]): ContentRegionResult | null {
         }
 
         // For <article> elements
-        if (LANDMARK_SELECTORS[i] === 'article' || LANDMARK_SELECTORS[i] === '[role="article"]') {
-          const allArticles = queryAcrossRoots(roots, LANDMARK_SELECTORS[i]);
+        if (sel === 'article' || sel === '[role="article"]') {
+          const allArticles = queryAcrossRoots(roots, sel);
           if (allArticles.length > 1) {
             // Pick the article with the most h2-h4 headings ONLY if it clearly
             // dominates the rest (e.g. a main article alongside small promo cards).
@@ -338,13 +332,13 @@ function detectByLandmark(roots: QueryableRoot[]): ContentRegionResult | null {
             let bestArticle: Element | null = null;
             let bestCount = 0;
             let secondBestCount = 0;
-            for (let a = 0; a < allArticles.length; a++) {
-              const c = countHeadings(allArticles[a]);
+            for (const article of allArticles) {
+              const c = countHeadings(article);
               const total = c.h2 * 3 + c.h3 * 2 + c.h4;
               if (total > bestCount) {
                 secondBestCount = bestCount;
                 bestCount = total;
-                bestArticle = allArticles[a];
+                bestArticle = article;
               } else if (total > secondBestCount) {
                 secondBestCount = total;
               }
@@ -372,11 +366,10 @@ function detectByClassHeuristic(roots: QueryableRoot[]): ContentRegionResult | n
   let best: Element | null = null;
   let bestScore = 0;
 
-  for (let i = 0; i < CONTENT_SELECTORS.length; i++) {
+  for (const sel of CONTENT_SELECTORS) {
     try {
-      const candidates = queryAcrossRoots(roots, CONTENT_SELECTORS[i]);
-      for (let j = 0; j < candidates.length; j++) {
-        const el = candidates[j];
+      const candidates = queryAcrossRoots(roots, sel);
+      for (const el of candidates) {
         if (!el.isConnected || !containsHeading(el) || !isVisibleElement(el)) continue;
 
         // Score by heading weights
@@ -429,7 +422,8 @@ function detectByAncestorScoring(roots: QueryableRoot[]): ContentRegionResult | 
     const step = headings.length / MAX_SAMPLED_HEADINGS;
     const sampled: Element[] = [];
     for (let s = 0; s < MAX_SAMPLED_HEADINGS; s++) {
-      sampled.push(headings[Math.floor(s * step)]);
+      const h = headings[Math.floor(s * step)];
+      if (h) sampled.push(h);
     }
     headings = sampled;
   }
@@ -438,8 +432,7 @@ function detectByAncestorScoring(roots: QueryableRoot[]): ContentRegionResult | 
   const ancestorScores = new Map<Element, number>();
   const patternCache = new Map<Element, number>();
 
-  for (let i = 0; i < headings.length; i++) {
-    const heading = headings[i];
+  for (const heading of headings) {
     const weight = HEADING_WEIGHTS[headingLevelTag(heading)] || 0;
     if (weight === 0) continue;
 
@@ -485,8 +478,7 @@ function detectByAncestorScoring(roots: QueryableRoot[]): ContentRegionResult | 
   const viewportWidth = window.innerWidth;
   const viewportHeight = window.innerHeight;
 
-  for (let c = 0; c < candidates.length; c++) {
-    const entry = candidates[c];
+  for (const entry of candidates) {
     const el = entry.el;
     let baseScore = entry.score;
 

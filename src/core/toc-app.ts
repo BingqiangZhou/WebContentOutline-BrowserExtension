@@ -363,7 +363,7 @@ export function initForConfig(cfg: TocAppConfig, options: TocAppOptions = {}) {
           },
           {
             candidates: session.candidates,
-            altSelector: session.candidates.length > 1 ? session.candidates[1].selector : null,
+            altSelector: session.candidates[1]?.selector ?? null,
             scopeSelector: session.scopeSelector,
             maxHeadingLevel: currentPrefs.maxHeadingLevel,
             onPickScope(snap) {

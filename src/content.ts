@@ -98,8 +98,7 @@ export function startTocContent(ctx?: unknown) {
       if (prefs.theme) {
         safe(() => setTocTheme(prefs.theme!));
       }
-      await getTocShadowRoot();
-      if (disposed || !currentEnabled || gen !== enabledGeneration) return;
+      getTocShadowRoot();
 
       appInstance = initForConfig(cfg, {
         prefs,

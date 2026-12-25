@@ -104,8 +104,7 @@ function hasCustomTag(el: Element): boolean {
 function getSemanticAttrs(el: Element): Array<{ name: string; value: string }> {
   const out: Array<{ name: string; value: string }> = [];
   if (!el || typeof el.getAttribute !== 'function') return out;
-  for (let i = 0; i < SEMANTIC_ATTRS.length; i++) {
-    const name = SEMANTIC_ATTRS[i];
+  for (const name of SEMANTIC_ATTRS) {
     try {
       const val = el.getAttribute(name);
       if (val !== null && isStableAttrValue(val)) {
@@ -126,13 +125,12 @@ function getInformativeClasses(el: Element): {
   const role: string[] = [];
   const align: string[] = [];
   const component: string[] = [];
-  for (let i = 0; i < stable.length; i++) {
-    const c = stable[i];
+  for (const c of stable) {
     if (ALIGN_CLASS_RE.test(c)) align.push(c);
     else if (ROLE_CLASS_RE.test(c)) role.push(c);
     else if (!isGenericUtilityClass(c)) component.push(c);
   }
-  return { role: role, align: align, component: component, allStable: stable };
+  return { role, align, component, allStable: stable };
 }
 
 function clsSel(classes: string[]): string {
@@ -172,14 +170,14 @@ function findContainerAnchor(node: Element): { selector: string; el: Element } |
       return { selector: tag, el: walk };
     }
     const attrs = getSemanticAttrs(walk);
-    if (attrs.length > 0) {
+    if (attrs[0]) {
       return {
-        selector: '[' + attrs[0].name + '="' + escapeAttrValue(attrs[0].value) + '"]',
-        el: walk
+        selector: `[${attrs[0].name}="${escapeAttrValue(attrs[0].value)}"]`,
+        el: walk,
       };
     }
     const info = getInformativeClasses(walk);
-    if (info.role.length > 0) {
+    if (info.role[0]) {
       return { selector: clsSel([info.role[0]]), el: walk };
     }
     walk = walk.parentElement;
@@ -204,17 +202,21 @@ function generateNodeHypotheses(
   const attrs = getSemanticAttrs(node);
   const info = getInformativeClasses(node);
 
+  const firstAlign = info.align[0];
+  const firstComp = info.component[0];
+  const firstRole = info.role[0];
+
   // 1. Custom element tag (e.g. user-query, model-response, ms-chat-turn)
   if (hasCustomTag(node)) {
     addHyp(tag, 'semantic', node, depth, 42);
-    for (let ca = 0; ca < attrs.length; ca++) {
-      addHyp(tag + '[' + attrs[ca].name + '="' + escapeAttrValue(attrs[ca].value) + '"]', 'semantic', node, depth, 46);
+    for (const attr of attrs) {
+      addHyp(`${tag}[${attr.name}="${escapeAttrValue(attr.value)}"]`, 'semantic', node, depth, 46);
     }
   }
 
   // 2. Semantic data-* attributes (ChatGPT, Claude, Gemini 2026, Doubao, etc.)
-  for (let a = 0; a < attrs.length; a++) {
-    const attrSel = '[' + attrs[a].name + '="' + escapeAttrValue(attrs[a].value) + '"]';
+  for (const attr of attrs) {
+    const attrSel = `[${attr.name}="${escapeAttrValue(attr.value)}"]`;
     addHyp(attrSel, 'semantic', node, depth, 44);
     if (tag && tag !== 'div' && tag !== 'span') {
       addHyp(tag + attrSel, 'semantic', node, depth, 40);
@@ -222,17 +224,17 @@ function generateNodeHypotheses(
   }
 
   // 3. Semantic role classes & component + alignment classes (e.g. Agnes Tailwind `.animate-message-in.justify-end`)
-  for (let r = 0; r < info.role.length && r < 3; r++) {
-    const rc = clsSel([info.role[r]]);
+  for (const roleCls of info.role.slice(0, 3)) {
+    const rc = clsSel([roleCls]);
     addHyp(rc, 'class', node, depth, 32);
     if (tag) addHyp(tag + rc, 'class', node, depth, 30);
-    if (info.align.length > 0) {
-      addHyp(rc + clsSel([info.align[0]]), 'class', node, depth, 34);
+    if (firstAlign) {
+      addHyp(rc + clsSel([firstAlign]), 'class', node, depth, 34);
     }
   }
 
-  if (info.component.length > 0) {
-    const c1 = clsSel([info.component[0]]);
+  if (firstComp) {
+    const c1 = clsSel([firstComp]);
     addHyp(c1, 'class', node, depth, 22);
     if (tag) addHyp(tag + c1, 'class', node, depth, 20);
     if (info.component.length >= 2) {
@@ -240,20 +242,20 @@ function generateNodeHypotheses(
       addHyp(c12, 'class', node, depth, 24);
       if (tag) addHyp(tag + c12, 'class', node, depth, 22);
     }
-    if (info.align.length > 0) {
+    if (firstAlign) {
       // Component class + Tailwind alignment differentiator (e.g. .animate-message-in.justify-end)
-      addHyp(c1 + clsSel([info.align[0]]), 'class', node, depth, 35);
+      addHyp(c1 + clsSel([firstAlign]), 'class', node, depth, 35);
       if (info.allStable.length >= 3) {
-        const combo = info.component.slice(0, 2).concat(info.align.slice(0, 1));
+        const combo = info.component.slice(0, 2).concat([firstAlign]);
         addHyp(clsSel(combo), 'class', node, depth, 33);
       }
     }
-  } else if (info.align.length > 0 && info.allStable.length >= 2) {
+  } else if (firstAlign && info.allStable.length >= 2) {
     // Pure Tailwind turn where alignment is paired with other stable classes (e.g. .group.justify-end)
-    const nonAlign = info.allStable.filter(function (c) { return !ALIGN_CLASS_RE.test(c); });
-    if (nonAlign.length > 0) {
-      addHyp(clsSel([nonAlign[0], info.align[0]]), 'class', node, depth, 24);
-      if (tag) addHyp(tag + clsSel([nonAlign[0], info.align[0]]), 'class', node, depth, 22);
+    const firstNonAlign = info.allStable.find((c) => !ALIGN_CLASS_RE.test(c));
+    if (firstNonAlign) {
+      addHyp(clsSel([firstNonAlign, firstAlign]), 'class', node, depth, 24);
+      if (tag) addHyp(tag + clsSel([firstNonAlign, firstAlign]), 'class', node, depth, 22);
     }
   }
 
@@ -261,17 +263,17 @@ function generateNodeHypotheses(
   const anchor = findContainerAnchor(node);
   if (anchor) {
     const nodeSigs: string[] = [];
-    if (attrs.length > 0) nodeSigs.push('[' + attrs[0].name + '="' + escapeAttrValue(attrs[0].value) + '"]');
-    if (info.role.length > 0) nodeSigs.push(clsSel([info.role[0]]));
-    if (info.component.length > 0 && info.align.length > 0) nodeSigs.push(clsSel([info.component[0], info.align[0]]));
-    else if (info.component.length > 0) nodeSigs.push(clsSel([info.component[0]]));
-    else if (info.align.length > 0) nodeSigs.push(tag + clsSel([info.align[0]]));
+    if (attrs[0]) nodeSigs.push(`[${attrs[0].name}="${escapeAttrValue(attrs[0].value)}"]`);
+    if (firstRole) nodeSigs.push(clsSel([firstRole]));
+    if (firstComp && firstAlign) nodeSigs.push(clsSel([firstComp, firstAlign]));
+    else if (firstComp) nodeSigs.push(clsSel([firstComp]));
+    else if (firstAlign) nodeSigs.push(tag + clsSel([firstAlign]));
     else if (tag && /^h[1-6]$/.test(tag)) nodeSigs.push(tag);
 
     const isDirectChild = node.parentElement === anchor.el;
-    for (let s = 0; s < nodeSigs.length; s++) {
-      const comb = isDirectChild ? ' > ' : ' ';
-      addHyp(anchor.selector + comb + nodeSigs[s], 'structural', node, depth, 28);
+    const comb = isDirectChild ? ' > ' : ' ';
+    for (const sig of nodeSigs) {
+      addHyp(anchor.selector + comb + sig, 'structural', node, depth, 28);
     }
   }
 
@@ -342,9 +344,7 @@ export function synthesizePickerCandidates(target: Element, opts?: SynthesizeOpt
     hyps.push({ selector: trimmed, kind: kind, node: node, depth: depth, baseBonus: baseBonus });
   };
 
-  for (let i = 0; i < ancestors.length; i++) {
-    generateNodeHypotheses(ancestors[i], i, addHyp);
-  }
+  ancestors.forEach((anc, i) => generateNodeHypotheses(anc, i, addHyp));
 
   // Always include a direct path fallback for `target`
   const exactPath = cssPathFor(target);
@@ -353,16 +353,18 @@ export function synthesizePickerCandidates(target: Element, opts?: SynthesizeOpt
   // If no live `document.querySelectorAll` (e.g. minimal mock), return syntactic ranking
   const canQuery = typeof document !== 'undefined' && typeof document.querySelectorAll === 'function';
   if (!canQuery) {
-    return hyps.slice(0, maxCandidates).map(function (h) {
-      return { selector: h.selector, matchCount: 1, score: h.baseBonus - h.depth * 2, kind: h.kind };
-    });
+    return hyps.slice(0, maxCandidates).map((h) => ({
+      selector: h.selector,
+      matchCount: 1,
+      score: h.baseBonus - h.depth * 2,
+      kind: h.kind,
+    }));
   }
 
   const targetInNav = isInsideNavLandmark(target);
   const evaluated: Array<PickerCandidate & { elements: Element[] }> = [];
 
-  for (let h = 0; h < hyps.length; h++) {
-    const hyp = hyps[h];
+  for (const hyp of hyps) {
     if (!isValidCssSelector(hyp.selector)) continue;
 
     let matched: Element[];
@@ -374,20 +376,11 @@ export function synthesizePickerCandidates(target: Element, opts?: SynthesizeOpt
     if (matched.length === 0) continue;
 
     // Must cover `target` (match `target` or an ancestor of `target`)
-    let coversTarget = false;
-    for (let m = 0; m < matched.length; m++) {
-      if (matched[m] === target || matched[m] === hyp.node || (matched[m].contains && matched[m].contains(target))) {
-        coversTarget = true;
-        break;
-      }
-    }
+    const coversTarget = matched.some((m) => m === target || m === hyp.node || !!m.contains?.(target));
     if (!coversTarget) continue;
 
     // Filter to visible non-empty elements for meaningful count & scoring
-    const visible: Element[] = [];
-    for (let v = 0; v < matched.length; v++) {
-      if (isLikelyVisibleNonEmpty(matched[v])) visible.push(matched[v]);
-    }
+    const visible = matched.filter((el) => isLikelyVisibleNonEmpty(el));
     if (visible.length === 0) continue;
 
     let score = hyp.baseBonus - hyp.depth * 2;
@@ -398,20 +391,19 @@ export function synthesizePickerCandidates(target: Element, opts?: SynthesizeOpt
     else if (visible.length > 150) score -= 25;
 
     // Penalize leaking into nav/sidebar when the clicked target is not in nav
-    if (!targetInNav) {
-      let navLeaks = 0;
-      for (let nv = 0; nv < visible.length; nv++) {
-        if (isInsideNavLandmark(visible[nv])) navLeaks++;
-      }
-      if (navLeaks > 0) score -= 24;
+    if (!targetInNav && visible.some((el) => isInsideNavLandmark(el))) {
+      score -= 24;
     }
 
     // Penalize nested self-wrapping matches (outer + inner both matched)
     if (visible.length > 1 && visible.length <= 80) {
       let hasNesting = false;
       for (let a1 = 0; a1 < visible.length && !hasNesting; a1++) {
+        const outer = visible[a1];
+        if (!outer?.contains) continue;
         for (let a2 = 0; a2 < visible.length; a2++) {
-          if (a1 !== a2 && visible[a1].contains && visible[a1].contains(visible[a2])) {
+          const inner = visible[a2];
+          if (a1 !== a2 && inner && outer.contains(inner)) {
             hasNesting = true;
             break;
           }
@@ -432,33 +424,21 @@ export function synthesizePickerCandidates(target: Element, opts?: SynthesizeOpt
     evaluated.push({
       selector: hyp.selector,
       matchCount: visible.length,
-      score: score,
+      score,
       kind: hyp.kind,
-      elements: visible
+      elements: visible,
     });
   }
 
   // Sort by score descending, then shorter selector length
-  evaluated.sort(function (a, b) {
-    if (b.score !== a.score) return b.score - a.score;
-    return a.selector.length - b.selector.length;
-  });
+  evaluated.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.selector.length - b.selector.length));
 
   // Deduplicate by identical matched element set (keep best selector per distinct scope)
   const uniqueBySet: Array<PickerCandidate & { elements: Element[] }> = [];
-  for (let e = 0; e < evaluated.length; e++) {
-    const cand = evaluated[e];
-    let duplicate = false;
-    for (let u = 0; u < uniqueBySet.length; u++) {
-      if (hasSameElementSet(uniqueBySet[u].elements, cand.elements)) {
-        duplicate = true;
-        break;
-      }
-    }
-    if (!duplicate) {
-      uniqueBySet.push(cand);
-      if (uniqueBySet.length >= maxCandidates) break;
-    }
+  for (const cand of evaluated) {
+    if (uniqueBySet.some((u) => hasSameElementSet(u.elements, cand.elements))) continue;
+    uniqueBySet.push(cand);
+    if (uniqueBySet.length >= maxCandidates) break;
   }
 
   return uniqueBySet.map(function (item) {
@@ -526,8 +506,8 @@ function generateScopeNodeHypotheses(
   if (role === 'main' || role === 'log' || role === 'feed') {
     addHyp('[role="' + escapeAttrValue(role) + '"]', 'semantic', node, nodePriority, 44);
   }
-  for (let a = 0; a < attrs.length && a < 2; a++) {
-    addHyp('[' + attrs[a].name + '="' + escapeAttrValue(attrs[a].value) + '"]', 'semantic', node, nodePriority, 42);
+  for (const attr of attrs.slice(0, 2)) {
+    addHyp(`[${attr.name}="${escapeAttrValue(attr.value)}"]`, 'semantic', node, nodePriority, 42);
   }
 
   // 4. Semantic landmark tags
@@ -536,13 +516,15 @@ function generateScopeNodeHypotheses(
   }
 
   // 5. Role / component classes (1 or 2 classes)
-  for (let r = 0; r < info.role.length && r < 2; r++) {
-    const rc = clsSel([info.role[r]]);
+  const firstRole = info.role[0];
+  const firstComp = info.component[0];
+  for (const roleCls of info.role.slice(0, 2)) {
+    const rc = clsSel([roleCls]);
     addHyp(rc, 'class', node, nodePriority, 32);
     if (tag) addHyp(tag + rc, 'class', node, nodePriority, 30);
   }
-  if (info.component.length > 0) {
-    const c1 = clsSel([info.component[0]]);
+  if (firstComp) {
+    const c1 = clsSel([firstComp]);
     addHyp(c1, 'class', node, nodePriority, 26);
     if (tag) addHyp(tag + c1, 'class', node, nodePriority, 24);
     if (info.component.length >= 2) {
@@ -554,10 +536,10 @@ function generateScopeNodeHypotheses(
   const anchor = findContainerAnchor(node);
   if (anchor) {
     const comb = node.parentElement === anchor.el ? ' > ' : ' ';
-    if (info.role.length > 0) {
-      addHyp(anchor.selector + comb + clsSel([info.role[0]]), 'structural', node, nodePriority, 26);
-    } else if (info.component.length > 0) {
-      addHyp(anchor.selector + comb + clsSel([info.component[0]]), 'structural', node, nodePriority, 24);
+    if (firstRole) {
+      addHyp(anchor.selector + comb + clsSel([firstRole]), 'structural', node, nodePriority, 26);
+    } else if (firstComp) {
+      addHyp(anchor.selector + comb + clsSel([firstComp]), 'structural', node, nodePriority, 24);
     } else if (tag === 'main' || tag === 'article' || tag === 'section') {
       addHyp(anchor.selector + comb + tag, 'structural', node, nodePriority, 24);
     }
@@ -651,20 +633,22 @@ export function synthesizeScopeCandidates(target: Element, opts?: SynthesizeScop
     hyps.push({ selector: trimmed, kind: kind, node: node, priority: priority, baseBonus: baseBonus });
   };
 
-  for (let i = 0; i < chain.length; i++) {
-    generateScopeNodeHypotheses(chain[i].el, chain[i].priority, addHyp);
+  for (const entry of chain) {
+    generateScopeNodeHypotheses(entry.el, entry.priority, addHyp);
   }
 
   const canQuery = typeof document !== 'undefined' && typeof document.querySelectorAll === 'function';
   if (!canQuery) {
-    return hyps.slice(0, maxCandidates).map(function (h) {
-      return { selector: h.selector, matchCount: 1, score: h.priority + h.baseBonus, kind: h.kind };
-    });
+    return hyps.slice(0, maxCandidates).map((h) => ({
+      selector: h.selector,
+      matchCount: 1,
+      score: h.priority + h.baseBonus,
+      kind: h.kind,
+    }));
   }
 
   const evaluated: Array<PickerCandidate & { node: Element }> = [];
-  for (let h = 0; h < hyps.length; h++) {
-    const hyp = hyps[h];
+  for (const hyp of hyps) {
     if (!isValidCssSelector(hyp.selector)) continue;
     let matched: Element[];
     try {
@@ -689,25 +673,22 @@ export function synthesizeScopeCandidates(target: Element, opts?: SynthesizeScop
     evaluated.push({
       selector: hyp.selector,
       matchCount: matched.length,
-      score: score,
+      score,
       kind: hyp.kind,
-      node: hyp.node
+      node: hyp.node,
     });
   }
 
-  evaluated.sort(function (a, b) {
-    if (b.score !== a.score) return b.score - a.score;
-    return a.selector.length - b.selector.length;
-  });
+  evaluated.sort((a, b) => (b.score !== a.score ? b.score - a.score : a.selector.length - b.selector.length));
 
   // Keep the single best selector per distinct container element so "Switch area"
   // steps cleanly between different DOM containers.
   const uniqueByNode: Array<PickerCandidate & { node: Element }> = [];
   const seenNodes = new Set<Element>();
-  for (let e = 0; e < evaluated.length; e++) {
-    if (seenNodes.has(evaluated[e].node)) continue;
-    seenNodes.add(evaluated[e].node);
-    uniqueByNode.push(evaluated[e]);
+  for (const cand of evaluated) {
+    if (seenNodes.has(cand.node)) continue;
+    seenNodes.add(cand.node);
+    uniqueByNode.push(cand);
     if (uniqueByNode.length >= maxCandidates) break;
   }
 

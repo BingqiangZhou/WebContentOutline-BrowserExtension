@@ -99,7 +99,7 @@ export function buildPickerSelectors(el: Element): { primary: string; alt: strin
     if (rawPath) {
       const segs = rawPath.split(' > ');
       if (segs.length > 0) {
-        const last = segs[segs.length - 1].replace(/:nth-of-type\(\d+\)$/, '');
+        const last = (segs[segs.length - 1] ?? '').replace(/:nth-of-type\(\d+\)$/, '');
         if (last.indexOf('#') >= 0 && el.parentElement) {
           const parentPath = cssPathFor(el.parentElement).replace(/:nth-of-type\(\d+\)$/, '');
           generalized = parentPath ? (parentPath + ' > ' + tag) : tag;

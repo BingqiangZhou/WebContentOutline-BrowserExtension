@@ -14,10 +14,9 @@ import { installDomEnv, installChromeMock, FakeElement } from './test-env.js';
 describe('config-manager (pure SiteConfig + explicit onDirty callback)', () => {
   let chromeMock: ReturnType<typeof installChromeMock>;
 
-  beforeEach(async () => {
+  beforeEach(() => {
     installDomEnv('https://chat.example.com/c/123');
     chromeMock = installChromeMock();
-    (globalThis as any).fetch = async () => ({ text: async () => '' });
     disposeTocShadowRoot();
     setOnConfigChanged(null);
   });

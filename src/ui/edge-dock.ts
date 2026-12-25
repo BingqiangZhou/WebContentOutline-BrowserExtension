@@ -235,7 +235,8 @@ export function renderEdgeDock(options: EdgeDockOptions) {
     if (!visibleIndices.length || !Number.isFinite(rawIndex) || rawIndex < 0) return -1;
     let pos = -1;
     for (let i = 0; i < visibleIndices.length; i++) {
-      if (visibleIndices[i] <= rawIndex) pos = i;
+      const vIdx = visibleIndices[i];
+      if (vIdx !== undefined && vIdx <= rawIndex) pos = i;
       else break;
     }
     return pos;
@@ -275,6 +276,7 @@ export function renderEdgeDock(options: EdgeDockOptions) {
     let restoredFocusBtn: HTMLButtonElement | null = null;
     for (let vPos = range.start; vPos < range.end; vPos++) {
       const idx = visibleIndices[vPos];
+      if (idx === undefined) continue;
       const item = dockItems[idx];
       if (!item) continue;
       const line = document.createElement('button');

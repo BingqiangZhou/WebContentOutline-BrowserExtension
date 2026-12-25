@@ -82,8 +82,8 @@ export function createDomWatcher(
     if (touchesRelevant(mutation.target, false, selector)) return true;
     for (const nodes of [mutation.addedNodes, mutation.removedNodes]) {
       if (!nodes) continue;
-      for (let i = 0; i < nodes.length; i++) {
-        if (touchesRelevant(nodes[i], true, selector)) return true;
+      for (const node of Array.from(nodes)) {
+        if (touchesRelevant(node, true, selector)) return true;
       }
     }
     return false;
@@ -94,6 +94,7 @@ export function createDomWatcher(
     const selector = relevanceSelector();
     for (let i = 0; i < scanLimit; i++) {
       const m = mutations[i];
+      if (!m) continue;
       if (m.type === 'childList') {
         const hasNodes = (m.addedNodes && m.addedNodes.length) || (m.removedNodes && m.removedNodes.length);
         if (hasNodes && childListTouchesRelevant(m, selector)) return true;

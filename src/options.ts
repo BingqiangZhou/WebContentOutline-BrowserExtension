@@ -1,7 +1,7 @@
 import { TOC_MESSAGE, type TocRequest } from './shared/messages.js';
 import { isPlainObject, isSupportedBackupVersion, getPrimarySelector } from './shared/primitives.js';
 import { STORAGE_KEYS, BACKUP_SCHEMA_VERSION, BACKUP_MAX_BYTES, type TocPrefs } from './utils/constants.js';
-import { msg, watchSystemDarkTheme } from './utils/core-utils.js';
+import { msg, watchSystemDarkTheme, type I18nKey } from './utils/core-utils.js';
 import { getConfigs, getEnabledMap, getPrefs, getBadgePosMap } from './utils/storage.js';
 
 type BackgroundResult = { ok?: boolean; reason?: string } | undefined;
@@ -14,12 +14,12 @@ export function initOptionsPage() {
   const elementById = <T extends HTMLElement>(id: string): T | null =>
     document.getElementById(id) as T | null;
 
-  const applyLocalizedText = (id: string, key: string) => {
+  const applyLocalizedText = (id: string, key: I18nKey) => {
     const el = document.getElementById(id);
     if (el) el.textContent = msg(key);
   };
 
-  const labels: Array<[string, string]> = [
+  const labels: Array<[string, I18nKey]> = [
     ['app-title', 'optionsTitle'],
     ['howto-heading', 'optionsHowToHeading'],
     ['prefs-heading', 'optionsPrefsHeading'],
@@ -262,7 +262,7 @@ export function initOptionsPage() {
     const listEl = elementById<HTMLOListElement>('howto-steps');
     if (!listEl) return;
     listEl.replaceChildren();
-    for (const key of ['optionsHowToStep1', 'optionsHowToStep2', 'optionsHowToStep3']) {
+    for (const key of ['optionsHowToStep1', 'optionsHowToStep2', 'optionsHowToStep3'] as const) {
       const li = document.createElement('li');
       li.textContent = msg(key);
       listEl.appendChild(li);
@@ -334,7 +334,7 @@ export function initOptionsPage() {
             const itemList = document.createElement('div');
             itemList.className = 'config-selector-list';
 
-            const makeRow = (labelKey: string, payload: TocRequest) => {
+            const makeRow = (labelKey: I18nKey, payload: TocRequest) => {
               const row = document.createElement('div');
               row.className = 'config-selector-row';
               const itemLabel = document.createElement('span');

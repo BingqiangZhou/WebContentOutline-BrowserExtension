@@ -151,7 +151,7 @@ describe('toc-builder & dom-utils', () => {
       { text: 'Sticky', _pos: { left: 10, top: 600, right: 200, bottom: 630 } },
     ]);
     expect(deduped.length).toBe(2);
-    expect('_pos' in deduped[0]).toBe(false);
+    expect('_pos' in deduped[0]!).toBe(false);
   });
 
   test('scrollToElement offsets below fixed header and supports nested scroll containers', () => {

@@ -141,6 +141,7 @@ function scanOpenShadowRoots(
     if (!descendants) continue;
     for (let i = 0; i < descendants.length && roots.length < opts.maxRoots; i++) {
       const el = descendants[i];
+      if (!el) continue;
       try {
         if (el.shadowRoot) queue.push({ node: el.shadowRoot, depth: depth + 1 });
       } catch { /* closed or restricted shadow root */ }
@@ -187,15 +188,16 @@ export function collectBySelector(
       includeIframes: true,
     });
     const result: Element[] = [];
-    for (let ri = 0; ri < roots.length && result.length < limit; ri++) {
+    for (const curRoot of roots) {
+      if (result.length >= limit) break;
       let nodeList: NodeListOf<Element> | null = null;
       try {
-        const curRoot = roots[ri];
         if (typeof curRoot.querySelectorAll === 'function') nodeList = curRoot.querySelectorAll(selector.expr);
       } catch { continue; }
       if (!nodeList) continue;
-      for (let j = 0; j < nodeList.length && result.length < limit; j++) {
-        result.push(nodeList[j]);
+      for (const el of Array.from(nodeList)) {
+        if (result.length >= limit) break;
+        result.push(el);
       }
     }
     return result;
@@ -229,7 +231,7 @@ export function sortItemsByDocumentOrder<T>(
   const fallbackRoot: object = {};
   const groups = new Map<object, Array<{ item: T; el: Element; idx: number }>>();
   for (let i = 0; i < list.length; i++) {
-    const item = list[i];
+    const item = list[i] as T;
     const el = getEl(item);
     const root = el ? getTreeRoot(el, fallbackRoot) : fallbackRoot;
     let bucket = groups.get(root);
@@ -260,7 +262,7 @@ export function sortItemsByDocumentOrder<T>(
         return a.idx - b.idx;
       });
     }
-    for (let i = 0; i < bucket.length; i++) ordered.push(bucket[i].item);
+    for (const entry of bucket) ordered.push(entry.item);
   }
   return ordered;
 }

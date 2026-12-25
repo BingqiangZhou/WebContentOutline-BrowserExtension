@@ -67,7 +67,7 @@ entrypoints/toc.content/index.ts   → src/content.ts
 
 1. **Background Service Worker (`src/background.ts`)**
    - Manages per-site opt-in enable state in `chrome.storage.local` → `tocSiteEnabledMap` (explicit `true` enables a site; absent/`false` = disabled) with a generation-guarded read cache.
-   - Injects `content-scripts/toc.js` dynamically via `chrome.scripting.executeScript` (content script fetches `content-scripts/toc.css` itself into its closed shadow root).
+   - Injects `content-scripts/toc.js` dynamically via `chrome.scripting.executeScript` (stylesheet `entrypoints/toc.content/style.css` is Vite-inlined via `?inline` and injected synchronously into the closed shadow root — zero `web_accessible_resources`).
    - Opens `options.html` on fresh install (`reason === 'install'`).
    - Serializes all storage writes via `TOC_MESSAGE` (`src/shared/messages.ts`) and `serializedWrite` (`src/shared/primitives.ts`).
    - Enforces sender binding: content scripts may only mutate their own site's state/config; extension pages (`isFromExtensionPage`) may target any site.

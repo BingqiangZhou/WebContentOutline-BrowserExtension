@@ -51,7 +51,8 @@ export function pruneObjectToLimit(map: Record<string, unknown>, maxKeys: number
   if (keys.length <= limit) return map;
   const removeCount = keys.length - limit;
   for (let i = 0; i < removeCount; i++) {
-    delete map[keys[i]];
+    const k = keys[i];
+    if (k !== undefined) delete map[k];
   }
   return map;
 }
@@ -240,18 +241,18 @@ export function applyTocConfigMutation(
   }
 
   const idx = normalized.findIndex((cfg) => cfg.urlPattern === urlPattern);
+  const existingEntry = idx >= 0 ? normalized[idx] : undefined;
 
   if (operation === 'clear-selectors') {
-    if (idx < 0) return { ok: true, reason: null, configs: normalized, config: null, changed: false };
-    const existing = normalized[idx];
-    if (existing.selectors.length === 0) {
-      return { ok: true, reason: null, configs: normalized, config: existing, changed: false };
+    if (!existingEntry) return { ok: true, reason: null, configs: normalized, config: null, changed: false };
+    if (existingEntry.selectors.length === 0) {
+      return { ok: true, reason: null, configs: normalized, config: existingEntry, changed: false };
     }
     const next = normalized.slice();
-    if (!existing.scopeSelector) {
+    if (!existingEntry.scopeSelector) {
       next.splice(idx, 1);
     } else {
-      next[idx] = { ...existing, selectors: [], updatedAt: timestamp };
+      next[idx] = { ...existingEntry, selectors: [], updatedAt: timestamp };
     }
     return finalize(next);
   }
@@ -268,22 +269,21 @@ export function applyTocConfigMutation(
         parsedScope = validScope;
       }
     }
-    if (idx < 0) {
+    if (!existingEntry) {
       const initScope = hasScope ? parsedScope : '';
       if (!initScope) return { ok: true, reason: null, configs: normalized, config: null, changed: false };
       return finalize(normalized.concat([{ urlPattern, selectors: [], scopeSelector: initScope, updatedAt: timestamp }]));
     }
-    const cur = normalized[idx];
-    const prevScope = cur.scopeSelector || '';
+    const prevScope = existingEntry.scopeSelector || '';
     const nextScope = hasScope ? parsedScope : prevScope;
     if (prevScope === nextScope) {
-      return { ok: true, reason: null, configs: normalized, config: cur, changed: false };
+      return { ok: true, reason: null, configs: normalized, config: existingEntry, changed: false };
     }
     const next = normalized.slice();
-    if (!nextScope && cur.selectors.length === 0) {
+    if (!nextScope && existingEntry.selectors.length === 0) {
       next.splice(idx, 1);
     } else {
-      const updated: NormalizedConfig = { ...cur, updatedAt: timestamp };
+      const updated: NormalizedConfig = { ...existingEntry, updatedAt: timestamp };
       if (nextScope) updated.scopeSelector = nextScope;
       else delete updated.scopeSelector;
       next[idx] = updated;
@@ -295,7 +295,7 @@ export function applyTocConfigMutation(
   const selector = normalizeCssSelector(mutation.selector);
   if (!selector) return unchanged('invalid-selector');
 
-  const current: NormalizedConfig = idx >= 0 ? normalized[idx] : { urlPattern, selectors: [], updatedAt: 0 };
+  const current: NormalizedConfig = existingEntry ?? { urlPattern, selectors: [], updatedAt: 0 };
   const nextConfig: NormalizedConfig = {
     ...current,
     urlPattern,

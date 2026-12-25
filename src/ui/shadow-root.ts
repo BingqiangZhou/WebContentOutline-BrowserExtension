@@ -1,27 +1,32 @@
-// Single shared closed Shadow DOM root for all injected UI + runtime CSS loading + theme resolution.
+// Single shared closed Shadow DOM root for all injected UI + synchronous inlined CSS + theme resolution.
 
 import { EXTENSION_OWNER, MAX_Z_INDEX, type TocPrefs } from '../utils/constants.js';
 import { debug, safe, watchSystemDarkTheme } from '../utils/core-utils.js';
-
-const TOC_CSS_PATH = 'content-scripts/toc.css';
 
 export type TocThemePref = TocPrefs['theme'];
 
 let _shadowHost: HTMLElement | null = null;
 let _shadowRoot: ShadowRoot | null = null;
-let _initPromise: Promise<ShadowRoot | null> | null = null;
+let _cssText = '';
 let _currentTheme: TocThemePref = 'system';
-let _lifecycleGeneration = 0;
 let _tornDown = false;
 let _disposeThemeWatcher: (() => void) | null = null;
+
+/** Register the Vite-inlined stylesheet text used when mounting the shadow root. */
+export function setTocCssText(css: string): void {
+  _cssText = css;
+}
 
 function parseCssRgb(color: string): [number, number, number, number] | null {
   const m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/.exec(
     String(color || '').trim()
   );
   if (!m) return null;
+  const r = parseFloat(m[1] ?? '');
+  const g = parseFloat(m[2] ?? '');
+  const b = parseFloat(m[3] ?? '');
   const a = m[4] === undefined ? 1 : parseFloat(m[4]);
-  return [parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3]), Number.isFinite(a) ? a : 1];
+  return [r, g, b, Number.isFinite(a) ? a : 1];
 }
 
 function detectHostPageTheme(): 'light' | 'dark' | null {
@@ -94,7 +99,6 @@ export function getDeepActiveElement(): Element | null {
 }
 
 export function disposeTocShadowRoot(): void {
-  _lifecycleGeneration++;
   _tornDown = true;
   detachSystemThemeListener();
   if (_shadowHost?.isConnected) {
@@ -102,59 +106,13 @@ export function disposeTocShadowRoot(): void {
   }
   _shadowHost = null;
   _shadowRoot = null;
-  _initPromise = null;
 }
 
-export function getTocShadowRoot(): Promise<ShadowRoot | null> {
-  if (_shadowRoot) return Promise.resolve(_shadowRoot);
-  if (_initPromise) return _initPromise;
-  const generation = _lifecycleGeneration;
-  _initPromise = (async (): Promise<ShadowRoot | null> => {
-    try {
-      const host = document.createElement('div');
-      host.className = 'toc-shadow-host';
-      host.setAttribute('data-toc-owner', EXTENSION_OWNER);
-      host.style.position = 'fixed';
-      host.style.top = '0';
-      host.style.left = '0';
-      host.style.width = '0';
-      host.style.height = '0';
-      host.style.setProperty('z-index', String(MAX_Z_INDEX), 'important');
-
-      const root = host.attachShadow({ mode: 'closed' });
-      await injectStylesheet(root);
-      if (generation !== _lifecycleGeneration) return null;
-      applyThemeToHost(host, _currentTheme);
-      document.documentElement.appendChild(host);
-      _shadowHost = host;
-      _shadowRoot = root;
-      _tornDown = false;
-      return root;
-    } catch (e) {
-      console.warn('[toc] shadow root init failed:', e);
-      _initPromise = null;
-      return null;
-    }
-  })();
-  return _initPromise;
-}
-
-async function injectStylesheet(root: ShadowRoot): Promise<void> {
-  let cssText = '';
-  try {
-    const url =
-      typeof chrome !== 'undefined' && chrome.runtime?.getURL
-        ? chrome.runtime.getURL(TOC_CSS_PATH)
-        : TOC_CSS_PATH;
-    const res = await fetch(url);
-    cssText = await res.text();
-  } catch (e) {
-    console.warn('[toc] shadow CSS fetch failed:', e);
-  }
-  if (!cssText) return;
+function injectStylesheet(root: ShadowRoot): void {
+  if (!_cssText) return;
   try {
     const sheet = new CSSStyleSheet();
-    sheet.replaceSync(cssText);
+    sheet.replaceSync(_cssText);
     root.adoptedStyleSheets = [sheet];
     return;
   } catch {
@@ -162,9 +120,36 @@ async function injectStylesheet(root: ShadowRoot): Promise<void> {
   }
   try {
     const style = document.createElement('style');
-    style.textContent = cssText;
+    style.textContent = _cssText;
     root.appendChild(style);
   } catch (e) {
     debug('[toc] shadow <style> fallback failed:', e);
+  }
+}
+
+export function getTocShadowRoot(): ShadowRoot | null {
+  if (_shadowRoot) return _shadowRoot;
+  try {
+    const host = document.createElement('div');
+    host.className = 'toc-shadow-host';
+    host.setAttribute('data-toc-owner', EXTENSION_OWNER);
+    host.style.position = 'fixed';
+    host.style.top = '0';
+    host.style.left = '0';
+    host.style.width = '0';
+    host.style.height = '0';
+    host.style.setProperty('z-index', String(MAX_Z_INDEX), 'important');
+
+    const root = host.attachShadow({ mode: 'closed' });
+    injectStylesheet(root);
+    applyThemeToHost(host, _currentTheme);
+    document.documentElement.appendChild(host);
+    _shadowHost = host;
+    _shadowRoot = root;
+    _tornDown = false;
+    return root;
+  } catch (e) {
+    console.warn('[toc] shadow root init failed:', e);
+    return null;
   }
 }

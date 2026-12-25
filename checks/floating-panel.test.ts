@@ -81,12 +81,12 @@ describe('floating-panel component', () => {
     expect(promptsBtn.hidden).toBe(false);
 
     const rows = panelEl.querySelectorAll('.toc-item');
-    expect(rows[0].querySelector('.toc-item-fold')?.hidden).toBe(false);
+    expect(rows[0]?.querySelector('.toc-item-fold')?.hidden).toBe(false);
 
     // Enable promptsOnly: Answer Heading hidden AND fold toggle on Prompt 1 hidden
     panel.setPromptsOnly(true);
-    expect(rows[1].hidden).toBe(true);
-    expect(rows[0].querySelector('.toc-item-fold')?.hidden).toBe(true);
+    expect(rows[1]?.hidden).toBe(true);
+    expect(rows[0]?.querySelector('.toc-item-fold')?.hidden).toBe(true);
 
     panel.remove();
   });

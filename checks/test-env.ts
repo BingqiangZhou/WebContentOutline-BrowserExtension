@@ -82,7 +82,7 @@ export class FakeElement {
     this._connected = v;
   }
 
-  get firstChild() {
+  get firstChild(): FakeElement | FakeTextNode | null {
     return this.childNodes[0] || null;
   }
 
@@ -163,7 +163,7 @@ export class FakeElement {
     if (name === 'class') return this.className || this.attrs.get('class') || null;
     if (name.startsWith('data-')) {
       const camel = name.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
-      if (camel in this.dataset) return this.dataset[camel];
+      if (camel in this.dataset) return this.dataset[camel] ?? null;
     }
     return this.attrs.has(name) ? this.attrs.get(name)! : null;
   }
@@ -428,7 +428,7 @@ function matchSingleSimple(el: FakeElement, part: string): boolean {
     const m = /^([^:]*):not\(([^)]+)\)$/.exec(s);
     if (m) {
       const baseOk = !m[1] || matchSingleSimple(el, m[1]);
-      return baseOk && !matchSingleSimple(el, m[2]);
+      return baseOk && !matchSingleSimple(el, m[2] ?? '');
     }
   }
   let rest = s;
@@ -460,13 +460,13 @@ function matchSingleSimple(el: FakeElement, part: string): boolean {
   // Extract classes and id
   const idMatch = rest.match(/#([A-Za-z0-9_\\:-]+)/);
   if (idMatch) {
-    const expectedId = idMatch[1].replace(/\\/g, '');
+    const expectedId = (idMatch[1] ?? '').replace(/\\/g, '');
     if (el.id !== expectedId) return false;
     rest = rest.replace(idMatch[0], '');
   }
   const classMatches = [...rest.matchAll(/\.([A-Za-z0-9_\\:-]+)/g)];
   for (const cm of classMatches) {
-    const expectedClass = cm[1].replace(/\\/g, '');
+    const expectedClass = (cm[1] ?? '').replace(/\\/g, '');
     if (!el.classList.contains(expectedClass)) return false;
   }
   rest = rest.replace(/\.[A-Za-z0-9_\\:-]+/g, '');
@@ -482,8 +482,7 @@ function tokenizeSelectorChain(selector: string): string[] {
   const tokens: string[] = [];
   let buf = '';
   let bracketDepth = 0;
-  for (let i = 0; i < selector.length; i++) {
-    const ch = selector[i];
+  for (const ch of selector) {
     if (ch === '[') bracketDepth++;
     else if (ch === ']' && bracketDepth > 0) bracketDepth--;
     if (bracketDepth === 0 && ch === '>') {
@@ -509,17 +508,17 @@ function matchChain(el: FakeElement, selector: string): boolean {
   // Walk right-to-left
   let cur: FakeElement | null = el;
   let i = tokens.length - 1;
-  if (!matchSingleSimple(cur, tokens[i])) return false;
+  if (!matchSingleSimple(cur, tokens[i] ?? '')) return false;
   i--;
   while (i >= 0) {
     if (tokens[i] === '>') {
       i--;
       cur = cur?.parentElement || null;
-      if (!cur || !matchSingleSimple(cur, tokens[i])) return false;
+      if (!cur || !matchSingleSimple(cur, tokens[i] ?? '')) return false;
       i--;
     } else {
       let anc: FakeElement | null = cur?.parentElement || null;
-      while (anc && !matchSingleSimple(anc, tokens[i])) anc = anc.parentElement;
+      while (anc && !matchSingleSimple(anc, tokens[i] ?? '')) anc = anc.parentElement;
       if (!anc) return false;
       cur = anc;
       i--;

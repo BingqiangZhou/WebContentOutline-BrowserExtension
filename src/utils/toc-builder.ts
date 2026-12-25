@@ -88,7 +88,8 @@ export function getBoundedText(
     const children = node.childNodes;
     if (!children?.length) continue;
     for (let i = children.length - 1; i >= 0; i--) {
-      stack.push({ node: children[i], depth: depth + 1 });
+      const child = children[i];
+      if (child) stack.push({ node: child, depth: depth + 1 });
     }
   }
   return text;
@@ -137,7 +138,7 @@ function getTocItemLevel(el: Element): number {
     const ariaParsed = ariaLevel ? parseInt(ariaLevel, 10) : NaN;
     if (ariaParsed >= 1 && ariaParsed <= 6) return ariaParsed;
     const match = /^H([1-6])$/.exec(el.tagName || '');
-    if (match) return parseInt(match[1], 10);
+    if (match?.[1]) return parseInt(match[1], 10);
   }
   return 2;
 }
@@ -172,13 +173,16 @@ function collectUniqueCandidates(
   const list = Array.isArray(selectors) ? selectors : [];
   const perSelectorLimit = Math.max(1, Math.floor(TOC_MAX_CANDIDATES / Math.max(1, list.length)));
 
-  for (let i = 0; i < list.length && elements.length < TOC_MAX_CANDIDATES; i++) {
-    const sel = list[i];
+  for (const sel of list) {
+    if (elements.length >= TOC_MAX_CANDIDATES) break;
     try {
       const selectorBudget = Math.min(perSelectorLimit, TOC_MAX_CANDIDATES - elements.length);
       const nodes = collectBySelector(sel, selectorBudget, root);
       const limit = Math.min(nodes.length, selectorBudget);
-      for (let k = 0; k < limit; k++) elements.push(nodes[k]);
+      for (let k = 0; k < limit; k++) {
+        const node = nodes[k];
+        if (node) elements.push(node);
+      }
     } catch (e) {
       debug('[toc] collectBySelector failed:', e);
     }
@@ -447,12 +451,10 @@ function resolveScope(scopeSelector?: string): ResolvedScope {
  * sidebar/footer headings out.
  */
 function isGenericHeadingOnly(selectors: SiteSelector[]): boolean {
-  for (let gi = 0; gi < selectors.length; gi++) {
-    const s = selectors[gi];
+  for (const s of selectors) {
     if (!s) continue;
-    const parts = String(s.expr || '').split(',');
-    for (let pi = 0; pi < parts.length; pi++) {
-      const p = parts[pi].trim().toLowerCase();
+    for (const part of String(s.expr || '').split(',')) {
+      const p = part.trim().toLowerCase();
       if (!p) continue;
       if (!/^(?:h[1-6]|\[role=["']heading["']\])$/.test(p)) return false;
     }
@@ -468,23 +470,25 @@ function dedupeNestedItems<T extends { id: string; el: Element }>(items: T[]): T
   if (!items || items.length <= 1) return items;
   const filtered: T[] = [];
   for (let i = 0; i < items.length; i++) {
-    const elA = items[i] && items[i].el;
+    const itemA = items[i];
+    if (!itemA) continue;
+    const elA = itemA.el;
     let wrapsAnother = false;
     if (elA && typeof elA.contains === 'function') {
       for (let j = 0; j < items.length; j++) {
         if (i === j) continue;
-        const elB = items[j] && items[j].el;
+        const elB = items[j]?.el;
         if (elB && elB !== elA && elA.contains(elB)) {
           wrapsAnother = true;
           break;
         }
       }
     }
-    if (!wrapsAnother) filtered.push(items[i]);
+    if (!wrapsAnother) filtered.push(itemA);
   }
   if (filtered.length !== items.length) {
     for (let k = 0; k < filtered.length; k++) {
-      filtered[k].id = 'toc-item-' + k;
+      filtered[k]!.id = 'toc-item-' + k;
     }
   }
   return filtered;
@@ -498,12 +502,14 @@ function resolveConversationHeadingRoot(
   customItems: Array<{ el: Element }>,
   regionRoot: Element | null
 ): Element | Document | undefined {
-  if (!customItems || customItems.length === 0) return regionRoot || undefined;
+  const firstItem = customItems[0];
+  if (!firstItem) return regionRoot || undefined;
 
   if (customItems.length >= 2) {
+    const lastItem = customItems[customItems.length - 1];
     const lca = safe(() => {
-      const first = customItems[0].el;
-      const last = customItems[customItems.length - 1].el;
+      const first = firstItem.el;
+      const last = lastItem?.el;
       if (!first || !last) return null;
       const ancestors = new Set<Element>();
       let walk: Element | null = first.parentElement;
@@ -521,7 +527,7 @@ function resolveConversationHeadingRoot(
     if (lca) return lca;
   } else {
     const enclosing = safe(() => {
-      let cur = customItems[0].el ? customItems[0].el.parentElement : null;
+      let cur = firstItem.el ? firstItem.el.parentElement : null;
       for (let d = 0; d < 8 && cur && cur !== document.body && cur !== document.documentElement; d++) {
         const tag = String(cur.tagName || '').toLowerCase();
         const role = (cur.getAttribute && cur.getAttribute('role')) || '';
@@ -535,8 +541,8 @@ function resolveConversationHeadingRoot(
   }
 
   if (regionRoot && typeof regionRoot.contains === 'function') {
-    for (let hc = 0; hc < customItems.length; hc++) {
-      if (customItems[hc].el && !regionRoot.contains(customItems[hc].el)) return undefined;
+    for (const item of customItems) {
+      if (item.el && !regionRoot.contains(item.el)) return undefined;
     }
     return regionRoot;
   }
@@ -580,18 +586,18 @@ async function collectCustomItems(
   }
 
   const deduped = dedupeNestedItems(result.items);
-  for (let i = 0; i < deduped.length; i++) {
-    deduped[i].source = 'custom';
-    deduped[i].level = 1;
+  for (const item of deduped) {
+    item.source = 'custom';
+    item.level = 1;
   }
   return { items: deduped, meta: result.meta };
 }
 
 function isDuplicateHeadingForCustom(hItem: TocItem, customItems: TocItem[]): boolean {
-  for (let ck = 0; ck < customItems.length; ck++) {
-    const cEl = customItems[ck].el;
+  for (const cItem of customItems) {
+    const cEl = cItem.el;
     if (!cEl) continue;
-    if (typeof cEl.contains === 'function' && cEl.contains(hItem.el) && customItems[ck].text === hItem.text) {
+    if (typeof cEl.contains === 'function' && cEl.contains(hItem.el) && cItem.text === hItem.text) {
       return true;
     }
     if (typeof hItem.el.contains === 'function' && hItem.el.contains(cEl)) {
@@ -635,14 +641,13 @@ async function mergeSubHeadings(
   if ('aborted' in headingRes) return { aborted: true };
 
   const customElSet = new Set<Element>();
-  for (let ce = 0; ce < customItems.length; ce++) {
-    if (customItems[ce].el) customElSet.add(customItems[ce].el);
+  for (const cItem of customItems) {
+    if (cItem.el) customElSet.add(cItem.el);
   }
 
   const headingItems: TocItem[] = [];
-  for (let hi = 0; hi < headingRes.items.length; hi++) {
-    const hItem = headingRes.items[hi];
-    if (!hItem || !hItem.el) continue;
+  for (const hItem of headingRes.items) {
+    if (!hItem?.el) continue;
     if (maxLvl < 6 && (hItem.level || 2) > maxLvl) continue;
     if (customElSet.has(hItem.el)) continue;
     if (safe(() => !!hItem.el.closest?.(VISUALLY_HIDDEN_HEADING_SEL), false)) continue;
@@ -665,9 +670,9 @@ async function mergeSubHeadings(
     merged = merged.slice(0, TOC_MAX_ITEMS);
     mergedTruncated = true;
   }
-  for (let mi = 0; mi < merged.length; mi++) {
-    merged[mi].id = 'toc-item-' + mi;
-  }
+  merged.forEach((item, mi) => {
+    item.id = 'toc-item-' + mi;
+  });
 
   return {
     items: merged,

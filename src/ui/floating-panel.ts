@@ -319,26 +319,35 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
   const panelTop = document.createElement('div');
   panelTop.className = 'toc-panel-top';
 
-  const itemHasChildren = (index: number) =>
-    index >= 0 && index + 1 < items.length && (items[index + 1].level || 2) > (items[index].level || 2);
+  const itemHasChildren = (index: number) => {
+    const cur = items[index];
+    const next = items[index + 1];
+    return !!(cur && next && (next.level || 2) > (cur.level || 2));
+  };
 
   function itemHasVisibleChildren(index: number): boolean {
-    if (index < 0 || index >= items.length) return false;
-    const curLvl = items[index].level || 2;
+    const cur = items[index];
+    if (!cur) return false;
+    const curLvl = cur.level || 2;
     for (let j = index + 1; j < items.length; j++) {
-      if (promptsOnly && items[j].source === 'custom-heading') continue;
-      return (items[j].level || 2) > curLvl;
+      const candidate = items[j];
+      if (!candidate || (promptsOnly && candidate.source === 'custom-heading')) continue;
+      return (candidate.level || 2) > curLvl;
     }
     return false;
   }
 
   function isHiddenByCollapse(index: number): boolean {
-    let minLvl = items[index].level || 2;
+    const cur = items[index];
+    if (!cur) return false;
+    let minLvl = cur.level || 2;
     for (let i = index - 1; i >= 0; i--) {
-      const lvl = items[i].level || 2;
+      const ancestor = items[i];
+      if (!ancestor) continue;
+      const lvl = ancestor.level || 2;
       if (lvl < minLvl) {
         minLvl = lvl;
-        if (items[i].el && collapsedParents.has(items[i].el)) return true;
+        if (ancestor.el && collapsedParents.has(ancestor.el)) return true;
         if (lvl <= 1) break;
       }
     }
@@ -351,14 +360,15 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
 
   function applyFilter(): void {
     for (let i = 0; i < items.length; i++) {
-      const node = items[i]._node;
-      if (!node) continue;
-      node.hidden = !isItemShown(items[i], i);
+      const item = items[i];
+      const node = item?._node;
+      if (!item || !node) continue;
+      node.hidden = !isItemShown(item, i);
       const hasChild = itemHasVisibleChildren(i);
       const foldEl = node.querySelector?.('.toc-item-fold') as HTMLElement | null;
       if (foldEl) foldEl.hidden = !hasChild;
       node.classList.toggle('toc-item-has-children', hasChild);
-      node.classList.toggle('toc-item-collapsed', hasChild && !!items[i].el && collapsedParents.has(items[i].el));
+      node.classList.toggle('toc-item-collapsed', hasChild && !!item.el && collapsedParents.has(item.el));
     }
     const hasSubToggle = !listHidden && items.some((it) => it.source === 'custom-heading');
     if (promptsBtn) {
@@ -372,7 +382,8 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
 
   function nextVisibleIndex(from: number, dir: number): number {
     for (let i = from + dir; i >= 0 && i < items.length; i += dir) {
-      if (isItemShown(items[i], i)) return i;
+      const item = items[i];
+      if (item && isItemShown(item, i)) return i;
     }
     return -1;
   }
@@ -421,7 +432,7 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
 
   function syncFoldMarkers(): void {
     for (let i = 0; i < items.length; i++) {
-      const node = items[i]._node;
+      const node = items[i]?._node;
       if (!node) continue;
       const hasChild = itemHasChildren(i);
       const existingFold = node.querySelector?.('.toc-item-fold') ?? null;
@@ -443,6 +454,7 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     const frag = document.createDocumentFragment();
     for (let index = startIndex; index < items.length; index++) {
       const item = items[index];
+      if (!item) continue;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'toc-item';
@@ -551,10 +563,12 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
         e.preventDefault();
         const cur = currentIndex >= 0 ? currentIndex : 0;
         let step: number;
+        const first = items[0];
+        const last = items[items.length - 1];
         if (key === 'ArrowDown') step = nextVisibleIndex(cur, 1);
         else if (key === 'ArrowUp') step = nextVisibleIndex(cur, -1);
-        else if (key === 'Home') step = isItemShown(items[0], 0) ? 0 : nextVisibleIndex(0, 1);
-        else step = isItemShown(items[items.length - 1], items.length - 1) ? items.length - 1 : nextVisibleIndex(items.length - 1, -1);
+        else if (key === 'Home') step = first && isItemShown(first, 0) ? 0 : nextVisibleIndex(0, 1);
+        else step = last && isItemShown(last, items.length - 1) ? items.length - 1 : nextVisibleIndex(items.length - 1, -1);
         if (step < 0) return;
         setActiveIndex(step);
         items[step]?._node?.focus({ preventScroll: false });
@@ -626,10 +640,13 @@ export function renderFloatingPanel(opts: FloatingPanelOpts) {
     for (let i = 0; i < items.length; i++) {
       const prev = items[i];
       const next = newItems[i];
-      if (!next || next.el !== prev.el || next.text !== prev.text || next.level !== prev.level) return false;
+      if (!prev || !next || next.el !== prev.el || next.text !== prev.text || next.level !== prev.level) return false;
     }
     const prevLen = items.length;
-    for (let c = 0; c < prevLen; c++) newItems[c]._node = items[c]._node;
+    for (let c = 0; c < prevLen; c++) {
+      const nextItem = newItems[c];
+      if (nextItem) nextItem._node = items[c]?._node;
+    }
     items = newItems;
     currentTocMeta = newTocMeta;
     renderItemButtonsFrom(prevLen);

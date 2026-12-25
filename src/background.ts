@@ -17,7 +17,9 @@ import {
   isSupportedBackupVersion,
   isSameOriginPattern,
 } from './shared/primitives.js';
+import type { PublicPath } from 'wxt/browser';
 import { STORAGE_KEYS, MAP_MAX_KEYS, MAX_CONFIG_SITES } from './utils/constants.js';
+import { msgOr } from './utils/core-utils.js';
 import { TOC_MESSAGE, type TocRequest } from './shared/messages.js';
 
 const CONTENT_SCRIPTS = ['content-scripts/toc.js'];
@@ -32,14 +34,20 @@ function bgWarn(e: unknown): void {
   }
 }
 
-function getIconPathMap(enabled: boolean): Record<string, string> {
-  const base = enabled ? 'icons/png/toc-enabled' : 'icons/png/toc-disabled';
-  return {
-    '16': `/${base}-16.png`,
-    '32': `/${base}-32.png`,
-    '48': `/${base}-48.png`,
-    '128': `/${base}-128.png`,
-  };
+function getIconPathMap(enabled: boolean): Record<string, PublicPath> {
+  return enabled
+    ? {
+        '16': '/icons/png/toc-enabled-16.png',
+        '32': '/icons/png/toc-enabled-32.png',
+        '48': '/icons/png/toc-enabled-48.png',
+        '128': '/icons/png/toc-enabled-128.png',
+      }
+    : {
+        '16': '/icons/png/toc-disabled-16.png',
+        '32': '/icons/png/toc-disabled-32.png',
+        '48': '/icons/png/toc-disabled-48.png',
+        '128': '/icons/png/toc-disabled-128.png',
+      };
 }
 
 export function createBackgroundService() {
@@ -243,8 +251,8 @@ export function createBackgroundService() {
     }
     try {
       const title = enabled
-        ? (chrome.i18n.getMessage('titleEnabled') || 'Web TOC: Enabled (click to disable)')
-        : (chrome.i18n.getMessage('titleDisabled') || 'Web TOC: Disabled (click to enable)');
+        ? msgOr('titleEnabled', 'Web TOC: Enabled (click to disable)')
+        : msgOr('titleDisabled', 'Web TOC: Disabled (click to enable)');
       await chrome.action.setTitle({ tabId, title });
     } catch (e) {
       bgWarn(e);
@@ -413,7 +421,7 @@ export function createBackgroundService() {
     try {
       await chrome.action.setIcon({ path: getIconPathMap(false) });
       await chrome.action.setTitle({
-        title: chrome.i18n.getMessage('titleDisabled') || 'Web TOC: Disabled (click to enable)',
+        title: msgOr('titleDisabled', 'Web TOC: Disabled (click to enable)'),
       });
     } catch (e) {
       console.warn('[toc] setGlobalDefaultIcon failed:', e);
