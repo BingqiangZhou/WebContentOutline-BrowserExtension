@@ -4,12 +4,13 @@ All notable changes to the Web TOC Assistant extension will be documented in thi
 
 **[中文版本 / Chinese Version](CHANGELOG_CN.md)**
 
-[Table of Contents](#table-of-contents) • [Latest](#200---2026-12-21)
+[Table of Contents](#table-of-contents) • [Latest](#201---2026-12-26)
 
 ---
 
 ## Table of Contents
 
+- [2.0.1](#201---2026-12-26) - 2026-12-26
 - [2.0.0](#200---2026-12-21) - 2026-12-21
 - [1.12.0](#1120---2026-09-04) - 2026-09-04
 - [1.11.1](#1111---2026-06-13) - 2026-06-13
@@ -47,6 +48,35 @@ All notable changes to the Web TOC Assistant extension will be documented in thi
 - [0.2.0](#020---2026-01-15) - 2026-01-15
 - [0.1.1](#011---2025-09-15) - 2025-09-15
 - [0.1.0](#010---2025-09-14) - 2025-09-14
+
+---
+
+## [2.0.1] - 2026-12-26
+
+A stability and maintenance release: more reliable outline detection and ordering, hardened backup import/export, and a modernized toolchain. No new user-facing features.
+
+### 🔧 Changed
+- **Backup Export/Import**
+  - Backups now include the saved edge dock position/state, validate the schema version, and cap imports at 1 MB with structure checks. Backups from 2.0.0 remain importable.
+- **Stricter Broad-Selector Protection**
+  - Bare tag-universal selector chains such as `div *`, `div > *`, and `* *` are now rejected when picking or saving selectors; anchored selectors such as `#id > *` and `.cls *` remain allowed.
+- **Empty-Outline Hint**
+  - Clarified the empty-state message to suggest refreshing the page or picking elements.
+- **Privacy Policy & Store Copy**
+  - The privacy policy now covers the scripting permission, the element picker, and local backup files; store descriptions no longer name third-party sites and reduce repeated keywords.
+
+### 🐛 Fixed
+- **Late-Rendered Content Detection**
+  - The full-page fallback region is cached for only 2 seconds, so content rendered later on the same URL is detected instead of being locked out.
+- **Cross-Shadow-DOM / iframe Ordering**
+  - Outline items from different shadow roots and same-origin iframes are now sorted in a strict, consistent document order.
+
+### ⚡ Technical Improvements
+- **Lower Rebuild Overhead**
+  - The DOM watcher reacts only to mutations touching headings, custom items, or the scope container (failing open on invalid selectors), and shadow-root scans are briefly memoized.
+- **Code Health & Tooling**
+  - Added ESLint, split persisted site config from runtime build options, deduplicated shared helpers, simplified the shadow-root CSS (now Vite-inlined), and enabled strict WXT/TypeScript types.
+  - Upgraded WXT 0.21, Vite 8, Vitest 5, ESLint 10, `@types/chrome` 0.3 and the CI/release Node version to 26; expanded unit tests (93 passing) and tightened the release workflow checks.
 
 ---
 
