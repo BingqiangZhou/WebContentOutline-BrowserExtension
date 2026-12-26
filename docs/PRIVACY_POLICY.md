@@ -13,6 +13,8 @@ Scripting: Used to dynamically inject the bundled local content script only into
 
 Storage: Used to save your preferences and rules locally in your browser (per-site enable/disable state, picked CSS selectors and optional area scopes, edge dock position/state, and global preferences).
 
+Local backup (Options page): When you click Export, the Extension asks your browser to save a JSON file to your device containing your settings (enabled sites, picked CSS selectors and area scopes, edge dock position/state, and global preferences). Import only reads a JSON file that you select on your device. These files are never uploaded anywhere by the Extension; because they list the sites you have enabled, please keep them private.
+
 3. Third-Party Services
 The Extension does not use any third-party analytics or tracking services.
 
