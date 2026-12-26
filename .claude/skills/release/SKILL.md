@@ -40,11 +40,12 @@ Choose commit type based on the changes: `feat` for new features, `fix` for bug 
 Validate the committed code before starting the release process:
 
 ```bash
+npm run lint
 npm run typecheck
 npm test
 ```
 
-If typecheck or tests fail, stop and report the errors. Ask the user to fix the issues before proceeding with the release.
+If lint, typecheck, or tests fail, stop and report the errors. Ask the user to fix the issues before proceeding with the release.
 
 ## Step 4: Analyze Changes Since Last Release
 
@@ -139,12 +140,17 @@ npm run release:build
 ```
 
 The build script:
-- Runs TypeScript typecheck
-- Runs Vitest
+- Runs ESLint (`npm run lint`)
+- Runs TypeScript typecheck (`npm run typecheck`)
+- Runs Vitest (`npm run test`)
 - Builds the Chrome MV3 extension with WXT into `.output/chrome-mv3/`
 - Creates the zip at `.output/webtoc-assistant-v{VERSION}.zip` (or `.output/webtoc-assistant-v{VERSION}-dev.zip` on non-main branches)
 
-If build fails, stop and fix errors before proceeding.
+If build fails, stop and fix errors before proceeding. Also run the real-browser smoke suite against `.output/chrome-mv3`:
+
+```bash
+npm run test:browser
+```
 
 ## Step 9: Verify Build Output
 
@@ -156,16 +162,16 @@ unzip -l .output/webtoc-assistant-v${VERSION}.zip | head -20
 
 Verify:
 1. Zip exists and file size is reasonable (~50-100 KB)
-2. Contains expected runtime files: `manifest.json`, `background.js`, `content-scripts/toc.js`, `content-scripts/toc.css`, `_locales/`, `icons/`
-3. Does NOT contain dev/source files: `wxt.config.ts`, `entrypoints/`, `src/`, `.claude/`, `node_modules/`, `.output/`, `.gitignore`
+2. Contains expected runtime files: `manifest.json`, `background.js`, `content-scripts/toc.js`, `options.html`, `_locales/`, `icons/`
+3. Does NOT contain `content-scripts/toc.css` (CSS is Vite-inlined into `content-scripts/toc.js`) or dev/source files: `wxt.config.ts`, `entrypoints/`, `src/`, `.claude/`, `node_modules/`, `.output/`, `.gitignore`
 
-Also inspect the generated manifest:
+Also inspect the generated manifest (the repo uses `"type": "module"`, so use ESM):
 
 ```bash
-node -e "const m=require('./.output/chrome-mv3/manifest.json'); console.log(JSON.stringify({version:m.version, permissions:m.permissions, host_permissions:m.host_permissions, background:m.background, content_scripts:m.content_scripts}, null, 2))"
+node --input-type=module -e "import fs from 'node:fs'; const m=JSON.parse(fs.readFileSync('./.output/chrome-mv3/manifest.json','utf8')); console.log(JSON.stringify({version:m.version, permissions:m.permissions, host_permissions:m.host_permissions, background:m.background, content_scripts:m.content_scripts, web_accessible_resources:m.web_accessible_resources}, null, 2))"
 ```
 
-Expected: `version` matches `${VERSION}`, background is `background.js`, and `content_scripts` is absent because the extension dynamically injects the WXT-built content script only for enabled sites.
+Expected: `version` matches `${VERSION}`, `background.service_worker` is `background.js`, and both `content_scripts` and `web_accessible_resources` are absent because the extension dynamically injects the self-contained WXT-built content script (with inlined CSS) only for enabled sites.
 
 ## Step 10: Commit, Tag, and Push
 

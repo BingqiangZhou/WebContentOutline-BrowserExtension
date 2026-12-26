@@ -1,5 +1,5 @@
-import { msg, isValidCssSelector } from '../utils/core-utils.js';
-import { buildTocItems } from '../utils/toc-builder.js';
+import { msgOr, isValidCssSelector, safe } from '../utils/core-utils.js';
+import { buildTocItems, type TocBuildResult } from '../utils/toc-builder.js';
 import { EXTENSION_OWNER, MAX_Z_INDEX } from '../utils/constants.js';
 import { createOverlayDialog } from './overlay-dialog.js';
 
@@ -39,11 +39,6 @@ export interface ShowScopePickerResultOptions {
   onRepick?: () => void;
 }
 
-function labelOr(key: string, fallback: string, subs?: string | string[]): string {
-  const val = msg(key, subs);
-  return val && val !== key ? val : fallback;
-}
-
 function drawOverlayBoxes(
   previewOverlays: HTMLDivElement[],
   elements: Element[],
@@ -66,15 +61,18 @@ function drawOverlayBoxes(
         `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;box-sizing:border-box;`;
       document.documentElement.appendChild(boxEl);
       previewOverlays.push(boxEl);
-    } catch {}
+    } catch {
+      // Skip host elements whose geometry cannot be measured
+    }
   }
 }
 
 function renderSampleRows(container: HTMLElement, items: Array<{ text: string }>): void {
   container.replaceChildren();
   let shown = 0;
-  for (let s = 0; s < items.length && shown < CFG.PREVIEW_SAMPLES_MAX; s++) {
-    const txt = String(items[s].text || '').trim();
+  for (const item of items) {
+    if (shown >= CFG.PREVIEW_SAMPLES_MAX) break;
+    const txt = String(item.text || '').trim();
     if (!txt) continue;
     const row = document.createElement('div');
     row.className = 'toc-picker-sample';
@@ -94,11 +92,12 @@ function createPickerPreviewDialog(title: string, saveLabel: string) {
 
   function clearPreviewHighlights() {
     if (previewAbort) {
-      try { previewAbort.abort(); } catch {}
+      const prev = previewAbort;
+      safe(() => prev.abort());
       previewAbort = null;
     }
     for (const overlay of previewOverlays) {
-      try { overlay.remove(); } catch {}
+      safe(() => overlay.remove());
     }
     previewOverlays = [];
   }
@@ -141,7 +140,7 @@ function createPickerPreviewDialog(title: string, saveLabel: string) {
   btnClose.type = 'button';
   btnClose.className = 'toc-btn';
   btnClose.dataset.act = 'close';
-  btnClose.textContent = labelOr('buttonClose', 'Close');
+  btnClose.textContent = msgOr('buttonClose', 'Close');
   btnClose.setAttribute('aria-label', btnClose.textContent);
 
   actions.append(btnSave, btnClose);
@@ -155,7 +154,7 @@ function createPickerPreviewDialog(title: string, saveLabel: string) {
   }
 
   function showInvalid() {
-    matchCountEl.textContent = labelOr('errorInvalidSelector', 'Invalid selector.');
+    matchCountEl.textContent = msgOr('errorInvalidSelector', 'Invalid selector.');
     matchCountEl.classList.add('toc-picker-match-invalid');
   }
 
@@ -196,8 +195,8 @@ export function showPickerResult(
   opts?: ShowPickerResultOptions
 ) {
   const ui = createPickerPreviewDialog(
-    labelOr('pickerConfirmTitle', 'Confirm TOC Elements'),
-    labelOr('buttonSaveAsConfig', 'Save config')
+    msgOr('pickerConfirmTitle', 'Confirm TOC Elements'),
+    msgOr('buttonSaveAsConfig', 'Save config')
   );
 
   // Deduplicated candidate list for visual scope switching
@@ -233,7 +232,7 @@ export function showPickerResult(
     btnRepick.type = 'button';
     btnRepick.className = 'toc-btn toc-btn-subtle';
     btnRepick.dataset.act = 'repick';
-    btnRepick.textContent = labelOr('pickerRepick', 'Re-pick');
+    btnRepick.textContent = msgOr('pickerRepick', 'Re-pick');
     ui.refineRow.appendChild(btnRepick);
   }
   if (ui.refineRow.children.length > 0) ui.body.appendChild(ui.refineRow);
@@ -257,7 +256,7 @@ export function showPickerResult(
     btnClearScope.type = 'button';
     btnClearScope.className = 'toc-btn toc-btn-clear';
     btnClearScope.dataset.act = 'clear-scope';
-    btnClearScope.textContent = labelOr('pickerClearScope', 'Clear');
+    btnClearScope.textContent = msgOr('pickerClearScope', 'Clear');
     scopeBtns.append(btnPickScope, btnClearScope);
     scopeRow.append(scopeStatusEl, scopeBtns);
     ui.body.appendChild(scopeRow);
@@ -267,16 +266,16 @@ export function showPickerResult(
     if (btnCycleScope) {
       const cur = candidateIndex + 1;
       const total = candidateList.length;
-      btnCycleScope.textContent = labelOr('pickerSwitchScope', `Adjust scope (${cur}/${total})`, [String(cur), String(total)]);
+      btnCycleScope.textContent = msgOr('pickerSwitchScope', `Adjust scope (${cur}/${total})`, [String(cur), String(total)]);
     }
     if (scopeRow.parentNode) {
       if (currentScopeSelector) {
-        scopeStatusEl.textContent = labelOr('pickerScopeBound', 'Conversation area set');
-        if (btnPickScope) btnPickScope.textContent = labelOr('pickerRepickScope', 'Re-pick area');
+        scopeStatusEl.textContent = msgOr('pickerScopeBound', 'Conversation area set');
+        if (btnPickScope) btnPickScope.textContent = msgOr('pickerRepickScope', 'Re-pick area');
         if (btnClearScope) btnClearScope.hidden = false;
       } else {
-        scopeStatusEl.textContent = labelOr('pickerScopeAutoHint', 'Headings auto-scoped; pick area if extra headings appear');
-        if (btnPickScope) btnPickScope.textContent = labelOr('pickerPickScope', 'Pick area');
+        scopeStatusEl.textContent = msgOr('pickerScopeAutoHint', 'Headings auto-scoped; pick area if extra headings appear');
+        if (btnPickScope) btnPickScope.textContent = msgOr('pickerPickScope', 'Pick area');
         if (btnClearScope) btnClearScope.hidden = true;
       }
     }
@@ -304,28 +303,28 @@ export function showPickerResult(
         {
           selectors: [{ type: 'css', expr }],
           scopeSelector: scopeExpr || undefined,
-          maxHeadingLevel: opts?.maxHeadingLevel,
         },
-        ac.signal
+        {
+          maxHeadingLevel: opts?.maxHeadingLevel,
+          signal: ac.signal,
+        }
       )
     )
-      .then((res: any) => {
-        if (!ui.isCurrentRun(ac) || !res || res.aborted) return;
-        const matchedItems: Array<{ el: Element; text: string; source?: string }> = Array.isArray(res.items)
-          ? res.items
-          : [];
+      .then((res: TocBuildResult) => {
+        if (!ui.isCurrentRun(ac) || !res || 'aborted' in res) return;
+        const matchedItems = res.items;
         const pickedItems = matchedItems.filter((it) => it && it.source !== 'custom-heading');
 
-        if (typeof res.meta?.customCount === 'number') {
+        if (typeof res.meta.customCount === 'number') {
           const cCount = String(res.meta.customCount);
           const hCount = String(res.meta.headingCount || 0);
-          ui.matchCountEl.textContent = labelOr(
+          ui.matchCountEl.textContent = msgOr(
             'pickerMatchCountWithHeadings',
             `Matched ${cCount} selected + ${hCount} headings`,
             [cCount, hCount]
           );
         } else {
-          ui.matchCountEl.textContent = labelOr(
+          ui.matchCountEl.textContent = msgOr(
             'pickerMatchCount',
             `Matched ${matchedItems.length} elements`,
             String(matchedItems.length)
@@ -346,7 +345,7 @@ export function showPickerResult(
     if (act === 'close') { ui.close(); return; }
     if (act === 'cycle-candidate' && candidateList.length > 1) {
       candidateIndex = (candidateIndex + 1) % candidateList.length;
-      currentSelector = candidateList[candidateIndex].selector;
+      currentSelector = candidateList[candidateIndex]?.selector || '';
       updatePreview();
       return;
     }
@@ -386,8 +385,8 @@ export function showScopePickerResult(
   opts?: ShowScopePickerResultOptions
 ) {
   const ui = createPickerPreviewDialog(
-    labelOr('pickerConfirmScopeTitle', 'Confirm Conversation Area'),
-    labelOr('buttonSaveArea', 'Save area')
+    msgOr('pickerConfirmScopeTitle', 'Confirm Conversation Area'),
+    msgOr('buttonSaveArea', 'Save area')
   );
 
   const candidateList = Array.isArray(candidates) ? candidates.filter((c) => !!(c?.selector && c.selector.trim())) : [];
@@ -406,7 +405,7 @@ export function showScopePickerResult(
     btnRepick.type = 'button';
     btnRepick.className = 'toc-btn toc-btn-subtle';
     btnRepick.dataset.act = 'repick';
-    btnRepick.textContent = labelOr('pickerRepickScope', 'Re-pick area');
+    btnRepick.textContent = msgOr('pickerRepickScope', 'Re-pick area');
     ui.refineRow.appendChild(btnRepick);
   }
   if (ui.refineRow.children.length > 0) ui.body.appendChild(ui.refineRow);
@@ -418,7 +417,7 @@ export function showScopePickerResult(
     if (btnCycleArea) {
       const cur = candidateIndex + 1;
       const total = candidateList.length;
-      btnCycleArea.textContent = labelOr('pickerSwitchArea', `Switch area (${cur}/${total})`, [String(cur), String(total)]);
+      btnCycleArea.textContent = msgOr('pickerSwitchArea', `Switch area (${cur}/${total})`, [String(cur), String(total)]);
     }
 
     const scopeExpr = currentScope();
@@ -428,7 +427,7 @@ export function showScopePickerResult(
     }
     ui.clearInvalid();
 
-    let scopeEl: Element | null = null;
+    let scopeEl: Element | null;
     try { scopeEl = document.querySelector(scopeExpr); } catch { scopeEl = null; }
     if (scopeEl) ui.highlight([scopeEl], 1, '#0d9488', 'rgba(13,148,136,0.09)');
 
@@ -437,22 +436,24 @@ export function showScopePickerResult(
         {
           selectors: Array.isArray(opts?.existingSelectors) ? opts!.existingSelectors : [],
           scopeSelector: scopeExpr,
-          maxHeadingLevel: opts?.maxHeadingLevel,
         },
-        ac.signal
+        {
+          maxHeadingLevel: opts?.maxHeadingLevel,
+          signal: ac.signal,
+        }
       )
     )
-      .then((res: any) => {
-        if (!ui.isCurrentRun(ac) || !res || res.aborted) return;
-        const matchedItems: Array<{ el: Element; text: string }> = Array.isArray(res.items) ? res.items : [];
-        if (typeof res.meta?.customCount === 'number') {
-          ui.matchCountEl.textContent = labelOr(
+      .then((res: TocBuildResult) => {
+        if (!ui.isCurrentRun(ac) || !res || 'aborted' in res) return;
+        const matchedItems = res.items;
+        if (typeof res.meta.customCount === 'number') {
+          ui.matchCountEl.textContent = msgOr(
             'pickerMatchCountWithHeadings',
             `Matched ${res.meta.customCount} selected + ${res.meta.headingCount || 0} headings`,
             [String(res.meta.customCount), String(res.meta.headingCount || 0)]
           );
         } else {
-          ui.matchCountEl.textContent = labelOr(
+          ui.matchCountEl.textContent = msgOr(
             'pickerScopeMatchCount',
             `Found ${matchedItems.length} headings in this area`,
             String(matchedItems.length)
@@ -543,14 +544,14 @@ export function createElementPicker(
   const hintSpan = document.createElement('span');
   const defaultHint =
     mode === 'scope'
-      ? labelOr('pickerHintScope', 'Click the conversation or content area · ↑ expand / ↓ shrink · Esc cancel')
-      : labelOr('pickerHintPrimary', 'Click a prompt or heading to build TOC · ↑↓ adjust level · Esc cancel');
+      ? msgOr('pickerHintScope', 'Click the conversation or content area · ↑ expand / ↓ shrink · Esc cancel')
+      : msgOr('pickerHintPrimary', 'Click a prompt or heading to build TOC · ↑↓ adjust level · Esc cancel');
   hintSpan.textContent = opts?.hintText || defaultHint;
   hintSpan.style.cssText = 'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
   const cancelBannerBtn = document.createElement('button');
   cancelBannerBtn.type = 'button';
   cancelBannerBtn.dataset.tocPickerCancel = '1';
-  cancelBannerBtn.textContent = labelOr('buttonCancel', 'Cancel');
+  cancelBannerBtn.textContent = msgOr('buttonCancel', 'Cancel');
   cancelBannerBtn.style.cssText =
     'pointer-events:auto;cursor:pointer;border:1px solid rgba(255,255,255,0.24);background:rgba(255,255,255,0.12);color:#fff;border-radius:999px;padding:3px 11px;font:500 12px/1.35 inherit;flex:0 0 auto;';
   banner.append(dot, hintSpan, cancelBannerBtn);
@@ -576,7 +577,7 @@ export function createElementPicker(
 
   function resolveNonUiElement(el: HTMLElement | null, x: number, y: number): HTMLElement | null {
     if (!isUiElement(el)) return el;
-    try {
+    return safe(() => {
       const stack = typeof document.elementsFromPoint === 'function'
         ? document.elementsFromPoint(x, y)
         : [document.elementFromPoint(x, y)];
@@ -584,8 +585,8 @@ export function createElementPicker(
         const node = getElementNode(raw as Node);
         if (node && !isUiElement(node) && node !== highlight && node !== banner) return node;
       }
-    } catch {}
-    return null;
+      return null;
+    }, null);
   }
 
   function box(el: HTMLElement): void {

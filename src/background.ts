@@ -13,13 +13,16 @@ import {
   isPlainObject,
   normalizeConfigs,
   normalizePrefs,
+  normalizeBadgePosMap,
+  isSupportedBackupVersion,
   isSameOriginPattern,
 } from './shared/primitives.js';
-import { STORAGE_KEYS, MAP_MAX_KEYS } from './utils/constants.js';
+import type { PublicPath } from 'wxt/browser';
+import { STORAGE_KEYS, MAP_MAX_KEYS, MAX_CONFIG_SITES } from './utils/constants.js';
+import { msgOr } from './utils/core-utils.js';
 import { TOC_MESSAGE, type TocRequest } from './shared/messages.js';
 
 const CONTENT_SCRIPTS = ['content-scripts/toc.js'];
-const BG_MAX_CONFIG_SITES = 200;
 
 function isHttpUrl(url: string | undefined): boolean {
   return !!(url && /^https?:\/\//i.test(url));
@@ -31,14 +34,20 @@ function bgWarn(e: unknown): void {
   }
 }
 
-function getIconPathMap(enabled: boolean): Record<string, string> {
-  const base = enabled ? 'icons/png/toc-enabled' : 'icons/png/toc-disabled';
-  return {
-    '16': `/${base}-16.png`,
-    '32': `/${base}-32.png`,
-    '48': `/${base}-48.png`,
-    '128': `/${base}-128.png`,
-  };
+function getIconPathMap(enabled: boolean): Record<string, PublicPath> {
+  return enabled
+    ? {
+        '16': '/icons/png/toc-enabled-16.png',
+        '32': '/icons/png/toc-enabled-32.png',
+        '48': '/icons/png/toc-enabled-48.png',
+        '128': '/icons/png/toc-enabled-128.png',
+      }
+    : {
+        '16': '/icons/png/toc-disabled-16.png',
+        '32': '/icons/png/toc-disabled-32.png',
+        '48': '/icons/png/toc-disabled-48.png',
+        '128': '/icons/png/toc-disabled-128.png',
+      };
 }
 
 export function createBackgroundService() {
@@ -101,7 +110,7 @@ export function createBackgroundService() {
     enabled: boolean
   ): Promise<{ ok: boolean; enabled: boolean; error: Error | null }> {
     if (!origin) return { ok: false, enabled: false, error: null };
-    return serializedWrite('tocSiteEnabledMap', async () => {
+    return serializedWrite(STORAGE_KEYS.SITE_ENABLE_MAP, async () => {
       const map = await getEnabledMap();
       const prev = map[origin] === true;
       touchObjectKey(map, origin, !!enabled);
@@ -116,7 +125,7 @@ export function createBackgroundService() {
     origin: string
   ): Promise<{ ok: boolean; removed: boolean; error: Error | null }> {
     if (!origin) return { ok: false, removed: false, error: null };
-    return serializedWrite('tocSiteEnabledMap', async () => {
+    return serializedWrite(STORAGE_KEYS.SITE_ENABLE_MAP, async () => {
       const map = await getEnabledMap();
       if (!Object.prototype.hasOwnProperty.call(map, origin)) {
         return { ok: true, removed: false, error: null };
@@ -135,12 +144,12 @@ export function createBackgroundService() {
     scopeSelector?: string | null;
   }) {
     const key = STORAGE_KEYS.TOC_CONFIGS;
-    return serializedWrite('tocConfigs', async () => {
+    return serializedWrite(key, async () => {
       try {
         if (!chrome?.storage?.local) return { ok: false, reason: 'storage-unavailable' };
         const stored = await chrome.storage.local.get([key]);
         const result = applyTocConfigMutation(stored[key] || [], mutation, Date.now(), {
-          maxSites: BG_MAX_CONFIG_SITES,
+          maxSites: MAX_CONFIG_SITES,
           maxSelectorsPerSite: 1,
         });
         if (!result.ok || !result.changed) return result;
@@ -190,6 +199,7 @@ export function createBackgroundService() {
 
   async function importBackupData(data: Record<string, unknown>): Promise<{ ok: boolean; reason?: string }> {
     if (!isPlainObject(data)) return { ok: false, reason: 'invalid-data' };
+    if (!isSupportedBackupVersion(data.version)) return { ok: false, reason: 'unsupported-version' };
     try {
       if (!chrome?.storage?.local) return { ok: false, reason: 'storage-unavailable' };
       if (isPlainObject(data.tocSiteEnabledMap)) {
@@ -200,17 +210,17 @@ export function createBackgroundService() {
           cleanMap[origin] = v === true;
         }
         pruneObjectToLimit(cleanMap, MAP_MAX_KEYS);
-        await serializedWrite('tocSiteEnabledMap', async () => {
+        await serializedWrite(STORAGE_KEYS.SITE_ENABLE_MAP, async () => {
           const res = await saveEnabledMap(cleanMap);
           if (!res.ok) throw res.error || new Error('saveEnabledMap failed');
         });
       }
       if (Array.isArray(data.tocConfigs)) {
         const cleanConfigs = normalizeConfigs(data.tocConfigs, {
-          maxSites: BG_MAX_CONFIG_SITES,
+          maxSites: MAX_CONFIG_SITES,
           maxSelectorsPerSite: 1,
         });
-        await serializedWrite('tocConfigs', async () => {
+        await serializedWrite(STORAGE_KEYS.TOC_CONFIGS, async () => {
           await chrome.storage.local.set({ [STORAGE_KEYS.TOC_CONFIGS]: cleanConfigs });
         });
       }
@@ -218,6 +228,12 @@ export function createBackgroundService() {
         const cleanPrefs = normalizePrefs(data.tocPrefs);
         await serializedWrite(STORAGE_KEYS.TOC_PREFS, async () => {
           await chrome.storage.local.set({ [STORAGE_KEYS.TOC_PREFS]: cleanPrefs });
+        });
+      }
+      if (isPlainObject(data.tocBadgePosMap)) {
+        const cleanBadgeMap = normalizeBadgePosMap(data.tocBadgePosMap, MAP_MAX_KEYS);
+        await serializedWrite(STORAGE_KEYS.BADGE_POS_MAP, async () => {
+          await chrome.storage.local.set({ [STORAGE_KEYS.BADGE_POS_MAP]: cleanBadgeMap });
         });
       }
       return { ok: true };
@@ -230,17 +246,23 @@ export function createBackgroundService() {
   async function setTabIcon(tabId: number, enabled: boolean, url?: string): Promise<void> {
     try {
       await chrome.action.setIcon({ tabId, path: getIconPathMap(enabled) });
-    } catch (_) {}
+    } catch (e) {
+      bgWarn(e);
+    }
     try {
       const title = enabled
-        ? (chrome.i18n.getMessage('titleEnabled') || 'Web TOC: Enabled (click to disable)')
-        : (chrome.i18n.getMessage('titleDisabled') || 'Web TOC: Disabled (click to enable)');
+        ? msgOr('titleEnabled', 'Web TOC: Enabled (click to disable)')
+        : msgOr('titleDisabled', 'Web TOC: Disabled (click to enable)');
       await chrome.action.setTitle({ tabId, title });
-    } catch (_) {}
+    } catch (e) {
+      bgWarn(e);
+    }
     if (enabled || url !== undefined) {
       try {
         await chrome.action.setBadgeText({ tabId, text: '' });
-      } catch (_) {}
+      } catch (e) {
+        bgWarn(e);
+      }
     }
   }
 
@@ -251,10 +273,12 @@ export function createBackgroundService() {
       try {
         const t = await chrome.tabs.get(tabId);
         finalUrl = t?.url || '';
-      } catch (_) {}
+      } catch (e) {
+        bgWarn(e);
+      }
     }
     if (!finalUrl || !isHttpUrl(finalUrl)) {
-      try { await setTabIcon(tabId, false); } catch (_) {}
+      try { await setTabIcon(tabId, false); } catch (e) { bgWarn(e); }
       return;
     }
     try {
@@ -265,7 +289,7 @@ export function createBackgroundService() {
     }
   }
 
-  async function sendTabMessage(tabId: number, msg: TocRequest): Promise<any> {
+  async function sendTabMessage(tabId: number, msg: TocRequest): Promise<unknown> {
     try {
       return await chrome.tabs.sendMessage(tabId, msg);
     } catch {
@@ -275,7 +299,7 @@ export function createBackgroundService() {
 
   async function pingContentScript(tabId: number): Promise<boolean> {
     const res = await sendTabMessage(tabId, { type: TOC_MESSAGE.PING });
-    return !!(res && res.ok);
+    return !!(res && typeof res === 'object' && 'ok' in res && (res as { ok?: unknown }).ok);
   }
 
   async function injectIntoTab(tabId: number): Promise<boolean> {
@@ -331,7 +355,9 @@ export function createBackgroundService() {
             if (enabled && t.url) await ensureContentScript(t.id, t.url);
             await sendTabMessage(t.id, { type: TOC_MESSAGE.UPDATE_ENABLED, enabled });
             await setTabIcon(t.id, enabled, t.url);
-          } catch (_) {}
+          } catch (e) {
+            bgWarn(e);
+          }
         })
       );
     } catch (e) {
@@ -340,7 +366,7 @@ export function createBackgroundService() {
   }
 
   async function flashUnsupportedTabBadge(tabId: number): Promise<void> {
-    try { await chrome.action.setBadgeBackgroundColor({ tabId, color: '#5f6368' }); } catch (_) {}
+    try { await chrome.action.setBadgeBackgroundColor({ tabId, color: '#5f6368' }); } catch (e) { bgWarn(e); }
     try { await chrome.action.setBadgeText({ tabId, text: '!' }); } catch { return; }
     setTimeout(() => {
       chrome.action.setBadgeText({ tabId, text: '' }).catch(() => {});
@@ -349,7 +375,7 @@ export function createBackgroundService() {
 
   async function handleActionClick(tab: chrome.tabs.Tab): Promise<void> {
     if (!tab?.id) return;
-    try { chrome.action.setBadgeText({ tabId: tab.id, text: '' }).catch(() => {}); } catch (_) {}
+    try { chrome.action.setBadgeText({ tabId: tab.id, text: '' }).catch(() => {}); } catch (e) { bgWarn(e); }
     if (!isHttpUrl(tab.url)) {
       await flashUnsupportedTabBadge(tab.id);
       return;
@@ -395,7 +421,7 @@ export function createBackgroundService() {
     try {
       await chrome.action.setIcon({ path: getIconPathMap(false) });
       await chrome.action.setTitle({
-        title: chrome.i18n.getMessage('titleDisabled') || 'Web TOC: Disabled (click to enable)',
+        title: msgOr('titleDisabled', 'Web TOC: Disabled (click to enable)'),
       });
     } catch (e) {
       console.warn('[toc] setGlobalDefaultIcon failed:', e);
@@ -405,7 +431,7 @@ export function createBackgroundService() {
   function handleMessage(
     msg: TocRequest,
     sender: chrome.runtime.MessageSender,
-    sendResponse: (response?: any) => void
+    sendResponse: (response?: unknown) => void
   ): boolean | void {
     try {
       if (!msg?.type) {
@@ -424,6 +450,16 @@ export function createBackgroundService() {
         return true;
       };
       const senderUrl = (): string => sender?.tab?.url || sender?.url || '';
+      const replyAsync = (fn: () => Promise<unknown>, errorReason?: string): true => {
+        void (async () => {
+          try {
+            sendResponse?.(await fn());
+          } catch {
+            sendResponse?.(errorReason ? { ok: false, reason: errorReason } : { ok: false });
+          }
+        })();
+        return true;
+      };
 
       if (msg.type === TOC_MESSAGE.ENSURE_ICON) {
         const tabId = sender?.tab?.id;
@@ -432,11 +468,10 @@ export function createBackgroundService() {
           sendResponse?.({ ok: false, reason: 'no-tab' });
           return;
         }
-        void (async () => {
-          try { await updateIconForTab(tabId, url); sendResponse?.({ ok: true }); }
-          catch { sendResponse?.({ ok: false }); }
-        })();
-        return true;
+        return replyAsync(async () => {
+          await updateIconForTab(tabId, url);
+          return { ok: true };
+        });
       }
 
       if (msg.type === TOC_MESSAGE.MUTATE_CONFIG) {
@@ -445,20 +480,15 @@ export function createBackgroundService() {
           sendResponse?.({ ok: false, reason: 'bad-site' });
           return;
         }
-        void (async () => {
-          try {
-            const result = await mutateTocConfigs({
-              operation: msg.operation,
-              urlPattern: msg.urlPattern,
-              selector: msg.selector,
-              scopeSelector: msg.scopeSelector,
-            });
-            sendResponse?.(result);
-          } catch {
-            sendResponse?.({ ok: false, reason: 'storage-write-failed' });
-          }
-        })();
-        return true;
+        return replyAsync(
+          () => mutateTocConfigs({
+            operation: msg.operation,
+            urlPattern: msg.urlPattern,
+            selector: msg.selector,
+            scopeSelector: msg.scopeSelector,
+          }),
+          'storage-write-failed'
+        );
       }
 
       if (msg.type === TOC_MESSAGE.REMOVE_SITE_ENABLED) {
@@ -472,26 +502,17 @@ export function createBackgroundService() {
           sendResponse?.({ ok: false, reason: 'bad-origin' });
           return;
         }
-        void (async () => {
-          try {
-            const res = await removeEnabledByOrigin(origin);
-            if (!res.ok) { sendResponse?.({ ok: false }); return; }
-            await broadcastEnabledToOrigin(origin, false, undefined);
-            sendResponse?.({ ok: true });
-          } catch {
-            sendResponse?.({ ok: false });
-          }
-        })();
-        return true;
+        return replyAsync(async () => {
+          const res = await removeEnabledByOrigin(origin);
+          if (!res.ok) return { ok: false };
+          await broadcastEnabledToOrigin(origin, false, undefined);
+          return { ok: true };
+        });
       }
 
       if (msg.type === TOC_MESSAGE.MUTATE_PREFS) {
         if (!requireInternal()) return;
-        void (async () => {
-          try { sendResponse?.(await mutatePrefs(msg.patch)); }
-          catch { sendResponse?.({ ok: false, reason: 'storage-write-failed' }); }
-        })();
-        return true;
+        return replyAsync(() => mutatePrefs(msg.patch), 'storage-write-failed');
       }
 
       if (msg.type === TOC_MESSAGE.IMPORT_DATA) {
@@ -500,16 +521,11 @@ export function createBackgroundService() {
           sendResponse?.({ ok: false, reason: 'bad-sender' });
           return;
         }
-        void (async () => {
-          try {
-            const result = await importBackupData(msg.data);
-            if (result.ok) processAllTabs().catch(bgWarn);
-            sendResponse?.(result);
-          } catch {
-            sendResponse?.({ ok: false, reason: 'storage-write-failed' });
-          }
-        })();
-        return true;
+        return replyAsync(async () => {
+          const result = await importBackupData(msg.data);
+          if (result.ok) processAllTabs().catch(bgWarn);
+          return result;
+        }, 'storage-write-failed');
       }
 
       if (msg.type === TOC_MESSAGE.MUTATE_UI_STATE) {
@@ -519,27 +535,18 @@ export function createBackgroundService() {
           sendResponse?.(sourceValidation);
           return;
         }
-        void (async () => {
-          try {
-            sendResponse?.(await mutateUiState({
-              operation: msg.operation,
-              key: msg.key,
-              value: msg.value,
-            }));
-          } catch {
-            sendResponse?.({ ok: false, reason: 'storage-write-failed' });
-          }
-        })();
-        return true;
+        return replyAsync(
+          () => mutateUiState({ operation: msg.operation, key: msg.key, value: msg.value }),
+          'storage-write-failed'
+        );
       }
 
       if (msg.type === TOC_MESSAGE.PERSIST_ACTIVE_STATE) {
         if (!requireInternal()) return;
         const tabId = sender?.tab?.id;
         const enabled = !!msg.enabled;
-        const fromExtensionPage = isFromExtensionPage(sender);
         let origin: string;
-        if (fromExtensionPage) {
+        if (isFromExtensionPage(sender)) {
           origin = originFromUrl(String(msg.origin || ''));
           if (!origin || origin === 'null') {
             sendResponse?.({ ok: false, reason: 'bad-origin' });
@@ -553,18 +560,13 @@ export function createBackgroundService() {
             return;
           }
         }
-        void (async () => {
-          try {
-            const saved = await setEnabledByOrigin(origin, enabled);
-            if (!saved.ok) { sendResponse?.({ ok: false }); return; }
-            if (tabId) await setTabIcon(tabId, enabled, senderUrl());
-            await broadcastEnabledToOrigin(origin, enabled, tabId);
-            sendResponse?.({ ok: true });
-          } catch {
-            sendResponse?.({ ok: false });
-          }
-        })();
-        return true;
+        return replyAsync(async () => {
+          const saved = await setEnabledByOrigin(origin, enabled);
+          if (!saved.ok) return { ok: false };
+          if (tabId) await setTabIcon(tabId, enabled, senderUrl());
+          await broadcastEnabledToOrigin(origin, enabled, tabId);
+          return { ok: true };
+        });
       }
 
       sendResponse?.({ ok: false, reason: 'unknown-type' });
@@ -599,7 +601,9 @@ export function createBackgroundService() {
         if (tab?.id && tab.url && isHttpUrl(tab.url)) {
           await maybeAutoInject(tab.id, tab.url);
         }
-      } catch (_) {}
+      } catch (e) {
+        bgWarn(e);
+      }
     });
 
     chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {

@@ -4,6 +4,7 @@ import {
   getTocShadowRootSync,
   disposeTocShadowRoot,
   setTocTheme,
+  setTocCssText,
   isTocShadowRootTornDown,
 } from '../src/ui/shadow-root.js';
 import { createOverlayDialog } from '../src/ui/overlay-dialog.js';
@@ -19,7 +20,7 @@ describe('shadow-root, theme resolution, teardown safety & overlay focus trap', 
   beforeEach(() => {
     env = installDomEnv('https://example.com/page');
     installChromeMock();
-    (globalThis as any).fetch = async () => ({ text: async () => ':host { display: block; }' });
+    setTocCssText(':host { display: block; }');
     disposeTocShadowRoot();
   });
 
@@ -32,10 +33,11 @@ describe('shadow-root, theme resolution, teardown safety & overlay focus trap', 
   test('creates closed shadow host with max z-index and resolves system/explicit/auto themes', async () => {
     env.setDarkScheme(true);
     setTocTheme('system');
-    const root = await getTocShadowRoot();
+    const root = getTocShadowRoot();
     expect(root).not.toBeNull();
     expect(getTocShadowRootSync()).toBe(root);
     expect(isTocShadowRootTornDown()).toBe(false);
+    expect(((root as unknown as FakeElement).adoptedStyleSheets.length > 0) || !!(root as unknown as FakeElement).querySelector('style')).toBe(true);
 
     const host = env.doc.querySelector('.toc-shadow-host') as FakeElement;
     expect(host.style.getPropertyValue('z-index')).toBe('2147483647');

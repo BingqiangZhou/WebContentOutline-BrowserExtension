@@ -1,4 +1,4 @@
-'use strict';
+import { safe } from './core-utils.js';
 
 export interface DragState {
   active: boolean;
@@ -23,152 +23,150 @@ interface DragControllerOptions {
 }
 
 export function createDragController(options: DragControllerOptions) {
-      var element = options && options.element;
-      var shouldStart = options && options.shouldStart;
-      var getRect = options && options.getRect;
-      var onStart = options && options.onStart;
-      var onMove = options && options.onMove;
-      var onEnd = options && options.onEnd;
-      var thresholdPx = options && options.thresholdPx;
+  const element = options && options.element;
+  const shouldStart = options && options.shouldStart;
+  const getRect = options && options.getRect;
+  const onStart = options && options.onStart;
+  const onMove = options && options.onMove;
+  const onEnd = options && options.onEnd;
+  const thresholdPx = options && options.thresholdPx;
 
-      var threshold: number = Number.isFinite(thresholdPx) ? thresholdPx! : 3;
+  const threshold: number = Number.isFinite(thresholdPx) ? thresholdPx! : 3;
 
-      if (!element) {
-        return { destroy: function() {}, isActive: function() { return false; } };
+  if (!element) {
+    return { destroy() {}, isActive() { return false; } };
+  }
+
+  const state: DragState = {
+    active: false,
+    destroyed: false,
+    moved: false,
+    cancelled: false,
+    startX: 0,
+    startY: 0,
+    offsetX: 0,
+    offsetY: 0,
+    pointerId: null,
+  };
+
+  function resolveRect(): DOMRect | null {
+    try {
+      if (typeof getRect === 'function') {
+        const r = getRect();
+        if (r) return r;
       }
-
-      var state: DragState = {
-        active: false,
-        destroyed: false,
-        moved: false,
-        cancelled: false,
-        startX: 0,
-        startY: 0,
-        offsetX: 0,
-        offsetY: 0,
-        pointerId: null
-      };
-
-      function resolveRect() {
-        try {
-          if (typeof getRect === 'function') {
-            var r = getRect();
-            if (r) return r;
-          }
-          return element.getBoundingClientRect();
-        } catch (_) {
-          return null;
-        }
-      }
-
-      function canStart(e: PointerEvent) {
-        if (state.active) return false;
-        if (typeof shouldStart === 'function') {
-          try {
-            return !!shouldStart(e);
-          } catch (_) {
-            return false;
-          }
-        }
-        return true;
-      }
-
-      function removePointerListeners() {
-        element.removeEventListener('pointermove', handlePointerMove, true);
-        element.removeEventListener('pointerup', handlePointerUp, true);
-        element.removeEventListener('pointercancel', handlePointerCancel, true);
-        element.removeEventListener('lostpointercapture', handlePointerCancel, true);
-        if (state.pointerId != null) {
-          try { element.releasePointerCapture(state.pointerId); } catch (_) {}
-        }
-        state.pointerId = null;
-      }
-
-      function endDrag(e: PointerEvent, opts?: { preventDefault?: boolean; stopPropagation?: boolean }) {
-        opts = opts || {};
-        var prevent = !!opts.preventDefault;
-        var stop = !!opts.stopPropagation;
-        if (!state.active || state.destroyed) return;
-        try {
-          removePointerListeners();
-        } finally {
-          state.active = false;
-        }
-        if (onEnd) onEnd(state, e);
-        if (prevent) {
-          e.preventDefault();
-        }
-        if (stop) {
-          e.stopPropagation();
-        }
-      }
-
-      function handlePointerMove(e: PointerEvent) {
-        if (!state.active || state.destroyed) return;
-        if (!element || !element.isConnected) {
-          endDrag(e, { preventDefault: false, stopPropagation: false });
-          return;
-        }
-        var dx = e.clientX - state.startX;
-        var dy = e.clientY - state.startY;
-        if (!state.moved && (Math.abs(dx) > threshold || Math.abs(dy) > threshold)) {
-          state.moved = true;
-        }
-        if (onMove) onMove(state, e);
-        e.preventDefault();
-      }
-
-      function handlePointerUp(e: PointerEvent) {
-        endDrag(e, { preventDefault: true, stopPropagation: true });
-      }
-
-      function handlePointerCancel(e: PointerEvent) {
-        state.cancelled = true;
-        endDrag(e, { preventDefault: false, stopPropagation: false });
-      }
-
-      function handlePointerDown(e: PointerEvent) {
-        if (state.destroyed) return;
-        if (e.button !== 0) return;
-        if (!canStart(e)) return;
-        var rect = resolveRect();
-        if (!rect) return;
-
-        state.active = true;
-        state.moved = false;
-        state.startX = e.clientX;
-        state.startY = e.clientY;
-        state.offsetX = e.clientX - rect.left;
-        state.offsetY = e.clientY - rect.top;
-        state.pointerId = e.pointerId;
-
-        try { element.setPointerCapture(e.pointerId); } catch (_) {}
-        element.addEventListener('pointermove', handlePointerMove, true);
-        element.addEventListener('pointerup', handlePointerUp, true);
-        element.addEventListener('pointercancel', handlePointerCancel, true);
-        element.addEventListener('lostpointercapture', handlePointerCancel, true);
-
-        if (onStart) onStart(state, e);
-
-        e.preventDefault();
-        e.stopPropagation();
-      }
-
-      element.addEventListener('pointerdown', handlePointerDown, true);
-
-      return {
-        destroy: function() {
-          if (state.destroyed) return;
-          state.destroyed = true;
-          element.removeEventListener('pointerdown', handlePointerDown, true);
-          state.active = false;
-          removePointerListeners();
-          state.moved = false;
-          state.startX = 0;
-          state.startY = 0;
-          state.offsetX = 0;
-          state.offsetY = 0;
-        },
-        isActive: function() { return state.active; }
-      };
+      return element.getBoundingClientRect();
+    } catch {
+      return null;
     }
+  }
+
+  function canStart(e: PointerEvent): boolean {
+    if (state.active) return false;
+    if (typeof shouldStart === 'function') {
+      try {
+        return !!shouldStart(e);
+      } catch {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  function removePointerListeners(): void {
+    element.removeEventListener('pointermove', handlePointerMove, true);
+    element.removeEventListener('pointerup', handlePointerUp, true);
+    element.removeEventListener('pointercancel', handlePointerCancel, true);
+    element.removeEventListener('lostpointercapture', handlePointerCancel, true);
+    if (state.pointerId != null) {
+      const pid = state.pointerId;
+      safe(() => element.releasePointerCapture(pid));
+    }
+    state.pointerId = null;
+  }
+
+  function endDrag(e: PointerEvent, opts?: { preventDefault?: boolean; stopPropagation?: boolean }): void {
+    const prevent = !!opts?.preventDefault;
+    const stop = !!opts?.stopPropagation;
+    if (!state.active || state.destroyed) return;
+    try {
+      removePointerListeners();
+    } finally {
+      state.active = false;
+    }
+    onEnd?.(state, e);
+    if (prevent) e.preventDefault();
+    if (stop) e.stopPropagation();
+  }
+
+  function handlePointerMove(e: PointerEvent): void {
+    if (!state.active || state.destroyed) return;
+    if (!element || !element.isConnected) {
+      endDrag(e, { preventDefault: false, stopPropagation: false });
+      return;
+    }
+    const dx = e.clientX - state.startX;
+    const dy = e.clientY - state.startY;
+    if (!state.moved && (Math.abs(dx) > threshold || Math.abs(dy) > threshold)) {
+      state.moved = true;
+    }
+    onMove?.(state, e);
+    e.preventDefault();
+  }
+
+  function handlePointerUp(e: PointerEvent): void {
+    endDrag(e, { preventDefault: true, stopPropagation: true });
+  }
+
+  function handlePointerCancel(e: PointerEvent): void {
+    state.cancelled = true;
+    endDrag(e, { preventDefault: false, stopPropagation: false });
+  }
+
+  function handlePointerDown(e: PointerEvent): void {
+    if (state.destroyed) return;
+    if (e.button !== 0) return;
+    if (!canStart(e)) return;
+    const rect = resolveRect();
+    if (!rect) return;
+
+    state.active = true;
+    state.moved = false;
+    state.startX = e.clientX;
+    state.startY = e.clientY;
+    state.offsetX = e.clientX - rect.left;
+    state.offsetY = e.clientY - rect.top;
+    state.pointerId = e.pointerId;
+
+    safe(() => element.setPointerCapture(e.pointerId));
+    element.addEventListener('pointermove', handlePointerMove, true);
+    element.addEventListener('pointerup', handlePointerUp, true);
+    element.addEventListener('pointercancel', handlePointerCancel, true);
+    element.addEventListener('lostpointercapture', handlePointerCancel, true);
+
+    onStart?.(state, e);
+
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  element.addEventListener('pointerdown', handlePointerDown, true);
+
+  return {
+    destroy() {
+      if (state.destroyed) return;
+      state.destroyed = true;
+      element.removeEventListener('pointerdown', handlePointerDown, true);
+      state.active = false;
+      removePointerListeners();
+      state.moved = false;
+      state.startX = 0;
+      state.startY = 0;
+      state.offsetX = 0;
+      state.offsetY = 0;
+    },
+    isActive() {
+      return state.active;
+    },
+  };
+}

@@ -1,13 +1,13 @@
 Web TOC Assistant — Generate an Interactive Outline for Long Webpages & Any AI Chat
 
-Quickly navigate long articles, technical documentation, AI chat conversations, and complex webpages. Click the toolbar icon once on a site you care about: Web TOC Assistant automatically builds a collapsible outline from page headings and lets you pick user prompts or custom items on any AI chat window in one click. The outline runs 100% locally and only appears on sites you enable — other pages are never touched.
+Quickly navigate long articles, technical documentation, AI chat conversations, and complex webpages. Click the toolbar icon once on a site you care about: Web TOC Assistant automatically builds a collapsible outline from page headings and lets you pick user prompts or custom items in one click. The outline runs 100% locally and only appears on sites you enable — other pages are never touched.
 
 
 ★ Edge Dock Navigation
 
 A slim Frosted Indigo outline rail at the page edge keeps navigation one glance away:
   • Live outline preview — Collapsed bars reflect nearby headings; deeper levels use shorter, indented bars.
-  • Reliable active-section tracking — Both the preview rail and expanded card highlight your current reading position as you scroll, across both window-scrolled documents and nested SPA or AI chat scroll containers.
+  • Reliable active-section tracking — Both the preview rail and expanded card highlight your current reading position as you scroll, across both window-scrolled documents and nested SPA or chat scroll containers.
   • Hover peek, pin, or minimize — On desktop, hover the outline bars to expand the TOC card and move away to collapse; click Pin to keep it open while reading, or hide the list down to a single slim edge line.
   • Single-row toolbar & resizable width — The panel header puts side switch, selected-only filter, hide/show list, vertical drag, Pick Element, Site Config, and Pin in one compact row, and lets you drag the inner edge to resize width.
   • Direct click & touch support — Click any collapsed bar to jump straight to that section; on touch devices, tap the dock area to toggle the card.
@@ -17,7 +17,7 @@ A slim Frosted Indigo outline rail at the page edge keeps navigation one glance 
 ★ Key Features
 
   • Automatic H1–H6 & ARIA headings — On by default with collapsible hierarchy, configurable max heading depth, and 4-layer content-region detection that filters out navbars, sidebars, and footers.
-  • 1-click visual picking for any AI chat — Works on any AI chat window or custom webpage with zero hardcoded site lists — click one prompt or heading to synthesize a smart CSS selector automatically (with ArrowUp/ArrowDown hierarchy stepping, candidate switching, and live preview).
+  • 1-click visual picking for any chat page — Works on any chat window or custom webpage with zero hardcoded site lists — click one prompt or heading to synthesize a smart CSS selector automatically (with ArrowUp/ArrowDown hierarchy stepping, candidate switching, and live preview).
   • Merged custom items & H1–H6 sub-headings — Picked prompts or custom elements appear as top-level items with clear source markers, with page H1–H6 headings nested cleanly underneath and a 1-click "Selected items only" toggle in the top bar.
   • Optional conversation / content area scoping — Pick a conversation or article container in Site Config (or inside the picker preview) to strictly exclude unrelated sidebar or header headings.
   • Opt-in per site — Off by default everywhere; one click on the toolbar icon toggles the current site, syncing across same-origin tabs and cleanly removing all UI when disabled.

@@ -1,4 +1,4 @@
-import { getFocusableWithin } from '../utils/core-utils.js';
+import { getFocusableWithin, safe } from '../utils/core-utils.js';
 import { getTocShadowRootSync, getDeepActiveElement, isTocShadowRootTornDown } from './shadow-root.js';
 
 function attachFocusTrap(container: HTMLElement, onClose: () => void): () => void {
@@ -12,9 +12,10 @@ function attachFocusTrap(container: HTMLElement, onClose: () => void): () => voi
       }
       const first = focusables[0] as HTMLElement;
       const last = focusables[focusables.length - 1] as HTMLElement;
-      let activeRoot: any = null;
-      try { activeRoot = container.getRootNode(); } catch {}
-      const active = activeRoot?.activeElement || document.activeElement;
+      const activeRoot = safe(() => container.getRootNode() as Document | ShadowRoot, null);
+      const active =
+        (activeRoot && 'activeElement' in activeRoot ? activeRoot.activeElement : null) ||
+        document.activeElement;
       if (e.shiftKey && active === first) {
         e.preventDefault();
         last.focus();
@@ -96,7 +97,7 @@ export function createOverlayDialog(opts: { owner: string; title: string }): {
     }
     wrap.appendChild(actions);
     (getTocShadowRootSync() ?? document.documentElement).appendChild(wrap);
-    try { focusTarget.focus({ preventScroll: true }); } catch {}
+    safe(() => focusTarget.focus({ preventScroll: true }));
     focusRaf = requestAnimationFrame(() => {
       focusRaf = null;
       if (!wrap.isConnected) return;

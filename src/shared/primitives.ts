@@ -1,6 +1,13 @@
 // Shared primitives for storage, config, and UI state mutations.
 
-import { SELECTOR_EXPR_MAX_LENGTH, DEFAULT_PREFS, PANEL_WIDTH_MIN, PANEL_WIDTH_MAX } from '../utils/constants.js';
+import {
+  SELECTOR_EXPR_MAX_LENGTH,
+  DEFAULT_PREFS,
+  PANEL_WIDTH_MIN,
+  PANEL_WIDTH_MAX,
+  MAX_CONFIG_SITES,
+  BACKUP_SCHEMA_VERSION,
+} from '../utils/constants.js';
 
 // --- Storage primitives ---
 
@@ -44,7 +51,8 @@ export function pruneObjectToLimit(map: Record<string, unknown>, maxKeys: number
   if (keys.length <= limit) return map;
   const removeCount = keys.length - limit;
   for (let i = 0; i < removeCount; i++) {
-    delete map[keys[i]];
+    const k = keys[i];
+    if (k !== undefined) delete map[k];
   }
   return map;
 }
@@ -61,15 +69,31 @@ function positiveLimit(value: number | undefined, fallback: number): number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.max(1, Math.floor(value)) : fallback;
 }
 
+// Matches bare `*` or any chain of bare tag names / `:root` / `*` ending in `*`
+// (e.g. `html *`, `body *`, `:root *`, `div *`, `div > *`, `body > div *`, `* *`).
+// Selectors anchored by an ID, class, or attribute (e.g. `#chat > *`, `.list *`) remain allowed.
+const BROAD_TAG_UNIVERSAL_RE = /^(?:(?:[a-z][a-z0-9-]*|:root|\*)(?:\s*>\s*|\s+))+\*$/;
+
 export function isHighRiskBroadCssSelector(expr: string): boolean {
   if (typeof expr !== 'string') return false;
   for (const part of expr.split(',')) {
     const normalized = part.trim().replace(/\s+/g, ' ').toLowerCase();
-    if (normalized === '*' || normalized === 'html *' || normalized === 'body *' || normalized === ':root *') {
+    if (normalized === '*' || BROAD_TAG_UNIVERSAL_RE.test(normalized)) {
       return true;
     }
   }
   return false;
+}
+
+export interface SiteSelector {
+  type: string;
+  expr: string;
+}
+
+export interface SiteConfig {
+  urlPattern?: string;
+  selectors?: SiteSelector[];
+  scopeSelector?: string;
 }
 
 export interface NormalizedSelector {
@@ -86,7 +110,17 @@ function normalizeCssSelector(selector: unknown): NormalizedSelector | null {
   return { type: 'css', expr };
 }
 
-export function normalizeSelectorList<T extends { type: string; expr: string }>(
+/** Return the primary custom CSS selector expression for a site config, or '' if none. */
+export function getPrimarySelector(cfg: SiteConfig | null | undefined): string {
+  if (!cfg || !Array.isArray(cfg.selectors)) return '';
+  for (const s of cfg.selectors) {
+    const expr = typeof s?.expr === 'string' ? s.expr.trim() : '';
+    if (expr) return expr;
+  }
+  return '';
+}
+
+function normalizeSelectorList<T extends { type: string; expr: string }>(
   rawList: unknown,
   normalizeOne: (entry: unknown) => T | null,
   max: number
@@ -127,7 +161,7 @@ export interface NormalizedConfig {
 }
 
 export function normalizeConfigs(configs: unknown, limits: ConfigLimits | null = null): NormalizedConfig[] {
-  const maxSites = positiveLimit(limits?.maxSites, 200);
+  const maxSites = positiveLimit(limits?.maxSites, MAX_CONFIG_SITES);
   const maxSels = positiveLimit(limits?.maxSelectorsPerSite, 1);
   const list = Array.isArray(configs) ? configs : [];
   const byPattern = new Map<string, { cfg: NormalizedConfig; index: number }>();
@@ -207,18 +241,18 @@ export function applyTocConfigMutation(
   }
 
   const idx = normalized.findIndex((cfg) => cfg.urlPattern === urlPattern);
+  const existingEntry = idx >= 0 ? normalized[idx] : undefined;
 
   if (operation === 'clear-selectors') {
-    if (idx < 0) return { ok: true, reason: null, configs: normalized, config: null, changed: false };
-    const existing = normalized[idx];
-    if (existing.selectors.length === 0) {
-      return { ok: true, reason: null, configs: normalized, config: existing, changed: false };
+    if (!existingEntry) return { ok: true, reason: null, configs: normalized, config: null, changed: false };
+    if (existingEntry.selectors.length === 0) {
+      return { ok: true, reason: null, configs: normalized, config: existingEntry, changed: false };
     }
     const next = normalized.slice();
-    if (!existing.scopeSelector) {
+    if (!existingEntry.scopeSelector) {
       next.splice(idx, 1);
     } else {
-      next[idx] = { ...existing, selectors: [], updatedAt: timestamp };
+      next[idx] = { ...existingEntry, selectors: [], updatedAt: timestamp };
     }
     return finalize(next);
   }
@@ -235,22 +269,21 @@ export function applyTocConfigMutation(
         parsedScope = validScope;
       }
     }
-    if (idx < 0) {
+    if (!existingEntry) {
       const initScope = hasScope ? parsedScope : '';
       if (!initScope) return { ok: true, reason: null, configs: normalized, config: null, changed: false };
       return finalize(normalized.concat([{ urlPattern, selectors: [], scopeSelector: initScope, updatedAt: timestamp }]));
     }
-    const cur = normalized[idx];
-    const prevScope = cur.scopeSelector || '';
+    const prevScope = existingEntry.scopeSelector || '';
     const nextScope = hasScope ? parsedScope : prevScope;
     if (prevScope === nextScope) {
-      return { ok: true, reason: null, configs: normalized, config: cur, changed: false };
+      return { ok: true, reason: null, configs: normalized, config: existingEntry, changed: false };
     }
     const next = normalized.slice();
-    if (!nextScope && cur.selectors.length === 0) {
+    if (!nextScope && existingEntry.selectors.length === 0) {
       next.splice(idx, 1);
     } else {
-      const updated: NormalizedConfig = { ...cur, updatedAt: timestamp };
+      const updated: NormalizedConfig = { ...existingEntry, updatedAt: timestamp };
       if (nextScope) updated.scopeSelector = nextScope;
       else delete updated.scopeSelector;
       next[idx] = updated;
@@ -262,7 +295,7 @@ export function applyTocConfigMutation(
   const selector = normalizeCssSelector(mutation.selector);
   if (!selector) return unchanged('invalid-selector');
 
-  const current: NormalizedConfig = idx >= 0 ? normalized[idx] : { urlPattern, selectors: [], updatedAt: 0 };
+  const current: NormalizedConfig = existingEntry ?? { urlPattern, selectors: [], updatedAt: 0 };
   const nextConfig: NormalizedConfig = {
     ...current,
     urlPattern,
@@ -307,6 +340,27 @@ function normalizePosition(value: unknown): NormalizedPosition | null {
   if (typeof value.pinned === 'boolean') result.pinned = value.pinned;
   if (typeof value.listHidden === 'boolean') result.listHidden = value.listHidden;
   return result;
+}
+
+export function normalizeBadgePosMap(
+  raw: unknown,
+  maxKeys: number
+): Record<string, NormalizedPosition> {
+  const out: Record<string, NormalizedPosition> = {};
+  if (!isPlainObject(raw)) return out;
+  for (const [rawKey, rawVal] of Object.entries(raw)) {
+    const key = String(rawKey || '').trim();
+    if (!key || key.length > 2048 || /\s/.test(key)) continue;
+    const pos = normalizePosition(rawVal);
+    if (!pos) continue;
+    out[key] = pos;
+  }
+  pruneObjectToLimit(out, maxKeys);
+  return out;
+}
+
+export function isSupportedBackupVersion(version: unknown): boolean {
+  return version === undefined || version === BACKUP_SCHEMA_VERSION;
 }
 
 export function normalizePrefs(value: unknown) {

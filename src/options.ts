@@ -1,45 +1,25 @@
 import { TOC_MESSAGE, type TocRequest } from './shared/messages.js';
-
-interface StoredConfig {
-  urlPattern?: string;
-  selectors?: Array<{ type: string; expr: string }>;
-  scopeSelector?: string;
-}
-
-interface StoredPrefs {
-  theme?: 'system' | 'light' | 'dark' | 'auto';
-  defaultSide?: 'left' | 'right';
-  maxHeadingLevel?: number;
-  panelWidth?: number;
-  promptsOnly?: boolean;
-  defaultPinned?: boolean;
-}
+import { isPlainObject, isSupportedBackupVersion, getPrimarySelector } from './shared/primitives.js';
+import { STORAGE_KEYS, BACKUP_SCHEMA_VERSION, BACKUP_MAX_BYTES, type TocPrefs } from './utils/constants.js';
+import { msg, watchSystemDarkTheme, type I18nKey } from './utils/core-utils.js';
+import { getConfigs, getEnabledMap, getPrefs, getBadgePosMap } from './utils/storage.js';
 
 type BackgroundResult = { ok?: boolean; reason?: string } | undefined;
 
-function msg(key: string, substitutions?: string | string[]): string {
-  try {
-    return chrome.i18n.getMessage(key, substitutions) || key;
-  } catch {
-    return key;
-  }
-}
-
 export function initOptionsPage() {
   const dismissTimers = new WeakMap<Element, number>();
-  let systemThemeMql: MediaQueryList | null = null;
-  let systemThemeListener: (() => void) | null = null;
-  let activeThemePref: StoredPrefs['theme'] = 'system';
+  let disposeThemeWatcher: (() => void) | null = null;
+  let activeThemePref: TocPrefs['theme'] = 'system';
 
   const elementById = <T extends HTMLElement>(id: string): T | null =>
     document.getElementById(id) as T | null;
 
-  const applyLocalizedText = (id: string, key: string) => {
+  const applyLocalizedText = (id: string, key: I18nKey) => {
     const el = document.getElementById(id);
     if (el) el.textContent = msg(key);
   };
 
-  const labels: Array<[string, string]> = [
+  const labels: Array<[string, I18nKey]> = [
     ['app-title', 'optionsTitle'],
     ['howto-heading', 'optionsHowToHeading'],
     ['prefs-heading', 'optionsPrefsHeading'],
@@ -87,15 +67,6 @@ export function initOptionsPage() {
     );
   }
 
-  async function readStorage<T>(key: string, fallback: T): Promise<T> {
-    try {
-      const res = await chrome.storage.local.get([key]);
-      return (res[key] as T) ?? fallback;
-    } catch {
-      return fallback;
-    }
-  }
-
   interface ListRenderState {
     generation: number;
     focusKey: string | null;
@@ -130,33 +101,23 @@ export function initOptionsPage() {
   const sitesListState: ListRenderState = { generation: 0, focusKey: null };
   const configsListState: ListRenderState = { generation: 0, focusKey: null };
 
-  function applyOptionsTheme(theme?: StoredPrefs['theme']): void {
+  function applyOptionsTheme(theme?: TocPrefs['theme']): void {
     activeThemePref = theme || 'system';
     const root = typeof document !== 'undefined' ? document.documentElement : null;
     if (!root || typeof root.setAttribute !== 'function') return;
-    if (systemThemeMql && systemThemeListener) {
-      try { systemThemeMql.removeEventListener('change', systemThemeListener); } catch {}
-      systemThemeMql = null;
-      systemThemeListener = null;
-    }
+    disposeThemeWatcher?.();
+    disposeThemeWatcher = null;
     if (activeThemePref === 'light' || activeThemePref === 'dark') {
       root.setAttribute('data-theme', activeThemePref);
       return;
     }
-    const mql =
-      typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-        ? window.matchMedia('(prefers-color-scheme: dark)')
-        : null;
-    root.setAttribute('data-theme', mql?.matches ? 'dark' : 'light');
-    if (mql && typeof mql.addEventListener === 'function') {
-      systemThemeMql = mql;
-      systemThemeListener = () => {
-        if (activeThemePref === 'system' || activeThemePref === 'auto') {
-          root.setAttribute('data-theme', mql.matches ? 'dark' : 'light');
-        }
-      };
-      mql.addEventListener('change', systemThemeListener);
-    }
+    const watcher = watchSystemDarkTheme((next) => {
+      if (activeThemePref === 'system' || activeThemePref === 'auto') {
+        root.setAttribute('data-theme', next);
+      }
+    });
+    root.setAttribute('data-theme', watcher.current);
+    disposeThemeWatcher = watcher.dispose;
   }
 
   async function renderPrefs(): Promise<void> {
@@ -166,7 +127,7 @@ export function initOptionsPage() {
     const pinnedEl = elementById<HTMLInputElement>('pref-default-pinned');
     const promptsEl = elementById<HTMLInputElement>('pref-prompts-only');
 
-    const prefs = await readStorage<StoredPrefs>('tocPrefs', {});
+    const prefs = await getPrefs();
     applyOptionsTheme(prefs.theme);
     if (!themeEl && !sideEl && !maxLvlEl && !pinnedEl && !promptsEl) return;
 
@@ -178,7 +139,7 @@ export function initOptionsPage() {
   }
 
   async function persistPrefPatch(patch: Record<string, unknown>, sectionParent: Element | null): Promise<void> {
-    let ok = false;
+    let ok: boolean;
     try {
       const res = (await chrome.runtime.sendMessage({
         type: TOC_MESSAGE.MUTATE_PREFS,
@@ -204,7 +165,7 @@ export function initOptionsPage() {
     const promptsEl = elementById<HTMLInputElement>('pref-prompts-only');
 
     themeEl?.addEventListener('change', () => {
-      const nextTheme = themeEl.value as StoredPrefs['theme'];
+      const nextTheme = themeEl.value as TocPrefs['theme'];
       applyOptionsTheme(nextTheme);
       void persistPrefPatch({ theme: nextTheme }, section);
     });
@@ -233,7 +194,7 @@ export function initOptionsPage() {
     return renderList(
       sitesListState,
       listEl,
-      () => readStorage<Record<string, boolean>>('tocSiteEnabledMap', {}),
+      () => getEnabledMap(),
       (map) => {
         const origins = Object.keys(map || {}).sort();
         emptyEl.hidden = origins.length > 0;
@@ -301,7 +262,7 @@ export function initOptionsPage() {
     const listEl = elementById<HTMLOListElement>('howto-steps');
     if (!listEl) return;
     listEl.replaceChildren();
-    for (const key of ['optionsHowToStep1', 'optionsHowToStep2', 'optionsHowToStep3']) {
+    for (const key of ['optionsHowToStep1', 'optionsHowToStep2', 'optionsHowToStep3'] as const) {
       const li = document.createElement('li');
       li.textContent = msg(key);
       listEl.appendChild(li);
@@ -316,7 +277,7 @@ export function initOptionsPage() {
     return renderList(
       configsListState,
       listEl,
-      () => readStorage<StoredConfig[]>('tocConfigs', []),
+      () => getConfigs(),
       (configs) => {
         const entries = Array.isArray(configs) ? configs.filter((c) => c && c.urlPattern) : [];
         emptyEl.hidden = entries.length > 0;
@@ -335,7 +296,7 @@ export function initOptionsPage() {
           pattern.textContent = urlPattern;
           const meta = document.createElement('div');
           meta.className = 'config-meta';
-          const hasCustom = Array.isArray(cfg.selectors) && cfg.selectors.length > 0;
+          const hasCustom = !!getPrimarySelector(cfg);
           const hasScope = !!(cfg.scopeSelector && String(cfg.scopeSelector).trim());
           if (hasCustom) {
             const badge = document.createElement('span');
@@ -373,7 +334,7 @@ export function initOptionsPage() {
             const itemList = document.createElement('div');
             itemList.className = 'config-selector-list';
 
-            const makeRow = (labelKey: string, payload: TocRequest) => {
+            const makeRow = (labelKey: I18nKey, payload: TocRequest) => {
               const row = document.createElement('div');
               row.className = 'config-selector-row';
               const itemLabel = document.createElement('span');
@@ -421,12 +382,20 @@ export function initOptionsPage() {
 
     exportBtn.addEventListener('click', async () => {
       try {
-        const [tocSiteEnabledMap, tocConfigs, tocPrefs] = await Promise.all([
-          readStorage<Record<string, boolean>>('tocSiteEnabledMap', {}),
-          readStorage<StoredConfig[]>('tocConfigs', []),
-          readStorage<StoredPrefs>('tocPrefs', {}),
+        const [tocSiteEnabledMap, tocConfigs, tocPrefs, tocBadgePosMap] = await Promise.all([
+          getEnabledMap(),
+          getConfigs(),
+          getPrefs(),
+          getBadgePosMap(),
         ]);
-        const payload = { version: 1, exportedAt: new Date().toISOString(), tocSiteEnabledMap, tocConfigs, tocPrefs };
+        const payload = {
+          version: BACKUP_SCHEMA_VERSION,
+          exportedAt: new Date().toISOString(),
+          tocSiteEnabledMap,
+          tocConfigs,
+          tocPrefs,
+          tocBadgePosMap,
+        };
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -450,15 +419,28 @@ export function initOptionsPage() {
       const file = fileInput.files?.[0];
       if (!file) return;
       const section = importBtn.closest?.('section') ?? null;
+      if (typeof file.size === 'number' && file.size > BACKUP_MAX_BYTES) {
+        showMessage(section, msg('optionsImportInvalid'));
+        return;
+      }
       try {
-        const parsed = JSON.parse(await file.text());
-        if (!parsed || typeof parsed !== 'object') {
+        const parsed: unknown = JSON.parse(await file.text());
+        if (!isPlainObject(parsed) || !isSupportedBackupVersion(parsed.version)) {
+          showMessage(section, msg('optionsImportInvalid'));
+          return;
+        }
+        const hasKnownSection =
+          STORAGE_KEYS.SITE_ENABLE_MAP in parsed ||
+          STORAGE_KEYS.TOC_CONFIGS in parsed ||
+          STORAGE_KEYS.TOC_PREFS in parsed ||
+          STORAGE_KEYS.BADGE_POS_MAP in parsed;
+        if (!hasKnownSection) {
           showMessage(section, msg('optionsImportInvalid'));
           return;
         }
         const ok = await sendRequest({
           type: TOC_MESSAGE.IMPORT_DATA,
-          data: parsed as Record<string, unknown>,
+          data: parsed,
         });
         if (!ok) {
           showMessage(section, msg('optionsSaveFailed'));
@@ -474,9 +456,9 @@ export function initOptionsPage() {
 
   const storageListener = (changes: Record<string, chrome.storage.StorageChange>, areaName: string) => {
     if (areaName !== 'local') return;
-    if (changes.tocSiteEnabledMap) void renderSites();
-    if (changes.tocConfigs) void renderConfigs();
-    if (changes.tocPrefs) void renderPrefs();
+    if (changes[STORAGE_KEYS.SITE_ENABLE_MAP]) void renderSites();
+    if (changes[STORAGE_KEYS.TOC_CONFIGS]) void renderConfigs();
+    if (changes[STORAGE_KEYS.TOC_PREFS]) void renderPrefs();
   };
   chrome.storage.onChanged.addListener(storageListener);
 
@@ -491,10 +473,9 @@ export function initOptionsPage() {
     renderConfigs,
     renderPrefs,
     destroy() {
-      try { chrome.storage.onChanged.removeListener(storageListener); } catch {}
-      if (systemThemeMql && systemThemeListener) {
-        try { systemThemeMql.removeEventListener('change', systemThemeListener); } catch {}
-      }
+      try { chrome.storage.onChanged.removeListener(storageListener); } catch { /* listener may already be detached */ }
+      disposeThemeWatcher?.();
+      disposeThemeWatcher = null;
     },
   };
 }

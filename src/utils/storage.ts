@@ -1,5 +1,5 @@
-import { STORAGE_KEYS, MAP_MAX_KEYS, DEFAULT_PREFS, type TocPrefs } from './constants.js';
-import { isPlainObject, isExtensionContextInvalidated, isValidCssSelector } from './core-utils.js';
+import { STORAGE_KEYS, MAP_MAX_KEYS, MAX_CONFIG_SITES, DEFAULT_PREFS, type TocPrefs } from './constants.js';
+import { isPlainObject, isExtensionContextInvalidated, isValidCssSelector, debug } from './core-utils.js';
 import {
   pruneObjectToLimit,
   normalizeConfigs,
@@ -12,7 +12,7 @@ import { TOC_MESSAGE, type TocRequest } from '../shared/messages.js';
 export type BadgePos = NormalizedPosition;
 
 function normalizeStoredConfigs(value: unknown): NormalizedConfig[] {
-  const configs = normalizeConfigs(value, { maxSites: 200, maxSelectorsPerSite: 1 });
+  const configs = normalizeConfigs(value, { maxSites: MAX_CONFIG_SITES, maxSelectorsPerSite: 1 });
   return configs.map((cfg) => {
     const selectors = cfg.selectors.filter((sel) => isValidCssSelector(sel.expr));
     const scopeSelector = cfg.scopeSelector && isValidCssSelector(cfg.scopeSelector) ? cfg.scopeSelector : undefined;
@@ -100,6 +100,8 @@ export async function setBadgePosByHost(
       } satisfies TocRequest)) as { ok?: boolean; value?: BadgePos } | undefined;
       return response?.ok ? (response.value ?? null) : null;
     }
-  } catch {}
+  } catch (e) {
+    debug('[toc] setBadgePosByHost failed:', e);
+  }
   return null;
 }

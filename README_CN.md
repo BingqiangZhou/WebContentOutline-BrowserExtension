@@ -25,7 +25,7 @@ https://github.com/user-attachments/assets/26658c09-fe69-4454-9b9e-f00490ebbfcb
 - **默认自动识别 H1–H6 与 ARIA 标题**：开箱即用，支持层级折叠、最大标题深度设置以及四层正文区域自动检测，过滤导航栏、侧边栏和页脚噪音。
 - **一键可视化元素拾取**：无需硬编码站点适配表，任意 AI 对话或结构化网页点击一条提问/标题即可智能合成 CSS 选择器，自动匹配同类条目并将页面 H1–H6 作为子标题合并展示（支持顶部一键切换「仅显示已选项目」）。
 - **可选区域范围限定**：在「站点配置」或拾取确认弹窗中直接框选对话/正文容器，彻底排除侧边栏或页眉中的无关标题。
-- **可见性与 Shadow DOM 感知**：自动过滤隐藏、零尺寸及溢出裁剪元素；支持遍历开放 Shadow DOM 与可见同源 iframe。
+- **可见性与 Shadow DOM 感知**：自动过滤隐藏、零尺寸及溢出裁剪元素；支持遍历开放 Shadow DOM 与可见同源 iframe（内容脚本仅注入顶层页面，不支持跨域 iframe 及 `chrome://`、`edge://`、应用商店等浏览器内置受限页面）。
 - **实时动态更新**：MutationObserver 防抖重建（常规 400ms，流式生成 1200ms）+ 3 秒最大等待上限、Chromium Navigation API SPA 路由监听以及自恢复熔断机制。
 
 ### 📍 清爽的 Frosted Indigo 界面
@@ -48,7 +48,7 @@ https://github.com/user-attachments/assets/26658c09-fe69-4454-9b9e-f00490ebbfcb
 
 ### 方法二：加载已解压的扩展程序（开发者模式）
 1. 克隆或下载仓库并运行 `npm install`
-2. 运行 `npm run build`（自动执行 TypeScript 校验、Vitest 单元测试与 WXT Chromium MV3 构建，产物输出至 `.output/chrome-mv3`）
+2. 运行 `npm run build`（自动执行 ESLint、TypeScript 校验、Vitest 单元测试与 WXT Chromium MV3 构建，产物输出至 `.output/chrome-mv3`）
 3. 打开 `chrome://extensions/` 或 `edge://extensions/`，开启**开发人员模式**，点击**加载已解压的扩展程序**并选择 `.output/chrome-mv3`
 
 ### 基本操作
@@ -81,9 +81,10 @@ https://github.com/user-attachments/assets/26658c09-fe69-4454-9b9e-f00490ebbfcb
 
 ### 常用命令
 - `npm run dev` / `npm run dev:edge` — 启动 WXT 开发模式
+- `npm run lint` — 运行 ESLint 静态检查（`eslint.config.mjs`）
 - `npm run typecheck` — TypeScript 类型校验（`tsc --noEmit`）
 - `npm run test` — 运行 Vitest 单元测试（`checks/*.test.ts`）
-- `npm run build` — 类型检查 + 单元测试 + WXT 构建（`.output/chrome-mv3`）
+- `npm run build` — ESLint + 类型检查 + 单元测试 + WXT 构建（`.output/chrome-mv3`）
 - `npm run test:browser` — 针对 `.output/chrome-mv3` 运行 Playwright 真实浏览器冒烟测试
 - `npm run release:build` — 构建并打包 `.output/webtoc-assistant-v<version>.zip`
 - `npm run assets:brand` — 重新生成图标（`public/icons/`）和商店视觉图（`branding/assets/`）

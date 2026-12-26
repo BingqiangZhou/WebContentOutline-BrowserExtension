@@ -25,7 +25,7 @@ https://github.com/user-attachments/assets/8291009c-fabc-4036-8346-91c9175c0d04
 - **Automatic Headings (H1–H6 + ARIA)**: On by default with collapsible hierarchy, configurable maximum heading depth, and 4-layer automatic content-region detection to exclude navbars/sidebars/footers.
 - **1-Click Visual Element Picking**: Works on any AI chat window or custom page with zero hardcoded site adapters — click one prompt or heading and smart selector synthesis automatically picks up every sibling item and merges H1–H6 sub-headings underneath (with a 1-click "Selected items only" toggle).
 - **Optional Area Scoping**: Pick a conversation or content container directly in Site Config (or inside the picker preview) to strictly keep sidebar/header headings out.
-- **Visibility & Shadow DOM Awareness**: Filters hidden, zero-size, and overflow-clipped elements; traverses open Shadow DOM and rendered same-origin iframes.
+- **Visibility & Shadow DOM Awareness**: Filters hidden, zero-size, and overflow-clipped elements; traverses open Shadow DOM and rendered same-origin iframes (content scripts run in the top-level frame only — cross-origin iframes and restricted browser pages such as `chrome://`, `edge://`, and extension web stores are not supported).
 - **Real-time Updates**: Debounced MutationObserver (400ms normal, 1200ms while streaming) with pinned 3s max-wait, Chromium Navigation API SPA tracking, and a self-recovering circuit breaker.
 
 ### 📍 Flexible Frosted Indigo UI
@@ -48,7 +48,7 @@ https://github.com/user-attachments/assets/8291009c-fabc-4036-8346-91c9175c0d04
 
 ### Method 2: Load Unpacked Extension (Developer Mode)
 1. Clone or download this repository and run `npm install`
-2. Run `npm run build` (runs typecheck, Vitest unit tests, and WXT Chromium MV3 build into `.output/chrome-mv3`)
+2. Run `npm run build` (runs ESLint, typecheck, Vitest unit tests, and WXT Chromium MV3 build into `.output/chrome-mv3`)
 3. Open `chrome://extensions/` or `edge://extensions/`, enable **Developer mode**, click **Load unpacked**, and select `.output/chrome-mv3`
 
 ### Basic Operations
@@ -81,9 +81,10 @@ https://github.com/user-attachments/assets/8291009c-fabc-4036-8346-91c9175c0d04
 
 ### Commands
 - `npm run dev` / `npm run dev:edge` — start WXT dev mode
+- `npm run lint` — run ESLint (`eslint.config.mjs`) across `src/`, `entrypoints/`, and `checks/`
 - `npm run typecheck` — TypeScript check (`tsc --noEmit`)
 - `npm run test` — run Vitest unit tests (`checks/*.test.ts`)
-- `npm run build` — typecheck + Vitest + WXT build (`.output/chrome-mv3`)
+- `npm run build` — ESLint + typecheck + Vitest + WXT build (`.output/chrome-mv3`)
 - `npm run test:browser` — run real-browser Playwright CDP smoke suite against `.output/chrome-mv3`
 - `npm run release:build` — build and package `.output/webtoc-assistant-v<version>.zip`
 - `npm run assets:brand` — regenerate icons (`public/icons/`) and store visuals (`branding/assets/`)

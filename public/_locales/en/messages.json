@@ -24,7 +24,7 @@
     "description": "Button text to manage site configuration"
   },
   "emptyTocMessage": {
-    "message": "No TOC items found. Try refreshing the page or clicking the Refresh button.",
+    "message": "No TOC items found. Try refreshing the page, or pick elements below.",
     "description": "Message displayed when no TOC items are found"
   },
   "dockLabel": {

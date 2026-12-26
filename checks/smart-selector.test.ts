@@ -62,8 +62,8 @@ describe('smart-selector synthesis', () => {
 
     const cands = synthesizePickerCandidates(p1 as unknown as Element);
     expect(cands.length).toBeGreaterThan(0);
-    expect(cands[0].selector).toContain('[data-message-author-role="user"]');
-    expect(cands[0].matchCount).toBe(2);
+    expect(cands[0]?.selector).toContain('[data-message-author-role="user"]');
+    expect(cands[0]?.matchCount).toBe(2);
   });
 
   test('preserves Tailwind alignment differentiator to separate user vs assistant bubbles', () => {
@@ -107,6 +107,6 @@ describe('smart-selector synthesis', () => {
       userAdjusted: false,
     });
     expect(scopes.length).toBeGreaterThan(0);
-    expect(scopes[0].selector).toBe('#conversation');
+    expect(scopes[0]?.selector).toBe('#conversation');
   });
 });

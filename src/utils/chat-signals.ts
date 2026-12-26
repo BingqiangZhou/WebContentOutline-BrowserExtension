@@ -1,3 +1,5 @@
+import { safe } from './core-utils.js';
+
 /**
  * Lightweight, site-agnostic chat UI signals and streaming detection.
  *   1. `hasChatUiSignals()` — keeps the empty edge dock reachable on chat UIs.
@@ -24,11 +26,9 @@ export function resetStreamingState(): void {
 
 /** Lightweight check for whether the page visually looks like a chat UI. */
 export function hasChatUiSignals(): boolean {
-  try {
-    if (document.querySelector('[role="log"], [role="feed"]')) return true;
-  } catch {}
+  if (safe(() => !!document.querySelector('[role="log"], [role="feed"]'), false)) return true;
 
-  try {
+  return safe(() => {
     const hasInput = !!document.querySelector(
       'textarea, [contenteditable="true"], [contenteditable="plaintext-only"]'
     );
@@ -36,24 +36,23 @@ export function hasChatUiSignals(): boolean {
     return !!document.querySelector(
       'button[aria-label*="send" i], [data-testid*="send" i], [class*="send-button"], button[type="submit"]'
     );
-  } catch {}
-
-  return false;
+  }, false);
 }
 
 function hasVisibleStopButton(): boolean {
   for (const sel of STOP_BUTTON_SELECTORS) {
-    try {
+    const visible = safe(() => {
       const stopBtn = document.querySelector(sel);
-      if (stopBtn && (stopBtn as HTMLElement).offsetParent !== null) return true;
-    } catch {}
+      return !!(stopBtn && (stopBtn as HTMLElement).offsetParent !== null);
+    }, false);
+    if (visible) return true;
   }
   return false;
 }
 
 function isScopeTextGrowing(scopeSelector: string): boolean {
   if (!scopeSelector) return false;
-  try {
+  return safe(() => {
     const scopeEl = document.querySelector(scopeSelector);
     if (scopeEl) {
       const currentLen = (scopeEl.textContent || '').length;
@@ -63,8 +62,8 @@ function isScopeTextGrowing(scopeSelector: string): boolean {
       }
       _lastScopeTextLen = currentLen;
     }
-  } catch {}
-  return false;
+    return false;
+  }, false);
 }
 
 /** Time-gated streaming detector used by rebuild-scheduler (400ms -> 1200ms). */

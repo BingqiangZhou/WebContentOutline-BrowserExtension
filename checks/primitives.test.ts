@@ -8,6 +8,8 @@ import {
   isHighRiskBroadCssSelector,
   normalizeConfigs,
   normalizePrefs,
+  normalizeBadgePosMap,
+  isSupportedBackupVersion,
   isSameOriginPattern,
   applyTocConfigMutation,
   validateUiStateMutationSource,
@@ -61,10 +63,22 @@ describe('storage & helper primitives', () => {
 });
 
 describe('config normalization & mutation (CSS-only 3-pillar schema)', () => {
-  test('isHighRiskBroadCssSelector blocks wildcard-all selectors only', () => {
+  test('isHighRiskBroadCssSelector blocks wildcard-all and bare tag-universal selectors while allowing anchored ones', () => {
     expect(isHighRiskBroadCssSelector('*')).toBe(true);
+    expect(isHighRiskBroadCssSelector('html *')).toBe(true);
     expect(isHighRiskBroadCssSelector('body *')).toBe(true);
     expect(isHighRiskBroadCssSelector('h2, :root *')).toBe(true);
+    expect(isHighRiskBroadCssSelector('div *')).toBe(true);
+    expect(isHighRiskBroadCssSelector('div > *')).toBe(true);
+    expect(isHighRiskBroadCssSelector('body > div *')).toBe(true);
+    expect(isHighRiskBroadCssSelector('* *')).toBe(true);
+    expect(isHighRiskBroadCssSelector('h2, section > *')).toBe(true);
+
+    // Anchored by ID, class, or attribute, or regular non-universal selectors remain allowed
+    expect(isHighRiskBroadCssSelector('#chat > *')).toBe(false);
+    expect(isHighRiskBroadCssSelector('.message-list *')).toBe(false);
+    expect(isHighRiskBroadCssSelector('[data-role="user"] *')).toBe(false);
+    expect(isHighRiskBroadCssSelector('div.card *')).toBe(false);
     expect(isHighRiskBroadCssSelector('article h2')).toBe(false);
     expect(isHighRiskBroadCssSelector('[data-role="user"]')).toBe(false);
   });
@@ -213,5 +227,28 @@ describe('prefs & UI state validation', () => {
     expect(res.ok).toBe(true);
     expect(Object.keys(res.map)).toEqual(['b.com', 'c.com']);
     expect(res.value).toEqual({ x: 1200, y: 200, anchorX: 'left', pinned: true, listHidden: true });
+  });
+
+  test('normalizeBadgePosMap & isSupportedBackupVersion validate backup data', () => {
+    expect(isSupportedBackupVersion(undefined)).toBe(true);
+    expect(isSupportedBackupVersion(1)).toBe(true);
+    expect(isSupportedBackupVersion(2)).toBe(false);
+    expect(isSupportedBackupVersion('1')).toBe(false);
+    expect(isSupportedBackupVersion(null)).toBe(false);
+
+    const map = normalizeBadgePosMap(
+      {
+        'a.com': { x: 10, y: 20, anchorX: 'left' },
+        'b.com': { x: 30, y: 40, anchorX: 'right', pinned: true },
+        'c.com': { x: 50, y: 60 },
+        'has space': { x: 1, y: 2 },
+        'bad.com': { x: NaN, y: 2 },
+      },
+      2
+    );
+    expect(map).toEqual({
+      'b.com': { x: 30, y: 40, anchorX: 'right', pinned: true },
+      'c.com': { x: 50, y: 60 },
+    });
   });
 });
